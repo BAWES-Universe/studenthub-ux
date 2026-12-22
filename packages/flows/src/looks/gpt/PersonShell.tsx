@@ -194,11 +194,7 @@ export function Home() {
                   : j.next}
             </p>
             {canAccept && (
-              <button
-                data-return-to="invitation"
-                className="day-message"
-                onClick={() => go('discover', r.id)}
-              >
+              <button data-return-to="message" className="day-message" onClick={() => go('discover', r.id)}>
                 {t('Message', 'الرسالة')} · “{j.suggested}” <I name="pen-line" size={12} />
               </button>
             )}
@@ -212,9 +208,11 @@ export function Home() {
                   <I name="arrow-right" size={16} />
                 </Btn>
               ) : j.invited ? (
-                <Btn onClick={() => go('discover', r.id)}>{t('Review invitation', 'مراجعة الدعوة')}</Btn>
+                <Btn data-return-to="review" onClick={() => go('discover', r.id)}>
+                  {t('Review invitation', 'مراجعة الدعوة')}
+                </Btn>
               ) : (
-                <Btn onClick={() => inspect(p)}>
+                <Btn data-return-to="track" onClick={() => inspect(p)}>
                   {t('Track progress', 'متابعة الطلب')}
                   <I name="arrow-right" size={16} />
                 </Btn>
