@@ -6,11 +6,11 @@ import { named, useHub, when, type Placement, type Pair, type T } from './hub';
 import { Btn, Chip, Field, I, KeyValue, Modal, Note } from './ui';
 import './certificate.css';
 
-type Edition = { first: string; last: string; includeRole: boolean; version: number };
+export type Edition = { first: string; last: string; includeRole: boolean; version: number };
 type Series = { owner: string; draft?: Edition; issued: Edition[] };
 export type CertificateBook = Record<string, Series>;
 type Mode = 'source' | 'draft' | 'issued';
-type Evidence = {
+export type Evidence = {
   id: string;
   role: string;
   from: string;
@@ -148,7 +148,7 @@ function pagePdf(c: HTMLCanvasElement) {
   return new Blob(parts, { type: 'application/pdf' });
 }
 
-function Paper({ source: s, edition: e, mode }: { source: Evidence; edition: Edition; mode: Mode }) {
+export function Paper({ source: s, edition: e, mode }: { source: Evidence; edition: Edition; mode: Mode }) {
   const canvas = useRef<HTMLCanvasElement>(null);
   useEffect(() => {
     const c = canvas.current!;
@@ -179,7 +179,7 @@ function Paper({ source: s, edition: e, mode }: { source: Evidence; edition: Edi
   );
 }
 
-function Download({
+export function Download({
   compact = false,
   source: s,
   edition: e,
