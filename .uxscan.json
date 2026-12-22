@@ -1,0 +1,15 @@
+{
+  "allow_emails": [],
+  "allow": [
+    {
+      "rule": "insecure-link",
+      "fingerprint": "397b7ffb9752",
+      "reason": "Standard AGPL v3 license text in LICENSE (http://fsf.org/). The license text must not be altered."
+    },
+    {
+      "rule": "insecure-link",
+      "fingerprint": "d6f42b9f4d50",
+      "reason": "Standard AGPL v3 license text in LICENSE (http://www.gnu.org/licenses/). The license text must not be altered."
+    }
+  ]
+}

@@ -1,0 +1,169 @@
+name: pages-preview
+
+# Publishes the clickable flows app to GitHub Pages:
+#   main            -> https://bawes-universe.github.io/studenthub-ux/
+#   pull request N  -> https://bawes-universe.github.io/studenthub-ux/pr-N/   (removed when the PR closes)
+#
+# Safety:
+#   - `pull_request` only, never `pull_request_target`.
+#   - Pull requests from forks are skipped: only branches of this repository are published.
+#   - The site is kept on the `gh-pages` branch. If Pages is set to serve that branch, the push publishes it.
+#     If Pages is set to "GitHub Actions", the same assembled site is also deployed as a Pages artifact.
+#   - Scan and build must pass before publishing. The scan job here runs the same checks as the CI workflow,
+#     so publication is blocked until the same head commit passes those checks.
+on:
+  pull_request:
+    types: [opened, synchronize, reopened, closed]
+  push:
+    branches: [main]
+
+permissions:
+  contents: write
+  pages: write
+  id-token: write
+  pull-requests: write
+
+concurrency:
+  group: pages-preview-site
+  cancel-in-progress: false
+
+jobs:
+  scan:
+    name: Scan gate
+    if: github.event.action != 'closed'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - name: Check out the pull request with all of its history
+        uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with:
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+          fetch-depth: 0
+          persist-credentials: false
+          path: pr
+
+      - name: Check out the trusted scanner from the base branch
+        if: github.event_name == 'pull_request'
+        uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with:
+          ref: ${{ github.event.pull_request.base.sha }}
+          persist-credentials: false
+          path: trusted
+
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version: 22
+
+      - name: Choose which scanner to run
+        id: pick
+        run: |
+          set -eu
+          if [ -f trusted/tools/scan.mjs ]; then
+            echo "dir=trusted" >> "$GITHUB_OUTPUT"
+          else
+            echo "dir=pr" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Scan must pass before publishing
+        env:
+          DIR: ${{ steps.pick.outputs.dir }}
+          BASE: ${{ github.event.pull_request.base.sha || github.event.before }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
+        run: |
+          set -eu
+          if [ -z "$BASE" ] || [ "$BASE" = "0000000000000000000000000000000000000000" ]; then
+            node "$DIR/tools/scan.mjs" --repo pr --all --head "$HEAD_SHA" --config "$DIR/.uxscan.json"
+          else
+            node "$DIR/tools/scan.mjs" --repo pr --base "$BASE" --head "$HEAD_SHA" --config "$DIR/.uxscan.json"
+          fi
+
+  preview:
+    name: Build and publish preview
+    needs: [scan]
+    if: always() && (github.event.action == 'closed' || needs.scan.result == 'success') && (github.event_name == 'push' || github.event.pull_request.head.repo.full_name == github.repository)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with:
+          fetch-depth: 0
+
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        if: github.event.action != 'closed'
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: packages/flows/package-lock.json
+
+      - name: Build packages/flows
+        if: github.event.action != 'closed'
+        working-directory: packages/flows
+        env:
+          VITE_GIT_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
+        run: |
+          npm ci
+          npm run build
+
+      - name: Update the gh-pages site
+        env:
+          SITE_OUT: ${{ runner.temp }}/site
+          EVENT: ${{ github.event_name }}
+          ACTION: ${{ github.event.action }}
+          PR: ${{ github.event.pull_request.number }}
+        run: |
+          set -eu
+          git remote set-url origin "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}.git"
+          if [ "$EVENT" = "push" ]; then
+            bash tools/pages-site.sh main packages/flows/dist
+          elif [ "$ACTION" = "closed" ]; then
+            bash tools/pages-site.sh remove "$PR"
+          else
+            bash tools/pages-site.sh pr "$PR" packages/flows/dist
+          fi
+
+      - name: Check how GitHub Pages is served
+        id: pages
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -eu
+          body="$(gh api "repos/${{ github.repository }}/pages" 2>/dev/null || echo '{}')"
+          build_type="$(printf '%s' "$body" | jq -r '.build_type // "unknown"')"
+          branch="$(printf '%s' "$body" | jq -r '.source.branch // ""')"
+          echo "build_type=$build_type" >> "$GITHUB_OUTPUT"
+          echo "branch=$branch" >> "$GITHUB_OUTPUT"
+          echo "Pages build_type: $build_type, source branch: ${branch:-none}"
+          if [ "$build_type" = "legacy" ] && [ "$branch" != "gh-pages" ]; then
+            echo "::warning title=Pages source::Pages serves the '$branch' branch, not 'gh-pages'. Switch Pages to the gh-pages branch (or GitHub Actions) so previews appear."
+          fi
+
+      - name: Upload the site for GitHub Actions Pages
+        if: steps.pages.outputs.build_type == 'workflow'
+        uses: actions/upload-pages-artifact@56afc609e74202658d3ffba0e8f6dda462b719fa # v3.0.1
+        with:
+          path: ${{ runner.temp }}/site
+
+      - name: Deploy to GitHub Pages (GitHub Actions source)
+        if: steps.pages.outputs.build_type == 'workflow'
+        id: deploy
+        uses: actions/deploy-pages@d6db90164ac5ed86f2b6aed7e0febac5b3c0c03e # v4.0.5
+
+      - name: Comment the preview link on the pull request
+        if: github.event_name == 'pull_request' && github.event.action != 'closed'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PR: ${{ github.event.pull_request.number }}
+          SHA: ${{ github.event.pull_request.head.sha }}
+        run: |
+          set -eu
+          url="https://bawes-universe.github.io/studenthub-ux/pr-${PR}/"
+          marker="<!-- studenthub-ux-preview -->"
+          nl=$'\n'
+          body="${marker}${nl}Posted by github-actions via the shared login (not proof of identity)${nl}${nl}**Phone preview for commit \`${SHA:0:7}\`:** ${url}${nl}${nl}Open it on your phone or desktop and pick one of the three looks (GPT, StudentHub (Grok Bot), Muse). MOCK, fake data only.${nl}${nl}If the link shows a 404 for a minute, the Pages publish is still finishing."
+          id="$(gh api "repos/${{ github.repository }}/issues/${PR}/comments" --paginate \
+            --jq ".[] | select(.body | startswith(\"${marker}\")) | .id" | head -n1)"
+          if [ -n "$id" ]; then
+            gh api -X PATCH "repos/${{ github.repository }}/issues/comments/${id}" -f body="$body" >/dev/null
+          else
+            gh api -X POST "repos/${{ github.repository }}/issues/${PR}/comments" -f body="$body" >/dev/null
+          fi
