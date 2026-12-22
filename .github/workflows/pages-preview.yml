@@ -115,13 +115,21 @@ jobs:
           node tools/scan-dist.mjs packages/flows/dist --config .uxscan.json
           node tools/scan-dist.mjs packages/ui/storybook-static --config .uxscan.json
 
+      - name: Pack the scanned app and Storybook as one preview artifact
+        run: |
+          set -eu
+          rm -rf preview-dist
+          mkdir -p preview-dist/app preview-dist/storybook
+          cp -R packages/flows/dist/. preview-dist/app/
+          cp -R packages/ui/storybook-static/. preview-dist/storybook/
+          node tools/scan-dist.mjs preview-dist/app --config .uxscan.json
+          node tools/scan-dist.mjs preview-dist/storybook --config .uxscan.json
+
       - name: Keep the built preview files for the publish job
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
           name: preview-dist
-          path: |
-            packages/flows/dist
-            packages/ui/storybook-static
+          path: preview-dist
           if-no-files-found: error
 
   preview:
@@ -145,6 +153,7 @@ jobs:
         uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
         with:
           name: preview-dist
+          path: preview-dist
 
       - name: Update the gh-pages site
         env:
@@ -157,11 +166,15 @@ jobs:
           set -eu
           git remote set-url origin "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}.git"
           if [ "$EVENT" = "push" ]; then
-            bash tools/pages-site.sh main packages/flows/dist packages/ui/storybook-static
+            test -f preview-dist/app/index.html
+            test -f preview-dist/storybook/index.html
+            bash tools/pages-site.sh main preview-dist/app preview-dist/storybook
           elif [ "$ACTION" = "closed" ]; then
             bash tools/pages-site.sh remove "$PR"
           else
-            bash tools/pages-site.sh pr "$PR" packages/flows/dist packages/ui/storybook-static
+            test -f preview-dist/app/index.html
+            test -f preview-dist/storybook/index.html
+            bash tools/pages-site.sh pr "$PR" preview-dist/app preview-dist/storybook
           fi
 
       - name: Check how GitHub Pages is served
