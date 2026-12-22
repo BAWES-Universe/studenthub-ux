@@ -9,7 +9,10 @@ import {
 } from '../data/mockData';
 import { looks } from '../looks/registry';
 
+declare const __GIT_SHA__: string;
+
 export function StartPage() {
+  const sha = typeof __GIT_SHA__ !== 'undefined' ? __GIT_SHA__ : 'dev';
   const stats: [string, number][] = [
     ['Candidates', candidates.length],
     ['Staff search filters', staffSearchFilters.length],
@@ -22,11 +25,15 @@ export function StartPage() {
   return (
     <div className="min-h-screen bg-neutral-50 text-neutral-900">
       <main className="mx-auto max-w-5xl px-4 py-8">
-        <p className="text-xs uppercase tracking-wide text-neutral-500">StudentHub UX · MOCK · fake data only</p>
-        <h1 className="mt-1 text-2xl font-semibold">Pick a look to review</h1>
+        <p className="text-xs uppercase tracking-wide text-neutral-500">
+          StudentHub UX · MOCK · fake data only ·{' '}
+          <code className="font-mono text-neutral-400" title="Source commit SHA">{sha.slice(0, 7)}</code>
+        </p>
+        <h1 className="mt-1 text-2xl font-semibold">Bootstrap preview</h1>
         <p className="mt-2 max-w-2xl text-sm leading-relaxed text-neutral-700">
-          Three seats each design the same two screens on the same made-up data. Open each look, compare them on your
-          phone and desktop, and say which one feels right. Only Khalid approves a look.
+          Three placeholder look slots for contributors to claim. Each look designs the same two screens on the same
+          made-up data. Any contributor can register a look — file a proposal issue to claim an empty slot or add a new
+          one. Only Khalid approves a look for production.
         </p>
 
         <section className="mt-6 grid gap-4 md:grid-cols-3">

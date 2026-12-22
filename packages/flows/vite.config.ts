@@ -8,5 +8,8 @@ import tailwindcss from '@tailwindcss/vite';
 export default defineConfig({
   base: './',
   plugins: [react(), tailwindcss()],
+  define: {
+    __GIT_SHA__: JSON.stringify(process.env.VITE_GIT_SHA || 'dev'),
+  },
   build: { outDir: 'dist', sourcemap: false },
 });
