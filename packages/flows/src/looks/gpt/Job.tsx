@@ -292,6 +292,12 @@ function Job({ r, pair }: { r: WorkRequest; pair: string }) {
       close={back}
       footer={
         <>
+          {h.personalSeat && (canRespond || j.canApply) && (
+            <div className="day-personal">
+              <I name="user" size={15} />
+              {t('Personal', 'شخصي')} · {named(h.person, h.ar)}
+            </div>
+          )}
           {!decline && (j.canApply || j.canAccept) && (
             <label className="jb-editor">
               <span>

@@ -8,6 +8,7 @@ import { candidateById, storeById } from '../../data/mockData';
 import { useHub, roleLabels, labels, named, when, hoursPay, money, placed, type Placement } from './hub';
 import { Avatar, Btn, Card, Chip, I, KeyValue, Modal, Note, Page } from './ui';
 import { Mark, shiftName, unitName } from './Discover';
+import { HistoryLink } from './StoreHours';
 import { Case, canSee, Timeline, Progress, payStatus, badge, Difference } from './Case';
 import { optionLabel } from './filters';
 import Employer from './Employer';
@@ -566,7 +567,10 @@ export default function Work() {
   return (
     <>
       {role === 'worker' ? <Worker /> : role === 'staff' ? <Queue /> : <Employer />}
-      {detail &&
+      {detail && hub.personalSeat && role === 'worker' && hub.screen === 'profile' ? (
+        <HistoryLink />
+      ) : (
+        detail &&
         (p && canSee(p, hub) ? (
           <Case
             key={detail}
@@ -587,7 +591,8 @@ export default function Work() {
                   )}
             </Note>
           </Modal>
-        ))}
+        ))
+      )}
     </>
   );
 }

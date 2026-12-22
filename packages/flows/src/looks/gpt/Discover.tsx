@@ -191,7 +191,12 @@ export function Discover() {
       <div className="row jb-facets">
         {[
           ['all', t('Open', 'مفتوحة')],
-          ['applied', t('Applications', 'طلباتي') + ' · ' + applied],
+          [
+            'applied',
+            (h.personalSeat ? t('Direct applications', 'طلبات مباشرة') : t('Applications', 'طلباتي')) +
+              ' · ' +
+              applied,
+          ],
           ['closed', t('Closed', 'مغلقة')],
         ].map(([key, label]) => (
           <button key={key} aria-pressed={filter === key} onClick={() => pick(key)}>

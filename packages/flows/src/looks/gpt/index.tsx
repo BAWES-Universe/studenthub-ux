@@ -1,3 +1,7 @@
+import { Home, PersonShell } from './PersonShell';
+import { StoreHours, NoAccess, storeTitle } from './StoreHours';
+import { initialDay, teamHours, workHistory } from './day';
+import { focusInvitation, focusPerson } from './period';
 import { withDocumentStatus } from './documentStatus';
 import { Operations } from './Operations';
 import { Period } from './PeriodView';
@@ -28,7 +32,7 @@ import {
 } from './hub';
 import { Avatar, Btn, I, Modal, Note } from './ui';
 import { Discover } from './Discover';
-import People from './People';
+const People = lazy(() => import('./People'));
 const Finance = lazy(() => import('./Finance'));
 import Work, { Brick } from './Work';
 const Oversight = lazy(() => import('./Oversight'));
@@ -72,8 +76,7 @@ const names: Record<string, [string, string, string]> = {
   export: ['Payroll export', 'تصدير الرواتب', 'download'],
   billing: ['Invoicing', 'الفوترة', 'receipt-text'],
 };
-const key = 'studenthub-ux:look-gpt:3';
-const read = (): State => {
+const read = (key: string, comparison: boolean): State => {
   try {
     const s = localStorage.getItem(key);
     if (s) {
@@ -91,25 +94,53 @@ const read = (): State => {
   } catch {
     /* Storage is optional in embedded views. */
   }
-  return seed();
+  return comparison ? initialDay() : seed();
 };
+type Variant = 'home' | 'classic' | '';
 function route() {
-  const [, r, s, id] = window.location.hash.slice(2).split('/');
+  const parts = window.location.hash.slice(2).split('/').slice(1);
+  const variant: Variant = parts[0] === 'home' || parts[0] === 'classic' ? (parts.shift() as Variant) : '';
+  const demo = !!variant && parts[0] === 'demo';
+  if (demo) parts.shift();
+  const personalSeat = !!variant && !demo;
+  const [r, s, id] = parts;
   const role = Object.hasOwn(routes, r) ? (r as Role) : 'worker';
-  const screen = routes[role].includes(s) ? s : routes[role][0];
-  return { role, screen, detail: id || '' };
+  const landing = personalSeat && variant === 'home' && !r;
+  const denied =
+    personalSeat &&
+    !!r &&
+    (parts.length > 3 ||
+      !Object.hasOwn(routes, r) ||
+      (role !== 'worker' && role !== 'employer') ||
+      (role === 'employer' && s !== 'hours') ||
+      (role === 'worker' && !routes.worker.includes(s)));
+  const screen = landing ? 'home' : denied ? 'denied' : routes[role].includes(s) ? s : routes[role][0];
+  return { variant, personalSeat, role: denied ? ('worker' as const) : role, screen, detail: id || '' };
 }
 const en = (e: string) => e,
   arabic = (_: string, a: string) => a;
-type Tool = 'switch' | 'find' | 'preview' | 'brick' | 'error' | 'reset' | '';
+type Tool = 'more' | 'accounts' | 'switch' | 'find' | 'preview' | 'brick' | 'error' | 'reset' | '';
 export function GptLook({ lang }: LookProps) {
+  const [comparison, setComparison] = useState(() => !!route().variant);
+  useEffect(() => {
+    const refresh = () => setComparison(!!route().variant);
+    window.addEventListener('hashchange', refresh);
+    return () => window.removeEventListener('hashchange', refresh);
+  }, []);
+  return <Workspace key={String(comparison)} comparison={comparison} lang={lang} />;
+}
+function Workspace({ lang, comparison }: { lang: LookProps['lang']; comparison: boolean }) {
+  const key = 'studenthub-ux:look-gpt:3' + (comparison ? ':navigation' : '');
+  const readState = () => read(key, comparison);
   const [path, setPath] = useState(route),
-    { role, screen, detail } = path;
+    { role, screen, detail, variant, personalSeat } = path;
+  const challenge = variant === 'home';
+  const seatRoutes = personalSeat && role === 'employer' ? ['hours'] : routes[role];
   const [ar, arab] = useState(lang === 'ar'),
     [dark, night] = useState(false),
     [panel, width] = useState(0),
     [tool, setTool] = useState<Tool>('');
-  const [data, setData] = useState(read),
+  const [data, setData] = useState(readState),
     state = useRef(data),
     [armed, arm] = useState(false),
     [failed, fail] = useState(false),
@@ -119,7 +150,8 @@ export function GptLook({ lang }: LookProps) {
   const root = useRef<HTMLDivElement>(null),
     position = useRef<{ node: HTMLElement | null; top: number; from: string } | null>(null);
   const t = ar ? arabic : en;
-  const primary = data.placements.find((p) => p.id === data.current)!,
+  const currentId = personalSeat ? focusInvitation.id : data.current;
+  const primary = data.placements.find((p) => p.id === currentId)!,
     person = withDocumentStatus(data, candidateById(primary.candidateId)!),
     request = data.requests.find((r) => r.id === primary.requestId)!;
   const show = role + '/' + screen;
@@ -133,9 +165,28 @@ export function GptLook({ lang }: LookProps) {
     if (kind === 'find') palette.current?.(true);
     else setTool(kind);
   }
-  function navigate(r: Role, s = routes[r][0], id = '', replace = false) {
-    if (!routes[r].includes(s)) return;
+  const [handoff, handoffTo] = useState<{ r: Role; s: string; id: string }>();
+  function navigate(
+    r: Role,
+    s = routes[r][0],
+    id = '',
+    replace = false,
+    asPerson = personalSeat,
+    layout = variant,
+  ) {
+    const landing = asPerson && s === 'home';
+    if (!landing && !routes[r].includes(s)) return;
+    if (
+      asPerson &&
+      !landing &&
+      r !== 'worker' &&
+      (r !== 'employer' || s !== 'hours' || (id && !id.startsWith('A-')))
+    ) {
+      handoffTo({ r, s, id });
+      return;
+    }
     if (r !== role) position.current = null;
+    if (screen === 'home' && id) position.current = capture();
     if (r === role && id && !detail && !position.current)
       position.current =
         (tool || focus()?.closest('.sg-modal:has(.sg-results)')) && origin.current
@@ -144,15 +195,31 @@ export function GptLook({ lang }: LookProps) {
     if (!id && !replace) position.current = null;
     setTool('');
     palette.current?.(false);
-    const url = '#/gpt/' + r + '/' + s + (id ? '/' + id : '');
-    const method = replace || (detail && id) ? 'replaceState' : 'pushState';
-    if (location.hash !== url) history[method]({}, '', url);
-    setPath({ role: r, screen: s, detail: id });
+    const root = '#/gpt' + (layout ? '/' + layout + (asPerson ? '' : '/demo') : '');
+    const url = landing ? root : root + '/' + r + '/' + s + (id ? '/' + id : '');
+    const method = replace || (detail && id && asPerson === personalSeat) ? 'replaceState' : 'pushState';
+    const back = method === 'replaceState' ? history.state?.dayBack : location.hash;
+    if (location.hash !== url) history[method](comparison && id && back ? { dayBack: back } : {}, '', url);
+    setPath(route());
+    handoffTo(undefined);
+  }
+  function compare() {
+    const layout = challenge ? 'classic' : 'home';
+    const landing = personalSeat && !detail && (!challenge || screen === 'home');
+    navigate(landing ? 'worker' : role, landing ? 'home' : screen, detail, false, personalSeat, layout);
   }
   function go(s: string, id?: string) {
     navigate(role, s, id);
   }
   function close() {
+    if (comparison && detail && history.state?.dayBack?.startsWith('#/gpt/' + variant)) {
+      history.back();
+      return;
+    }
+    if (screen === 'denied') {
+      navigate('worker', 'home', '', true);
+      return;
+    }
     const from = position.current?.from.split('/');
     navigate((from?.[0] as Role) || role, from?.[1] || screen, '', true);
   }
@@ -183,7 +250,7 @@ export function GptLook({ lang }: LookProps) {
   useEffect(() => {
     function sync(event: StorageEvent) {
       if (event.key !== key && event.key !== null) return;
-      const fresh = read();
+      const fresh = readState();
       if (fresh.revision === state.current.revision) return;
       if (role === 'delegate' && !fresh.delegate) {
         state.current = fresh;
@@ -204,6 +271,7 @@ export function GptLook({ lang }: LookProps) {
     return () => window.removeEventListener('storage', sync);
   }, [role]);
   function focusCase(id: string) {
+    if (personalSeat && id !== focusInvitation.id) return;
     if (data.placements.some((x) => x.id === id)) persist({ ...state.current, current: id });
   }
   const save: Hub['save'] = (message, recipe, subject = data.current) => {
@@ -215,8 +283,17 @@ export function GptLook({ lang }: LookProps) {
     if (role === 'delegate' && !data.delegate) return false;
     const current = state.current;
     if (current !== data) return false;
+    if (
+      personalSeat &&
+      role === 'employer' &&
+      (screen !== 'hours' || subject !== detail || !teamHours(current).some((a) => a.id === subject))
+    )
+      return false;
+    if (screen === 'denied' || (personalSeat && role !== 'employer' && role !== 'worker')) return false;
     const next = structuredClone(current);
     recipe(next);
+    if (personalSeat && role === 'worker' && JSON.stringify(current.ledger) !== JSON.stringify(next.ledger))
+      return false;
     for (const p of next.placements) {
       const prev = current.placements.find((y) => y.id === p.id);
       if (p.stage === 'assigned' && prev?.stage !== 'assigned') {
@@ -251,6 +328,7 @@ export function GptLook({ lang }: LookProps) {
       p.id,
     );
   const h: Hub = {
+    personalSeat,
     role,
     screen,
     detail,
@@ -272,7 +350,12 @@ export function GptLook({ lang }: LookProps) {
   useLayoutEffect(() => {
     if (screen === 'people') keep(true);
     if (!detail && position.current) {
-      const { node, top } = position.current;
+      const { node: previous, top } = position.current;
+      const item = previous?.dataset.returnTo;
+      const node =
+        previous?.isConnected || !item
+          ? previous
+          : canvas()?.querySelector<HTMLElement>('[data-return-to="' + item + '"]');
       position.current = null;
       const pane = canvas();
       if (pane) pane.scrollTop = top;
@@ -288,6 +371,8 @@ export function GptLook({ lang }: LookProps) {
   useEffect(() => {
     const back = () => {
       const next = route();
+      if (comparison !== !!next.variant) return;
+      handoffTo(undefined);
       if (next.detail && next.role !== role) position.current = null;
       setPath(next);
       setTool('');
@@ -336,7 +421,7 @@ export function GptLook({ lang }: LookProps) {
     document.addEventListener('keydown', shortcut);
     return () => document.removeEventListener('keydown', shortcut);
   });
-  const [rn, ra] = roleLabels[role],
+  const [rn, ra] = personalSeat && role === 'employer' ? ['Store manager', 'مسؤول الفرع'] : roleLabels[role],
     who = role === 'worker' ? named(person, ar) : t(rn, ra);
   const switcher = (
     <button
@@ -359,7 +444,7 @@ export function GptLook({ lang }: LookProps) {
       <I name="chevrons-up-down" size={16} />
     </button>
   );
-  const nav = routes[role].map((k) => {
+  const nav = seatRoutes.map((k) => {
     const [n, a, icon] = names[k];
     return (
       <button
@@ -397,7 +482,10 @@ export function GptLook({ lang }: LookProps) {
     const [activeRole, s] = pathKey.split('/');
     const live = show === pathKey;
     let child: ReactNode;
-    if (activeRole === 'delegate' && !data.delegate)
+    if (s === 'denied') child = <NoAccess />;
+    else if (personalSeat && s === 'home') child = <Home />;
+    else if (personalSeat && activeRole === 'employer') child = <StoreHours />;
+    else if (activeRole === 'delegate' && !data.delegate)
       child = (
         <Note tone="red">
           {t(
@@ -409,7 +497,12 @@ export function GptLook({ lang }: LookProps) {
     else if (s === 'company') child = <Operations />;
     else if (s === 'period') child = <Period />;
     else if (s === 'discover') child = <Discover />;
-    else if (s === 'people') child = <People />;
+    else if (s === 'people')
+      child = (
+        <Suspense fallback={<div role="status">{t('Opening candidates…', 'جارٍ فتح المرشحين…')}</div>}>
+          <People />
+        </Suspense>
+      );
     else if (activeRole === 'finance')
       child = (
         <Suspense fallback={<div role="status">{t('Opening Finance…', 'جارٍ فتح المالية…')}</div>}>
@@ -433,7 +526,26 @@ export function GptLook({ lang }: LookProps) {
       </main>
     );
   }
-  const shell = (
+  const compareBtn = comparison ? (
+    <button type="button" className="day-compare" onClick={compare}>
+      <I name="columns-2" size={16} />
+      {challenge ? t('View baseline', 'عرض الأساسي') : t('New home', 'الرئيسية الجديدة')}
+    </button>
+  ) : null;
+  const sections = (keepPeople && screen !== 'people' && !personalSeat ? ['staff/people', show] : [show]).map(
+    content,
+  );
+  const failBanner = armed && (
+    <button className="sg-fault" onClick={() => arm(false)}>
+      {t('Next save will fail · cancel', 'سيفشل الحفظ التالي · إلغاء')}
+    </button>
+  );
+  const shell = challenge ? (
+    <PersonShell compare={compareBtn} tools={menu} language={arabBtn} theme={themeBtn} extraNav={nav}>
+      {failBanner}
+      {sections}
+    </PersonShell>
+  ) : (
     <div className="sg-shell">
       <aside className="sg-rail">
         {logo}
@@ -441,6 +553,7 @@ export function GptLook({ lang }: LookProps) {
         <div className="sg-menu-title">{t(rn, ra)}</div>
         <nav>{nav}</nav>
         <div className="sg-rail-bottom">
+          {compareBtn}
           <button onClick={() => menu('preview')}>
             <I name="sliders-horizontal" />
             {t('Preview options', 'خيارات المعاينة')}
@@ -474,6 +587,7 @@ export function GptLook({ lang }: LookProps) {
           </div>
         </header>
         <div className="sg-subbar">
+          {compareBtn}
           <button onClick={() => menu('switch')}>
             {t(rn, ra)} <I name="chevron-down" size={14} />
           </button>
@@ -486,12 +600,8 @@ export function GptLook({ lang }: LookProps) {
             {t('Brick', 'بريك')}
           </button>
         </div>
-        {armed && (
-          <button className="sg-fault" onClick={() => arm(false)}>
-            {t('Next save will fail · cancel', 'سيفشل الحفظ التالي · إلغاء')}
-          </button>
-        )}
-        {(keepPeople && screen !== 'people' ? ['staff/people', show] : [show]).map(content)}
+        {failBanner}
+        {sections}
         <nav className="sg-bottom">{nav}</nav>
       </div>
     </div>
@@ -521,28 +631,143 @@ export function GptLook({ lang }: LookProps) {
         )}
         <div className="sg-port">{shell}</div>
         <SearchLayer controller={palette} />
-        {tool === 'switch' && (
-          <Modal title={t('Switch role', 'تغيير الدور')} close={() => setTool('')}>
-            <div className="sg-personas">
-              {(Object.keys(routes) as Role[]).map((r) => (
-                <button data-role={r} key={r} aria-pressed={r === role} onClick={() => navigate(r)}>
-                  <I name={names[routes[r][0]][2]} />
-                  {t(...roleLabels[r])}
-                  {role === r && <I name="check" size={16} />}
-                </button>
-              ))}
-            </div>
+        {handoff && (
+          <Modal
+            close={() => handoffTo(undefined)}
+            title={t('Change demo account?', 'تغيير الحساب التجريبي؟')}
+          >
             <Note>
               {t(
-                'Switching roles keeps your progress in this browser.',
-                'يُحفظ تقدّمك في هذا المتصفح عند تغيير الدور.',
-              )}{' '}
-              {(role !== 'delegate' || (data.delegate && request.storeId === data.requests[0].storeId)) && (
-                <>
-                  <bdi>{primary.requestId}</bdi> · {t(...labels[primary.stage])}
-                </>
+                'Leave your personal and store access to preview a different account.',
+                'مغادرة حسابك الشخصي وصلاحية الفرع لمعاينة حساب آخر.',
               )}
             </Note>
+            <Btn onClick={() => navigate(handoff.r, handoff.s, handoff.id, false, false)}>
+              {t('Preview as', 'معاينة بصفة')} · {t(...roleLabels[handoff.r])}
+            </Btn>
+          </Modal>
+        )}
+        {tool === 'more' && (
+          <Modal title={personalSeat ? named(person, ar) : t(...roleLabels[role])} close={() => setTool('')}>
+            {personalSeat && (
+              <div className="day-scope">
+                <I name="building" />
+                <div>
+                  <small>{t('Store manager', 'مسؤول الفرع')}</small>
+                  <strong>{storeTitle(ar)}</strong>
+                </div>
+              </div>
+            )}
+            {personalSeat && (
+              <div className="day-menu">
+                {routes.worker.map((k) => (
+                  <Btn kind="quiet" icon={names[k][2]} key={k} onClick={() => navigate('worker', k)}>
+                    {t(names[k][0], names[k][1])}
+                  </Btn>
+                ))}
+              </div>
+            )}
+            <div className="row">
+              {themeBtn}
+              <Btn kind="line" icon="sparkles" onClick={() => menu('brick')}>
+                {t('Brick', 'بريك')}
+              </Btn>
+              <Btn kind="line" icon="panel" onClick={() => menu('preview')}>
+                {t('Preview options', 'خيارات المعاينة')}
+              </Btn>
+              <Btn kind="line" icon="layers" onClick={() => menu('accounts')}>
+                {t('Other demo accounts', 'حسابات تجريبية أخرى')}
+              </Btn>
+              {compareBtn}
+            </div>
+          </Modal>
+        )}
+        {(tool === 'switch' || tool === 'accounts') && (
+          <Modal
+            title={
+              tool === 'accounts'
+                ? t('Other demo accounts', 'حسابات تجريبية أخرى')
+                : t('Switch role', 'تغيير الدور')
+            }
+            close={() => setTool('')}
+          >
+            {personalSeat && tool === 'switch' ? (
+              <>
+                <strong>{named(person, ar)}</strong>
+                <div className="sg-personas">
+                  <button
+                    data-role="worker"
+                    aria-pressed={role === 'worker'}
+                    onClick={() => navigate('worker', 'discover')}
+                  >
+                    <I name="user" />
+                    {t(...roleLabels.worker)}
+                  </button>
+                  <button
+                    data-role="employer"
+                    aria-pressed={role === 'employer'}
+                    onClick={() => navigate('employer', 'hours')}
+                  >
+                    <I name="building" />
+                    <span>
+                      {t('Store manager', 'مسؤول الفرع')}
+                      <br />
+                      <small>{storeTitle(ar)}</small>
+                    </span>
+                  </button>
+                </div>
+                <Btn kind="quiet" onClick={() => menu('accounts')}>
+                  {t('Other demo accounts', 'حسابات تجريبية أخرى')}
+                </Btn>
+              </>
+            ) : (
+              <>
+                {comparison && (
+                  <>
+                    <Note>
+                      {t('Each demo account has separate permissions.', 'لكل حساب تجريبي صلاحياته المستقلة.')}
+                    </Note>
+                    <Btn kind="line" onClick={() => navigate('worker', 'home', '', false, true)}>
+                      {t('Return to', 'عودة إلى')} {named(focusPerson, ar)}
+                    </Btn>
+                  </>
+                )}
+                <div className="sg-personas">
+                  {(Object.keys(routes) as Role[]).map((r) => (
+                    <button
+                      data-role={r}
+                      key={r}
+                      aria-pressed={r === role}
+                      onClick={() => navigate(r, routes[r][0], '', false, false)}
+                    >
+                      <I name={names[routes[r][0]][2]} />
+                      {t(...roleLabels[r])}
+                      {role === r && <I name="check" size={16} />}
+                    </button>
+                  ))}
+                </div>
+                <Note>
+                  {t(
+                    'Switching roles keeps your progress in this browser.',
+                    'يُحفظ تقدّمك في هذا المتصفح عند تغيير الدور.',
+                  )}{' '}
+                  {(role !== 'delegate' ||
+                    (data.delegate && request.storeId === data.requests[0].storeId)) && (
+                    <>
+                      <bdi>{primary.requestId}</bdi> · {t(...labels[primary.stage])}
+                    </>
+                  )}
+                </Note>
+              </>
+            )}
+            {challenge && (
+              <div className="row">
+                {themeBtn}
+                <Btn kind="line" icon="sparkles" onClick={() => menu('brick')}>
+                  {t('Brick', 'بريك')}
+                </Btn>
+              </div>
+            )}
             <Btn kind="line" icon="sliders-horizontal" onClick={() => setTool('preview')}>
               {t('Preview options', 'خيارات المعاينة')}
             </Btn>
@@ -576,30 +801,52 @@ export function GptLook({ lang }: LookProps) {
                 ))}
               </div>
             </div>
-            <h3>{t('Follow an invitation', 'تتبّع دعوة')}</h3>
-            <div className="tight">
-              {data.placements.map((p) => (
-                <button
-                  className="sg-choice between"
-                  key={p.id}
-                  data-fixture={p.id}
-                  onClick={() => {
-                    focusCase(p.id);
-                    navigate('worker', 'discover');
-                  }}
-                >
-                  <span>
-                    {named(candidateById(p.candidateId)!, ar)} <bdi className="muted small">{p.id}</bdi>
-                  </span>
-                  <strong>
-                    {p.stage === 'invited' &&
-                    (!p.rate || candidateById(p.candidateId)?.idCardStatus !== 'Verified')
-                      ? t('Ineligible', 'غير مؤهّل')
-                      : t(...labels[p.stage])}
-                  </strong>
-                </button>
-              ))}
-            </div>
+            {!comparison && (
+              <a className="day-compare" href="#/gpt/home">
+                <I name="columns-2" />
+                {t('Compare navigation', 'مقارنة التنقّل')}
+              </a>
+            )}
+            {personalSeat ? (
+              <>
+                <Btn kind="line" icon="layers" onClick={() => menu('accounts')}>
+                  {t('Other demo accounts', 'حسابات تجريبية أخرى')}
+                </Btn>
+                <Note>
+                  {t(
+                    'Both layouts share this local January example. Its roster uses the sample range. Reset clears edits in both layouts.',
+                    'يتشارك التصميمان مثال يناير المحلي وساعات النطاق التجريبي. تمسح إعادة الضبط تغييرات التصميمين.',
+                  )}
+                </Note>
+              </>
+            ) : (
+              <>
+                <h3>{t('Follow an invitation', 'تتبّع دعوة')}</h3>
+                <div className="tight">
+                  {data.placements.map((p) => (
+                    <button
+                      className="sg-choice between"
+                      key={p.id}
+                      data-fixture={p.id}
+                      onClick={() => {
+                        focusCase(p.id);
+                        navigate('worker', 'discover');
+                      }}
+                    >
+                      <span>
+                        {named(candidateById(p.candidateId)!, ar)} <bdi className="muted small">{p.id}</bdi>
+                      </span>
+                      <strong>
+                        {p.stage === 'invited' &&
+                        (!p.rate || candidateById(p.candidateId)?.idCardStatus !== 'Verified')
+                          ? t('Ineligible', 'غير مؤهّل')
+                          : t(...labels[p.stage])}
+                      </strong>
+                    </button>
+                  ))}
+                </div>
+              </>
+            )}
             <Btn
               kind="line"
               onClick={() => {
@@ -619,8 +866,8 @@ export function GptLook({ lang }: LookProps) {
             <Btn
               kind="bad"
               onClick={() => {
-                if (!persist({ ...seed(), epoch: crypto.randomUUID() })) return;
-                location.hash = '/gpt';
+                if (!persist({ ...(comparison ? initialDay() : seed()), epoch: crypto.randomUUID() })) return;
+                location.hash = '/gpt' + (variant ? '/' + variant : '');
                 location.reload();
               }}
             >
@@ -628,7 +875,20 @@ export function GptLook({ lang }: LookProps) {
             </Btn>
           </Modal>
         )}
-        {tool === 'brick' && <Brick dismiss={() => setTool('')} />}
+        {tool === 'brick' &&
+          (personalSeat && role === 'employer' ? (
+            <Modal title="Brick · Reply Card" close={() => setTool('')}>
+              <Note>
+                {storeTitle(ar)} ·{' '}
+                {t(
+                  'Review the hours yourself. Brick cannot approve.',
+                  'راجع ساعات الدوام بنفسك. بريك لا يستطيع اعتمادها.',
+                )}
+              </Note>
+            </Modal>
+          ) : (
+            <Brick dismiss={() => setTool('')} />
+          ))}
         {dbError && (
           <Modal
             title={
@@ -696,21 +956,49 @@ function SearchLayer({ controller }: { controller: RefObject<((v: boolean) => vo
   return shown ? <Palette dismiss={() => show(false)} /> : null;
 }
 function Palette({ dismiss }: { dismiss: () => void }) {
-  const { t, ar, role, go, switchSeat, data } = useHub();
+  const { t, ar, role, go, switchSeat, data, personalSeat, person } = useHub();
   const [q, setQ] = useState(''),
     [idx, setIdx] = useState(0);
-  const entries = [
-    ...routes[role].map((s) => ({
-      text: t(names[s][0], names[s][1]),
-      icon: names[s][2],
-      action: () => go(s),
-    })),
-    ...(Object.keys(routes) as Role[]).map((r) => ({
-      text: t(...roleLabels[r]),
-      icon: 'layers',
-      action: () => switchSeat(r),
-    })),
-  ];
+  const entries = personalSeat
+    ? [
+        ...routes.worker.map((s) => ({
+          text: t(names[s][0], names[s][1]) + ' · ' + t('Personal', 'شخصي'),
+          icon: names[s][2],
+          action: () => switchSeat('worker', s),
+        })),
+        {
+          text: t('Work history PDF', 'ملف سجل العمل') + ' · ' + named(person, ar),
+          icon: 'file-check',
+          action: () => switchSeat('worker', 'profile', workHistory.id),
+        },
+        {
+          text: t('Timesheets', 'سجلات الدوام') + ' · ' + storeTitle(ar),
+          icon: 'clock',
+          action: () => switchSeat('employer', 'hours'),
+        },
+        ...teamHours(data).map((a) => ({
+          text: a.id + ' · ' + named(a, ar) + ' · ' + storeTitle(ar),
+          icon: 'building',
+          action: () => switchSeat('employer', 'hours', a.id),
+        })),
+        ...data.requests.map((r) => ({
+          text: r.id + ' · ' + t(r.titleEn, r.titleAr),
+          icon: 'briefcase-business',
+          action: () => switchSeat('worker', 'discover', r.id),
+        })),
+      ]
+    : [
+        ...routes[role].map((s) => ({
+          text: t(names[s][0], names[s][1]),
+          icon: names[s][2],
+          action: () => go(s),
+        })),
+        ...(Object.keys(routes) as Role[]).map((r) => ({
+          text: t(...roleLabels[r]),
+          icon: 'layers',
+          action: () => switchSeat(r),
+        })),
+      ];
   if (role === 'staff')
     entries.push(
       ...candidates.map((c) => ({
@@ -727,7 +1015,7 @@ function Palette({ dismiss }: { dismiss: () => void }) {
         action: () => go('orgs', s.id),
       })),
     );
-  if (role !== 'admin' && role !== 'group' && (role !== 'delegate' || data.delegate))
+  if (!personalSeat && role !== 'admin' && role !== 'group' && (role !== 'delegate' || data.delegate))
     entries.unshift(
       ...data.placements
         .filter((p) =>

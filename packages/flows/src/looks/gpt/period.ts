@@ -1,5 +1,6 @@
 import {
   candidates,
+  hoursEntries,
   candidateById,
   companies,
   stores,
@@ -61,6 +62,26 @@ export type Ledger = {
 };
 export const emptyLedger = (): Ledger => ({ cells: {}, bills: {}, prepared: [] });
 export const stateOf = (data: State) => data.ledger ?? emptyLedger();
+// The roster's “Load example range” and both navigation variants use the same values.
+export function sampleHours(index: number) {
+  const logs = hoursEntries.filter((e) => e.status === 'Approved');
+  return [logs[index % logs.length].hours, logs[(index + 1) % logs.length].hours];
+}
+export function approveLine(book: Ledger, a: Allocation, sites: Store[], version: number) {
+  const current = book.cells[a.id];
+  if (
+    !sites.some((s) => s.id === a.site.id && s.companyId === a.site.companyId) ||
+    !current ||
+    current.version !== version ||
+    current.approved ||
+    book.bills[a.site.companyId] ||
+    book.prepared.includes(a.site.companyId)
+  )
+    return false;
+  current.approved = true;
+  current.version++;
+  return true;
+}
 export const columns = ['early', 'late'] as const;
 export type Band = (typeof columns)[number];
 export const windows = { early: ['2027-01-08', '2027-01-15'], late: ['2027-01-16', '2027-01-31'] };

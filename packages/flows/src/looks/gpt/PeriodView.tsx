@@ -1,10 +1,12 @@
 import { useMemo, useState, useRef, type KeyboardEvent } from 'react';
-import { companyById, hoursEntries, type Store } from '../../data/mockData';
+import { companyById, type Store } from '../../data/mockData';
 import { named, money, useHub, roleLabels, type T } from './hub';
 import { normalize } from './filters';
 import { Btn, Chip, Field, Card, Note, Page, Modal, I, KeyValue } from './ui';
 import {
   allocations,
+  sampleHours,
+  approveLine,
   focusInvitation,
   focusPerson,
   columns,
@@ -400,8 +402,7 @@ export function Period() {
         for (const a of review) {
           const prev = book.cells[a.id];
           if (approval) {
-            prev.approved = true;
-            prev.version++;
+            approveLine(book, a, all, prev.version);
             continue;
           }
           const h = toTime(a),
@@ -457,14 +458,8 @@ export function Period() {
     show('paste');
   }
   function useSample() {
-    const approved = hoursEntries.filter((x) => x.status === 'Approved');
     paste(
-      [
-        'Assignment ID\t08–15\t16–31',
-        ...rows.map((a, i) =>
-          [a.id, approved[i % approved.length].hours, approved[(i + 1) % approved.length].hours].join('\t'),
-        ),
-      ].join('\n'),
+      ['Assignment ID\t08–15\t16–31', ...rows.map((a, i) => [a.id, ...sampleHours(i)].join('\t'))].join('\n'),
     );
   }
   const toggle = (id: string) =>

@@ -1,3 +1,5 @@
+import { companyName, myHistory, workHistory } from './day';
+import { stateOf, windows } from './period';
 import { useEffect, useRef, useState } from 'react';
 import { candidateById, companyById, storeById } from '../../data/mockData';
 import { named, useHub, when, type Placement, type Pair, type T } from './hub';
@@ -178,10 +180,12 @@ function Paper({ source: s, edition: e, mode }: { source: Evidence; edition: Edi
 }
 
 function Download({
+  compact = false,
   source: s,
   edition: e,
   mode,
 }: {
+  compact?: boolean;
   source: Evidence;
   edition: Edition;
   mode: 'source' | 'issued';
@@ -206,14 +210,63 @@ function Download({
   }
   return (
     <>
-      <Btn small icon="download" kind={mode === 'source' ? 'line' : 'main'} onClick={download}>
-        {mode === 'source' ? s.t('Work history PDF', 'ملف سجل العمل') : s.t('Download PDF', 'تنزيل PDF')}
+      <Btn
+        small
+        icon="download"
+        aria-label={compact ? s.t('Download work history PDF', 'تنزيل ملف سجل العمل') : undefined}
+        kind={mode === 'source' ? 'line' : 'main'}
+        onClick={download}
+      >
+        {compact
+          ? 'PDF'
+          : mode === 'source'
+            ? s.t('Work history PDF', 'ملف سجل العمل PDF')
+            : s.t('Download PDF', 'تنزيل PDF')}
       </Btn>
       {failed && (
         <Note tone="red">
           {s.t('The file could not be created. Try again.', 'تعذّر تجهيز الملف. حاول مجددًا.')}
         </Note>
       )}
+    </>
+  );
+}
+
+// Only an approved allocation belonging to the current worker can supply a PDF.
+// This uses the existing unsigned work-history template, separate from staff issuance.
+export function PeriodCertificate({
+  id = workHistory.id,
+  preview = false,
+  compact = false,
+}: {
+  id?: string;
+  preview?: boolean;
+  compact?: boolean;
+}) {
+  const { ar, t, role, person, data, personalSeat } = useHub();
+  const a = myHistory(data, person.id, id);
+  if (!personalSeat || role !== 'worker' || !a) return null;
+  const row = stateOf(data).cells[a.id];
+  if (!row.early && !row.late) return null;
+  const from = (row.early ? windows.early : windows.late)[0];
+  const through = (row.late ? windows.late : windows.early)[1];
+  const source: Evidence = {
+    id: a.id,
+    reference: person.id,
+    recipient: named(person, ar),
+    company: companyName(a.site, ar),
+    store: named(a.site, ar),
+    from,
+    through,
+    role: '',
+    ar,
+    t,
+  };
+  const edition = { first: from, last: through, includeRole: false, version: row.version };
+  return (
+    <>
+      {preview && <Paper source={source} edition={edition} mode="source" />}
+      <Download compact={compact} source={source} edition={edition} mode="source" />
     </>
   );
 }
@@ -532,7 +585,8 @@ export function CertificatePanel({
   candidateId: string;
   placementId?: string;
 }) {
-  const { data, role, person, t } = useHub();
+  const { data, role, person, t, personalSeat, ar } = useHub();
+  const hasHistory = personalSeat && role === 'worker' && !!myHistory(data, person.id, workHistory.id);
   if (!(role === 'staff' || (role === 'worker' && candidateId === person.id))) return null;
   const rows = data.placements.filter(
     (p) =>
@@ -546,7 +600,15 @@ export function CertificatePanel({
         <I name="file-check" />
         <h3>{t('Experience certificates', 'شهادات الخبرة')}</h3>
       </div>
-      {!rows.length && (
+      {hasHistory && (
+        <div className="between sg-edition">
+          <strong>
+            {named(workHistory.site, ar)} · <bdi>{workHistory.id}</bdi>
+          </strong>
+          <PeriodCertificate />
+        </div>
+      )}
+      {!rows.length && !hasHistory && (
         <p className="muted small">
           {t('Certificates will appear here when work is on record.', 'ستظهر الشهادات هنا عند تسجيل العمل.')}
         </p>

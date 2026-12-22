@@ -211,6 +211,8 @@ export interface Hub {
   role: Role;
   screen: Screen;
   active?: boolean;
+  /** The person in the A/B exercise, independent of the selected Grantee in Preview options. */
+  personalSeat?: boolean;
   detail: string;
   data: State;
   person: Candidate;
