@@ -1,3 +1,4 @@
+import { FirstRun } from './FirstRun';
 import { Home, PersonShell } from './PersonShell';
 import { StoreHours, NoAccess, storeTitle } from './StoreHours';
 import { initialDay, teamHours, workHistory } from './day';
@@ -121,12 +122,14 @@ const en = (e: string) => e,
   arabic = (_: string, a: string) => a;
 type Tool = 'more' | 'accounts' | 'switch' | 'find' | 'preview' | 'brick' | 'error' | 'reset' | '';
 export function GptLook({ lang }: LookProps) {
-  const [comparison, setComparison] = useState(() => !!route().variant);
+  const [hash, setHash] = useState(() => window.location.hash);
   useEffect(() => {
-    const refresh = () => setComparison(!!route().variant);
+    const refresh = () => setHash(window.location.hash);
     window.addEventListener('hashchange', refresh);
     return () => window.removeEventListener('hashchange', refresh);
   }, []);
+  if (/^#\/gpt\/start(?:\/|$)/.test(hash)) return <FirstRun lang={lang} />;
+  const comparison = !!route().variant;
   return <Workspace key={String(comparison)} comparison={comparison} lang={lang} />;
 }
 function Workspace({ lang, comparison }: { lang: LookProps['lang']; comparison: boolean }) {
@@ -541,7 +544,7 @@ function Workspace({ lang, comparison }: { lang: LookProps['lang']; comparison: 
     </button>
   );
   const shell = challenge ? (
-    <PersonShell compare={compareBtn} tools={menu} language={arabBtn} theme={themeBtn} extraNav={nav}>
+    <PersonShell compare={<>{compareBtn}<a className="day-compare" href="#/gpt/start">{t('New account preview', 'معاينة حساب جديد')}</a></>} tools={menu} language={arabBtn} theme={themeBtn} extraNav={nav}>
       {failBanner}
       {sections}
     </PersonShell>
