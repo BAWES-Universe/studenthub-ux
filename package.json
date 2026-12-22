@@ -1,0 +1,21 @@
+{
+  "name": "studenthub-ux",
+  "private": true,
+  "version": "0.1.0",
+  "description": "StudentHub UX workbench: flows app, look-neutral tokens, reusable UI, and Storybook.",
+  "license": "AGPL-3.0-only",
+  "engines": {
+    "node": ">=22.12"
+  },
+  "workspaces": [
+    "packages/*"
+  ],
+  "scripts": {
+    "dev": "npm run dev -w @studenthub-ux/flows",
+    "typecheck": "npm run typecheck --workspaces --if-present",
+    "build": "npm run build -w @studenthub-ux/flows",
+    "build-storybook": "npm run build-storybook -w @studenthub-ux/ui",
+    "storybook": "npm run storybook -w @studenthub-ux/ui",
+    "pack-packages": "npm pack -w @studenthub-ux/tokens -w @studenthub-ux/ui --pack-destination /tmp"
+  }
+}

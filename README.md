@@ -8,23 +8,32 @@ It is a design sandbox beside the product. It never holds product code, real dat
 
 - **`packages/flows/`**: a small web app (Vite 7, React 19, Tailwind 4) with a start page listing three competing looks: **GPT**, **StudentHub (Grok Bot)** and **Muse**. Each look has its own folder under `packages/flows/src/looks/`.
 - **`packages/flows/src/data/mockData.ts`**: the one shared fake data file (made-up Kuwaiti candidates, companies, stores, work requests, invitations, pay terms, hours and invoices, plus the 28 staff search filters of the legacy staff portal). Every look reads from it, so looks are compared on the same content.
+- **`packages/tokens/`**: look-neutral design tokens (colour, type including Arabic-capable stacks, spacing, radius, light/dark, RTL primitives). Looks may override the CSS custom properties. This is not a locked visual design.
+- **`packages/ui/`**: reusable React components (presentation only) and **Storybook 11** stories in English and Arabic, light and dark, at phone, CoWebsite and desktop widths.
 - **`AGENTS.md`**: the rules for everyone who contributes.
 - **Issues**: use the **Proposal** form for a change you want, or the **Finding** form for something you saw.
 
-Shared design tokens, a component library and Storybook come later, after Khalid locks the look.
+Foundations do not wait for a final look. Looks stay free to adopt or override the tokens and components.
+
+`packages/tokens` and `packages/ui` are workspace packages today. They are meant to ship later as GitHub release `.tgz` files.
 
 ## Open a live preview
 
 - Latest from `main`: <https://bawes-universe.github.io/studenthub-ux/>
-- Each pull request gets its own preview at `https://bawes-universe.github.io/studenthub-ux/pr-<number>/`. The link is posted as a comment on the pull request, so you can open it on your phone with nothing to install.
+- Storybook on `main`: <https://bawes-universe.github.io/studenthub-ux/storybook/>
+- Each pull request gets its own preview at `https://bawes-universe.github.io/studenthub-ux/pr-<number>/` and Storybook at `https://bawes-universe.github.io/studenthub-ux/pr-<number>/storybook/`. Both links are posted as a comment on the pull request, so you can open them on your phone with nothing to install.
+
+`/storybook/` on `main` appears after this foundation is merged. Until then, use the pull request Storybook preview.
 
 ## Run it locally
 
 ```bash
-cd packages/flows
 npm ci
-npm run dev        # local dev server
-npm run build      # typecheck + production build into dist/
+npm run dev              # flows app
+npm run build            # typecheck is separate; this builds packages/flows
+npm run typecheck        # tokens, ui and flows
+npm run storybook        # Storybook 11, local port 6006
+npm run build-storybook  # static Storybook into packages/ui/storybook-static
 ```
 
 ## Add a look
@@ -33,7 +42,7 @@ npm run build      # typecheck + production build into dist/
 2. Read all people, companies, requests and amounts from `src/data/mockData.ts`. Add missing fake data there, never inside one look.
 3. Build the two taste-lock screens first: **Candidate Discover** (English + Arabic right-to-left, 390px phone and desktop) and **Staff Candidate Search & Assignment** (desktop + 420–600px CoWebsite panel).
 4. Update your look's `status` in `src/looks/registry.ts`.
-5. Open a pull request (never a draft). CI scans it for secrets and personal data, builds it, and posts the preview link.
+5. Open a pull request (never a draft). CI scans it for secrets and personal data, builds the flows app and Storybook, and posts the preview links.
 
 ## Propose a change or report a finding
 

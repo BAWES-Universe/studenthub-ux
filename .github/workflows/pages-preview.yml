@@ -1,16 +1,21 @@
 name: pages-preview
 
-# Publishes the clickable flows app to GitHub Pages:
+# Publishes the clickable flows app and Storybook to GitHub Pages:
 #   main            -> https://bawes-universe.github.io/studenthub-ux/
-#   pull request N  -> https://bawes-universe.github.io/studenthub-ux/pr-N/   (removed when the PR closes)
+#                      https://bawes-universe.github.io/studenthub-ux/storybook/
+#   pull request N  -> https://bawes-universe.github.io/studenthub-ux/pr-N/
+#                      https://bawes-universe.github.io/studenthub-ux/pr-N/storybook/
+#                      (removed when the PR closes)
 #
 # Safety:
 #   - `pull_request` only, never `pull_request_target`.
 #   - Pull requests from forks are skipped: only branches of this repository are published.
+#     Fork builds never receive a write token.
 #   - The site is kept on the `gh-pages` branch. If Pages is set to serve that branch, the push publishes it.
 #     If Pages is set to "GitHub Actions", the same assembled site is also deployed as a Pages artifact.
 #   - Scan and build must pass before publishing. The scan job here runs the same checks as the CI workflow,
 #     so publication is blocked until the same head commit passes those checks.
+#   - Built Storybook and flows output are scanned again before they are copied onto the site.
 on:
   pull_request:
     types: [opened, synchronize, reopened, closed]
@@ -18,10 +23,7 @@ on:
     branches: [main]
 
 permissions:
-  contents: write
-  pages: write
-  id-token: write
-  pull-requests: write
+  contents: read
 
 concurrency:
   group: pages-preview-site
@@ -33,6 +35,8 @@ jobs:
     if: github.event.action != 'closed'
     runs-on: ubuntu-24.04
     timeout-minutes: 10
+    permissions:
+      contents: read
     steps:
       - name: Check out the pull request with all of its history
         uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
@@ -77,32 +81,79 @@ jobs:
             node "$DIR/tools/scan.mjs" --repo pr --base "$BASE" --head "$HEAD_SHA" --config "$DIR/.uxscan.json"
           fi
 
-  preview:
-    name: Build and publish preview
+  build:
+    name: Build gate
     needs: [scan]
-    if: always() && (github.event.action == 'closed' || needs.scan.result == 'success') && (github.event_name == 'push' || github.event.pull_request.head.repo.full_name == github.repository)
+    if: github.event.action != 'closed' && needs.scan.result == 'success'
     runs-on: ubuntu-24.04
-    timeout-minutes: 15
+    timeout-minutes: 20
+    permissions:
+      contents: read
     steps:
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
         with:
-          fetch-depth: 0
+          persist-credentials: false
 
       - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
-        if: github.event.action != 'closed'
         with:
           node-version: 22
           cache: npm
-          cache-dependency-path: packages/flows/package-lock.json
+          cache-dependency-path: package-lock.json
 
       - name: Build packages/flows
-        if: github.event.action != 'closed'
-        working-directory: packages/flows
         env:
           VITE_GIT_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
         run: |
           npm ci
           npm run build
+
+      - name: Build Storybook
+        run: npm run build-storybook
+
+      - name: Scan built flows and Storybook output
+        run: |
+          node tools/scan-dist.mjs packages/flows/dist --config .uxscan.json
+          node tools/scan-dist.mjs packages/ui/storybook-static --config .uxscan.json
+
+      - name: Pack the scanned app and Storybook as one preview artifact
+        run: |
+          set -eu
+          rm -rf preview-dist
+          mkdir -p preview-dist/app preview-dist/storybook
+          cp -R packages/flows/dist/. preview-dist/app/
+          cp -R packages/ui/storybook-static/. preview-dist/storybook/
+          node tools/scan-dist.mjs preview-dist/app --config .uxscan.json
+          node tools/scan-dist.mjs preview-dist/storybook --config .uxscan.json
+
+      - name: Keep the built preview files for the publish job
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: preview-dist
+          path: preview-dist
+          if-no-files-found: error
+
+  preview:
+    name: Publish preview
+    needs: [scan, build]
+    if: always() && (github.event.action == 'closed' || (needs.scan.result == 'success' && needs.build.result == 'success')) && (github.event_name == 'push' || github.event.pull_request.head.repo.full_name == github.repository)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    permissions:
+      contents: write
+      pages: write
+      id-token: write
+      pull-requests: write
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with:
+          fetch-depth: 0
+
+      - name: Download the gated build
+        if: github.event.action != 'closed'
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        with:
+          name: preview-dist
+          path: preview-dist
 
       - name: Update the gh-pages site
         env:
@@ -110,15 +161,20 @@ jobs:
           EVENT: ${{ github.event_name }}
           ACTION: ${{ github.event.action }}
           PR: ${{ github.event.pull_request.number }}
+          PREVIEW_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
         run: |
           set -eu
           git remote set-url origin "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}.git"
           if [ "$EVENT" = "push" ]; then
-            bash tools/pages-site.sh main packages/flows/dist
+            test -f preview-dist/app/index.html
+            test -f preview-dist/storybook/index.html
+            bash tools/pages-site.sh main preview-dist/app preview-dist/storybook
           elif [ "$ACTION" = "closed" ]; then
             bash tools/pages-site.sh remove "$PR"
           else
-            bash tools/pages-site.sh pr "$PR" packages/flows/dist
+            test -f preview-dist/app/index.html
+            test -f preview-dist/storybook/index.html
+            bash tools/pages-site.sh pr "$PR" preview-dist/app preview-dist/storybook
           fi
 
       - name: Check how GitHub Pages is served
@@ -148,7 +204,7 @@ jobs:
         id: deploy
         uses: actions/deploy-pages@d6db90164ac5ed86f2b6aed7e0febac5b3c0c03e # v4.0.5
 
-      - name: Comment the preview link on the pull request
+      - name: Comment the preview links on the pull request
         if: github.event_name == 'pull_request' && github.event.action != 'closed'
         env:
           GH_TOKEN: ${{ github.token }}
@@ -156,10 +212,11 @@ jobs:
           SHA: ${{ github.event.pull_request.head.sha }}
         run: |
           set -eu
-          url="https://bawes-universe.github.io/studenthub-ux/pr-${PR}/"
+          app="https://bawes-universe.github.io/studenthub-ux/pr-${PR}/"
+          storybook="https://bawes-universe.github.io/studenthub-ux/pr-${PR}/storybook/"
           marker="<!-- studenthub-ux-preview -->"
           nl=$'\n'
-          body="${marker}${nl}Posted by github-actions via the shared login (not proof of identity)${nl}${nl}**Phone preview for commit \`${SHA:0:7}\`:** ${url}${nl}${nl}Open it on your phone or desktop and pick one of the three looks (GPT, StudentHub (Grok Bot), Muse). MOCK, fake data only.${nl}${nl}If the link shows a 404 for a minute, the Pages publish is still finishing."
+          body="${marker}${nl}Posted by github-actions via the shared login (not proof of identity)${nl}${nl}**App preview for commit \`${SHA:0:7}\`:** ${app}${nl}${nl}**Storybook preview for commit \`${SHA:0:7}\`:** ${storybook}${nl}${nl}Open either link on your phone or desktop. The app lists the three looks (GPT, StudentHub (Grok Bot), Muse). Storybook shows the look-neutral tokens and components. MOCK, fake data only.${nl}${nl}If a link shows a 404 for a minute, the Pages publish is still finishing."
           id="$(gh api "repos/${{ github.repository }}/issues/${PR}/comments" --paginate \
             --jq ".[] | select(.body | startswith(\"${marker}\")) | .id" | head -n1)"
           if [ -n "$id" ]; then

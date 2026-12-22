@@ -1,4 +1,7 @@
 node_modules/
 dist/
+storybook-static/
+preview-dist/
 *.log
 .DS_Store
+*.tgz
