@@ -1,6 +1,7 @@
 name: ci
 
-# Secret and personal-data scan, plus typecheck and production build of packages/flows.
+# Secret and personal-data scan, plus typecheck and production build of packages/flows,
+# and a Storybook 11 production build.
 #
 # Safety:
 #   - GitHub-hosted runners only.
@@ -84,9 +85,6 @@ jobs:
     name: packages/flows typecheck and build
     runs-on: ubuntu-24.04
     timeout-minutes: 15
-    defaults:
-      run:
-        working-directory: packages/flows
     steps:
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
         with:
@@ -95,9 +93,28 @@ jobs:
         with:
           node-version: 22
           cache: npm
-          cache-dependency-path: packages/flows/package-lock.json
+          cache-dependency-path: package-lock.json
       - run: npm ci
-      - name: Typecheck
+      - name: Typecheck tokens, ui and flows
         run: npm run typecheck
       - name: Production build
         run: npm run build
+
+  storybook:
+    name: Storybook build
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: package-lock.json
+      - run: npm ci
+      - name: Build Storybook
+        run: npm run build-storybook
+      - name: Scan Storybook build output
+        run: node tools/scan-dist.mjs packages/ui/storybook-static --config .uxscan.json
