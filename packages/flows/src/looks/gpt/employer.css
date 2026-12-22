@@ -1,0 +1,224 @@
+.sg .er-options,
+.sg .er-options button,
+.sg .er-dates span,
+.sg .er-history summary {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 7px;
+}
+.sg .er-options {
+  margin-block-start: 8px;
+}
+.sg .er-options button {
+  border: 1px solid var(--line);
+  border-radius: 40px;
+  min-height: 39px;
+  padding: 6px 12px;
+  font-size: 13px;
+  font-weight: 620;
+}
+.sg .er-options button[aria-pressed='true'],
+.sg .er-candidates button[aria-pressed='true'] {
+  background: var(--pale);
+  color: var(--blue);
+}
+.sg .er-fields {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 146px), 1fr));
+  gap: 12px;
+}
+.sg .er-request {
+  display: grid;
+  grid-template-columns: 1fr minmax(190px, 0.44fr);
+  gap: 22px;
+  align-items: center;
+}
+.sg .er-brief .tight {
+  gap: 3px;
+}
+.sg .er-brief .er-poster {
+  flex-wrap: nowrap;
+  gap: 16px;
+}
+.sg .er-scene {
+  background: linear-gradient(115deg, #9984ff, #5f45ed);
+  overflow: hidden;
+  position: relative;
+  border-radius: 14px;
+  display: flex;
+  align-items: end;
+  flex: none;
+  width: 122px;
+  aspect-ratio: 1.36;
+}
+.sg .er-scene .sg-coast {
+  position: static;
+  mask-image: none;
+  width: 100%;
+  z-index: auto;
+}
+.sg .er-brief h2 {
+  font-size: 18px;
+}
+.sg .er-dates,
+.sg .er-progress span {
+  font-size: 13px;
+  color: var(--muted);
+}
+.sg .er-dates {
+  gap: 9px 20px;
+}
+.sg .er-progress {
+  background: var(--soft);
+  border-radius: 12px;
+  padding: 15px;
+}
+.sg .er-progress strong {
+  font-size: 18px;
+  letter-spacing: -0.03em;
+}
+.sg .er-progress progress {
+  width: 100%;
+  height: 7px;
+  accent-color: var(--blue);
+  background: var(--line);
+  border: none;
+  border-radius: 20px;
+  overflow: hidden;
+}
+.sg .er-progress progress::-webkit-progress-bar {
+  background: var(--line);
+}
+.sg .er-progress progress::-webkit-progress-value {
+  background: var(--blue);
+  border-radius: 20px;
+}
+.sg .er-steps {
+  grid-column: 1/-1;
+  border-block-start: 1px solid var(--line);
+  padding-block-start: 16px;
+}
+.sg .er-candidates {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 355px), 1fr));
+  gap: 15px;
+}
+.sg .er-candidates .sg-card > div:last-child {
+  margin-block-start: auto;
+}
+.sg .er-candidates .sg-kv strong {
+  max-width: 64%;
+}
+.sg .er-time {
+  display: grid;
+  grid-template-columns: 44px 1fr auto minmax(148px, auto) 18px;
+  align-items: center;
+  gap: 16px;
+  padding: 18px;
+  text-align: start;
+  background: var(--paper);
+  border: 1px solid var(--line);
+  box-shadow: var(--shadow);
+  border-radius: var(--radius);
+}
+.sg .er-time:hover,
+.sg .er-history:hover {
+  border-color: var(--blue);
+}
+.sg .er-time strong {
+  font-size: 16px;
+}
+.sg .er-time > .tight {
+  gap: 2px;
+}
+.sg .er-hours {
+  font-weight: 735;
+  font-size: 20px;
+}
+.sg .er-invoice {
+  background: linear-gradient(138deg, var(--paper) 66%, color-mix(in srgb, var(--pale), var(--paper) 35%));
+}
+.sg .er-total {
+  font-size: clamp(19px, 4cqi, 28px);
+  letter-spacing: -0.037em;
+  color: var(--blue);
+}
+.sg .er-history summary {
+  cursor: pointer;
+  gap: 10px;
+}
+.sg .er-history summary:after {
+  content: '+';
+  font-size: 18px;
+  color: var(--muted);
+}
+.sg .er-history[open] summary:after {
+  content: '−';
+}
+.sg .er-history[open] summary {
+  padding-block-end: 12px;
+  border-block-end: 1px solid var(--line);
+  margin-block-end: 14px;
+}
+.sg .er-history summary strong {
+  margin-inline-start: auto;
+}
+@container desk (max-width:790px) {
+  .sg .er-request {
+    grid-template-columns: 1fr;
+    gap: 14px;
+  }
+  .sg .er-progress {
+    padding: 11px 13px;
+  }
+  .sg .er-progress strong {
+    font-size: 15px;
+  }
+  .sg .er-steps {
+    gap: 15px;
+    padding-block-start: 14px;
+  }
+  .sg .er-brief .er-poster {
+    gap: 12px;
+  }
+  .sg .er-brief h2 {
+    font-size: 16px;
+  }
+  .sg .er-scene {
+    width: 82px;
+    aspect-ratio: 1;
+  }
+  .sg .er-scene .sg-coast {
+    width: 123%;
+    max-width: none;
+    flex: none;
+  }
+}
+@container desk (max-width:600px) {
+  .sg .er-time {
+    grid-template-columns: 44px 1fr auto;
+    gap: 8px 12px;
+    padding: 14px;
+  }
+  .sg .er-time .sg-chip {
+    grid-column: 2;
+  }
+  .sg .er-time > svg {
+    display: none;
+  }
+  .sg .er-history summary {
+    gap: 6px;
+    font-size: 13px;
+  }
+  .sg .er-candidates .sg-kv {
+    font-size: 13px;
+  }
+}
+.sg .er-shifts {
+  min-inline-size: 0;
+}
+.sg .er-shifts legend {
+  font-size: 13px;
+  font-weight: 640;
+}

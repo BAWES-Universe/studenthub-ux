@@ -1,11 +1,697 @@
-import { LookPlaceholder } from '../../shared/LookPlaceholder';
+import { useState, useRef, useEffect, useLayoutEffect, type RefObject, type ReactNode } from 'react';
 import type { LookProps } from '../registry';
-
-// Slot for the GPT look. Only the GPT seat edits files in this folder.
-// Replace this placeholder with the look's two taste-lock screens:
-//   1. Candidate Discover (EN + Arabic RTL, 390px phone and desktop)
-//   2. Staff Candidate Search & Assignment (desktop + 420–600px CoWebsite panel)
-// Read all people, companies, requests, invitations and pay terms from '../../data/mockData'.
+import { candidateById, candidates, stores } from '../../data/mockData';
+import {
+  Context,
+  seed,
+  placed,
+  named,
+  labels,
+  roleLabels,
+  type Role,
+  type State,
+  type Hub,
+  type Placement,
+  useHub,
+} from './hub';
+import { Avatar, Btn, I, Modal, Note } from './ui';
+import { Discover } from './Discover';
+import People from './People';
+import Finance from './Finance';
+import Work, { Brick } from './Work';
+import Oversight from './Oversight';
+import wordmark from './studenthub.svg';
+import './foundation.css';
+import './shell.css';
+if (typeof location !== 'undefined' && location.hash.startsWith('#/gpt') && document.fonts) {
+  void document.fonts.load('500 14px SGInter');
+  void document.fonts.load('500 14px SGArabic');
+}
+const employer = ['requests', 'shortlist', 'hours', 'statements'];
+const routes: Record<Role, string[]> = {
+  worker: ['discover', 'today', 'invites', 'shifts', 'pay', 'profile'],
+  employer,
+  staff: ['people', 'queue'],
+  delegate: employer,
+  admin: ['orgs', 'audit'],
+  support: ['cases'],
+  finance: ['salary', 'export', 'billing'],
+};
+const names: Record<string, [string, string, string]> = {
+  discover: ['Discover', 'اكتشف', 'compass'],
+  today: ['Today', 'اليوم', 'home'],
+  invites: ['Invitations', 'الدعوات', 'mail'],
+  shifts: ['Shifts & hours', 'الورديات', 'calendar-days'],
+  pay: ['My pay', 'الأجور', 'wallet'],
+  profile: ['My profile', 'ملفي', 'user'],
+  people: ['People', 'المرشحون', 'users'],
+  queue: ['Assignments', 'التعيينات', 'clipboard-check'],
+  requests: ['Requests', 'الطلبات', 'briefcase-business'],
+  shortlist: ['Shortlist', 'المختارون', 'bookmark'],
+  hours: ['Timesheets', 'الساعات', 'clock'],
+  statements: ['Invoices', 'الفواتير', 'receipt-text'],
+  orgs: ['Organizations', 'المؤسسات', 'building'],
+  audit: ['Activity', 'السجل', 'history'],
+  cases: ['Support cases', 'تذاكر الدعم', 'message'],
+  salary: ['Salary inputs', 'الأجور', 'calculator'],
+  export: ['Payroll export', 'تصدير الرواتب', 'download'],
+  billing: ['Invoicing', 'الفوترة', 'receipt-text'],
+};
+const key = 'studenthub-ux:look-gpt:3';
+const read = (): State => {
+  try {
+    const s = localStorage.getItem(key);
+    if (s) {
+      const d = JSON.parse(s) as State;
+      if (
+        d.placements.some(
+          (p) =>
+            p.id === d.current &&
+            candidateById(p.candidateId) &&
+            d.requests.some((r) => r.id === p.requestId),
+        )
+      )
+        return d;
+    }
+  } catch {
+    /* Storage is optional in embedded views. */
+  }
+  return seed();
+};
+function route() {
+  const [, r, s, id] = window.location.hash.slice(2).split('/');
+  const role = Object.hasOwn(routes, r) ? (r as Role) : 'worker';
+  const screen = routes[role].includes(s) ? s : routes[role][0];
+  return { role, screen, detail: id || '' };
+}
+const en = (e: string) => e,
+  arabic = (_: string, a: string) => a;
+type Tool = 'switch' | 'find' | 'preview' | 'brick' | 'error' | 'reset' | '';
 export function GptLook({ lang }: LookProps) {
-  return <LookPlaceholder lookId="gpt" lang={lang} />;
+  const [path, setPath] = useState(route),
+    { role, screen, detail } = path;
+  const [ar, arab] = useState(lang === 'ar'),
+    [dark, night] = useState(false),
+    [panel, width] = useState(0),
+    [tool, setTool] = useState<Tool>('');
+  const [data, setData] = useState(read),
+    state = useRef(data),
+    [armed, arm] = useState(false),
+    [failed, fail] = useState(false),
+    [toast, notify] = useState('');
+  const [keepPeople, keep] = useState(screen === 'people');
+  const root = useRef<HTMLDivElement>(null),
+    position = useRef<{ node: HTMLElement | null; top: number; from: string } | null>(null);
+  const t = ar ? arabic : en;
+  const primary = data.placements.find((p) => p.id === data.current)!,
+    person = candidateById(primary.candidateId)!,
+    request = data.requests.find((r) => r.id === primary.requestId)!;
+  const show = role + '/' + screen;
+  const focus = () => (document.activeElement instanceof HTMLElement ? document.activeElement : null);
+  const canvas = () => root.current?.querySelector<HTMLElement>('.sg-desk:not([hidden])');
+  const capture = () => ({ node: focus(), top: canvas()?.scrollTop ?? 0, from: show });
+  const origin = useRef<ReturnType<typeof capture> | null>(null);
+  const palette = useRef<((v: boolean) => void) | null>(null);
+  function menu(kind: Tool) {
+    if (!tool) origin.current = capture();
+    if (kind === 'find') palette.current?.(true);
+    else setTool(kind);
+  }
+  function navigate(r: Role, s = routes[r][0], id = '', replace = false) {
+    if (!routes[r].includes(s)) return;
+    if (r !== role) position.current = null;
+    if (r === role && id && !detail && !position.current)
+      position.current =
+        (tool || focus()?.closest('.sg-modal:has(.sg-results)')) && origin.current
+          ? origin.current
+          : capture();
+    if (!id && !replace) position.current = null;
+    setTool('');
+    palette.current?.(false);
+    const url = '#/gpt/' + r + '/' + s + (id ? '/' + id : '');
+    const method = replace || (detail && id) ? 'replaceState' : 'pushState';
+    if (location.hash !== url) history[method]({}, '', url);
+    setPath({ role: r, screen: s, detail: id });
+  }
+  function go(s: string, id?: string) {
+    navigate(role, s, id);
+  }
+  function close() {
+    const from = position.current?.from.split('/');
+    navigate((from?.[0] as Role) || role, from?.[1] || screen, '', true);
+  }
+  function persist(next: State) {
+    state.current = next;
+    setData(next);
+    try {
+      localStorage.setItem(key, JSON.stringify(next));
+    } catch {
+      notify(t('Kept in this tab only', 'حُفظت في هذه الصفحة فقط'));
+    }
+  }
+  function focusCase(id: string) {
+    if (data.placements.some((x) => x.id === id)) persist({ ...state.current, current: id });
+  }
+  const save: Hub['save'] = (message, recipe, subject = data.current) => {
+    if (armed) {
+      arm(false);
+      fail(true);
+      return false;
+    }
+    if (role === 'delegate' && !data.delegate) return false;
+    const current = state.current;
+    if (current !== data) return false;
+    const next = structuredClone(current);
+    recipe(next);
+    for (const p of next.placements) {
+      const prev = current.placements.find((y) => y.id === p.id);
+      if (p.stage === 'assigned' && prev?.stage !== 'assigned') {
+        const req = next.requests.find((x) => x.id === p.requestId)!;
+        if (
+          req.filled >= req.headcount ||
+          req.status === 'Closed' ||
+          current.placements.some((o) => o.candidateId === p.candidateId && placed(o))
+        )
+          return false;
+        req.filled++;
+        req.status = req.headcount === req.filled ? 'Filled' : 'Partly filled';
+      }
+      if (role === 'delegate' && prev && JSON.stringify(p) !== JSON.stringify(prev)) return false;
+    }
+    if (JSON.stringify(current) === JSON.stringify(next)) return false;
+    next.events.unshift({ id: 'E-' + (next.events.length + 1), role, subject, message });
+    persist(next);
+    return true;
+  };
+  const inspect = (p: Placement) =>
+    go(
+      {
+        worker: 'invites',
+        employer: 'hours',
+        delegate: 'hours',
+        staff: 'queue',
+        finance: 'salary',
+        support: 'cases',
+        admin: 'audit',
+      }[role],
+      p.id,
+    );
+  const h: Hub = {
+    role,
+    screen,
+    detail,
+    data,
+    t,
+    ar,
+    save,
+    go,
+    open: (id) => go(screen, id),
+    close,
+    inspect,
+    person,
+    primary,
+    request,
+    switchSeat: navigate,
+    focusCase,
+    notify,
+  };
+  useLayoutEffect(() => {
+    if (screen === 'people') keep(true);
+    if (!detail && position.current) {
+      const { node, top } = position.current;
+      position.current = null;
+      const pane = canvas();
+      if (pane) pane.scrollTop = top;
+      if (node?.isConnected) node.focus({ preventScroll: true });
+    }
+  }, [show, detail]);
+  useEffect(() => {
+    const back = () => {
+      const next = route();
+      if (next.detail && next.role !== role) position.current = null;
+      setPath(next);
+      setTool('');
+      palette.current?.(false);
+    };
+    window.addEventListener('hashchange', back);
+    return () => window.removeEventListener('hashchange', back);
+  }, [role]);
+  useEffect(() => {
+    if (!toast) return;
+    const n = setTimeout(() => notify(''), 2450);
+    return () => clearTimeout(n);
+  }, [toast]);
+  useEffect(() => {
+    const shortcut = (e: KeyboardEvent) => {
+      if (document.querySelector('dialog[open]') || e.defaultPrevented) return;
+      if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'k') {
+        e.preventDefault();
+        menu('find');
+        return;
+      }
+      if (
+        e.ctrlKey ||
+        e.altKey ||
+        e.metaKey ||
+        (e.target as HTMLElement)?.closest?.('input,textarea,select,[contenteditable=true]')
+      )
+        return;
+      if (e.key === '/') {
+        e.preventDefault();
+        const input = canvas()?.querySelector<HTMLInputElement>('[data-search]');
+        if (input) input.focus();
+        else menu('find');
+      }
+      if (['j', 'k'].includes(e.key)) {
+        const all = Array.from(canvas()?.querySelectorAll<HTMLElement>('button[data-item]') || []).filter(
+          (x) => x.getClientRects().length && !x.hasAttribute('disabled'),
+        );
+        const i = all.findIndex((x) => x === document.activeElement);
+        if (all.length) {
+          e.preventDefault();
+          all[Math.max(0, Math.min(i + (e.key === 'j' ? 1 : -1), all.length - 1))].focus();
+        }
+      }
+    };
+    document.addEventListener('keydown', shortcut);
+    return () => document.removeEventListener('keydown', shortcut);
+  });
+  const [rn, ra] = roleLabels[role],
+    who = role === 'worker' ? named(person, ar) : t(rn, ra);
+  const switcher = (
+    <button
+      data-switch=""
+      className="sg-switch"
+      onClick={() => menu('switch')}
+      aria-label={t('Switch role', 'تغيير الدور')}
+    >
+      {role === 'worker' ? (
+        <Avatar candidate={person} size={34} />
+      ) : (
+        <span className="sg-role-icon">
+          <I name={names[routes[role][0]][2]} />
+        </span>
+      )}
+      <span>
+        {who}
+        <small>{t('Switch role', 'تغيير الدور')}</small>
+      </span>
+      <I name="chevrons-up-down" size={16} />
+    </button>
+  );
+  const nav = routes[role].map((k) => {
+    const [n, a, icon] = names[k];
+    return (
+      <button
+        key={k}
+        data-nav={k}
+        onClick={() => go(k)}
+        aria-label={t(n, a)}
+        aria-current={k === screen ? 'page' : undefined}
+      >
+        <I name={icon} size={19} />
+        <span>{k === 'shifts' ? t('Shifts', 'الورديات') : t(n, a)}</span>
+        {k === 'invites' && primary.stage === 'invited' && <i />}
+      </button>
+    );
+  });
+  const logo = (
+    <a href="#/" className="sg-brand" aria-label={t('All looks', 'جميع التصاميم')}>
+      <img src={wordmark} alt="StudentHub" />
+    </a>
+  );
+  const arabBtn = (
+    <button className="sg-lang" onClick={() => arab(!ar)}>
+      {ar ? 'EN' : 'عربي'}
+    </button>
+  );
+  const themeBtn = (
+    <Btn
+      kind="quiet"
+      icon={dark ? 'sun' : 'moon'}
+      aria-label={t('Toggle theme', 'تبديل المظهر')}
+      onClick={() => night(!dark)}
+    />
+  );
+  function content(pathKey: string) {
+    const [activeRole, s] = pathKey.split('/');
+    const live = show === pathKey;
+    let child: ReactNode;
+    if (activeRole === 'delegate' && !data.delegate)
+      child = (
+        <Note tone="red">
+          {t(
+            'Store access revoked. Ask an administrator to review your grant.',
+            'أُلغيت صلاحية الفرع. تواصل مع الإدارة لمراجعتها.',
+          )}
+        </Note>
+      );
+    else if (s === 'discover') child = <Discover />;
+    else if (s === 'people') child = <People />;
+    else if (activeRole === 'finance') child = <Finance />;
+    else if (activeRole === 'support' || activeRole === 'admin') child = <Oversight />;
+    else child = <Work />;
+    return (
+      <main className="sg-desk" key={pathKey} hidden={!live} tabIndex={-1}>
+        <Context.Provider value={live ? h : { ...h, role: activeRole as Role, screen: s, detail: '' }}>
+          <div className="sg-limit">{child}</div>
+        </Context.Provider>
+      </main>
+    );
+  }
+  const shell = (
+    <div className="sg-shell">
+      <aside className="sg-rail">
+        {logo}
+        <div>{switcher}</div>
+        <div className="sg-menu-title">{t(rn, ra)}</div>
+        <nav>{nav}</nav>
+        <div className="sg-rail-bottom">
+          <button onClick={() => menu('preview')}>
+            <I name="sliders-horizontal" />
+            {t('Preview options', 'خيارات المعاينة')}
+          </button>
+          <a href="#/">
+            <I name="arrow-left" />
+            {t('All looks', 'جميع التصاميم')}
+          </a>
+        </div>
+      </aside>
+      <div className="sg-column">
+        <header className="sg-bar">
+          {logo}
+          <button className="sg-jump" onClick={() => menu('find')} aria-label={t('Search', 'البحث')}>
+            <I name="search" size={18} />
+            <span>{t('Search or jump to…', 'ابحث أو انتقل إلى…')}</span>
+            <kbd>⌘ / Ctrl K</kbd>
+          </button>
+          <div className="sg-tools">
+            {arabBtn}
+            {themeBtn}
+            <button className="sg-web" data-preview="" onClick={() => menu('preview')}>
+              <I name="panel" />
+              <span>{panel ? 'CoWebsite' : 'Standalone Web'}</span>
+              <I name="chevron-down" size={14} />
+            </button>
+            <Btn className="sg-brick" icon="sparkles" kind="line" onClick={() => menu('brick')}>
+              {t('Brick', 'بريك')}
+            </Btn>
+            {switcher}
+          </div>
+        </header>
+        <div className="sg-subbar">
+          <button onClick={() => menu('switch')}>
+            {t(rn, ra)} <I name="chevron-down" size={14} />
+          </button>
+          <button onClick={() => menu('preview')}>
+            <I name="panel" size={15} />
+            {panel ? 'CoWebsite' : 'Standalone Web'}
+          </button>
+          <button onClick={() => menu('brick')}>
+            <I name="sparkles" size={15} />
+            {t('Brick', 'بريك')}
+          </button>
+        </div>
+        {armed && (
+          <button className="sg-fault" onClick={() => arm(false)}>
+            {t('Next save will fail · cancel', 'سيفشل الحفظ التالي · إلغاء')}
+          </button>
+        )}
+        {(keepPeople && screen !== 'people' ? ['staff/people', show] : [show]).map(content)}
+        <nav className="sg-bottom">{nav}</nav>
+      </div>
+    </div>
+  );
+  return (
+    <Context.Provider value={h}>
+      <div
+        className={'sg' + (panel ? ' sg-universe' : '')}
+        dir={ar ? 'rtl' : 'ltr'}
+        lang={ar ? 'ar' : 'en'}
+        ref={root}
+        data-theme={dark ? 'dark' : 'light'}
+        style={{ '--viewer': panel + 'px' } as React.CSSProperties}
+      >
+        {panel > 0 && (
+          <div className="sg-panel-head">
+            <strong>Apps · StudentHub</strong>
+            <span dir="ltr">CoWebsite · {panel}px</span>
+            <Btn
+              small
+              kind="quiet"
+              icon="x"
+              aria-label={t('Back to web', 'العودة إلى الويب')}
+              onClick={() => width(0)}
+            />
+          </div>
+        )}
+        <div className="sg-port">{shell}</div>
+        <SearchLayer controller={palette} />
+        {tool === 'switch' && (
+          <Modal title={t('Switch role', 'تغيير الدور')} close={() => setTool('')}>
+            <div className="sg-personas">
+              {(Object.keys(routes) as Role[]).map((r) => (
+                <button data-role={r} key={r} aria-pressed={r === role} onClick={() => navigate(r)}>
+                  <I name={names[routes[r][0]][2]} />
+                  {t(...roleLabels[r])}
+                  {role === r && <I name="check" size={16} />}
+                </button>
+              ))}
+            </div>
+            <Note>
+              {t(
+                'Switching roles keeps your progress in this browser.',
+                'يُحفظ تقدّمك في هذا المتصفح عند تغيير الدور.',
+              )}{' '}
+              {(role !== 'delegate' || (data.delegate && request.storeId === data.requests[0].storeId)) && (
+                <>
+                  <bdi>{primary.requestId}</bdi> · {t(...labels[primary.stage])}
+                </>
+              )}
+            </Note>
+            <Btn kind="line" icon="sliders-horizontal" onClick={() => setTool('preview')}>
+              {t('Preview options', 'خيارات المعاينة')}
+            </Btn>
+          </Modal>
+        )}
+        {tool === 'preview' && (
+          <Modal title={t('Preview options', 'خيارات المعاينة')} close={() => setTool('')}>
+            <div className="between">
+              <b>MOCK · 2026-12-22</b>
+              <div className="row">
+                {arabBtn}
+                {themeBtn}
+              </div>
+            </div>
+            <div className="tight">
+              <h3>{t('Same screen, different width', 'نفس الشاشة بعرض مختلف')}</h3>
+              <div className="row">
+                {[0, 420, 480, 600].map((n) => (
+                  <Btn
+                    key={n}
+                    small
+                    kind={panel === n ? 'main' : 'line'}
+                    data-panel={n}
+                    onClick={() => {
+                      width(n);
+                      setTool('');
+                    }}
+                  >
+                    {n ? 'CoWebsite ' + n : 'Standalone Web'}
+                  </Btn>
+                ))}
+              </div>
+            </div>
+            <h3>{t('Follow an invitation', 'تتبّع دعوة')}</h3>
+            <div className="tight">
+              {data.placements.map((p) => (
+                <button
+                  className="sg-choice between"
+                  key={p.id}
+                  data-fixture={p.id}
+                  onClick={() => {
+                    focusCase(p.id);
+                    navigate('worker', 'discover');
+                  }}
+                >
+                  <span>
+                    {named(candidateById(p.candidateId)!, ar)} <bdi className="muted small">{p.id}</bdi>
+                  </span>
+                  <strong>
+                    {p.stage === 'invited' &&
+                    (!p.rate || candidateById(p.candidateId)?.idCardStatus !== 'Verified')
+                      ? t('Ineligible', 'غير مؤهّل')
+                      : t(...labels[p.stage])}
+                  </strong>
+                </button>
+              ))}
+            </div>
+            <Btn
+              kind="line"
+              onClick={() => {
+                arm(true);
+                setTool('');
+              }}
+            >
+              {t('Fail next save', 'محاكاة فشل الحفظ التالي')}
+            </Btn>
+            <Btn kind="quiet" onClick={() => setTool('reset')}>
+              {t('Reset preview', 'إعادة ضبط المعاينة')}
+            </Btn>
+          </Modal>
+        )}
+        {tool === 'reset' && (
+          <Modal title={t('Clear local changes?', 'مسح التغييرات المحلية؟')} close={() => setTool('')}>
+            <Btn
+              kind="bad"
+              onClick={() => {
+                persist(seed());
+                location.hash = '/gpt';
+                location.reload();
+              }}
+            >
+              {t('Reset and start over', 'مسح والبدء من جديد')}
+            </Btn>
+          </Modal>
+        )}
+        {tool === 'brick' && <Brick dismiss={() => setTool('')} />}
+        {failed && (
+          <Modal
+            title={t('Couldn’t save', 'تعذّر الحفظ')}
+            close={() => fail(false)}
+            footer={<Btn onClick={() => fail(false)}>{t('Return to edit', 'متابعة التعديل')}</Btn>}
+          >
+            <Note tone="amber">
+              {t(
+                'Your entry is still here. Check it, then save again. No changes were applied.',
+                'ما أدخلته ما زال هنا. راجعه ثم احفظ مجددًا. لم يُطبّق أي تغيير.',
+              )}
+            </Note>
+          </Modal>
+        )}
+        {toast && (
+          <div role="status" className="sg-toast">
+            {toast}
+          </div>
+        )}
+      </div>
+    </Context.Provider>
+  );
+}
+// Opening a warm palette should not render the candidate list again.
+function SearchLayer({ controller }: { controller: RefObject<((v: boolean) => void) | null> }) {
+  const [shown, show] = useState(false);
+  useLayoutEffect(() => {
+    controller.current = show;
+    return () => {
+      controller.current = null;
+    };
+  }, [controller]);
+  return shown ? <Palette dismiss={() => show(false)} /> : null;
+}
+function Palette({ dismiss }: { dismiss: () => void }) {
+  const { t, ar, role, go, switchSeat, data } = useHub();
+  const [q, setQ] = useState(''),
+    [idx, setIdx] = useState(0);
+  const entries = [
+    ...routes[role].map((s) => ({
+      text: t(names[s][0], names[s][1]),
+      icon: names[s][2],
+      action: () => go(s),
+    })),
+    ...(Object.keys(routes) as Role[]).map((r) => ({
+      text: t(...roleLabels[r]),
+      icon: 'layers',
+      action: () => switchSeat(r),
+    })),
+  ];
+  if (role === 'staff')
+    entries.push(
+      ...candidates.map((c) => ({
+        text: named(c, ar) + ' · ' + c.id,
+        icon: 'user',
+        action: () => go('people', c.id),
+      })),
+    );
+  if (role === 'admin')
+    entries.push(
+      ...stores.map((s) => ({
+        text: named(s, ar) + ' · ' + s.id,
+        icon: 'building',
+        action: () => go('orgs', s.id),
+      })),
+    );
+  if (role !== 'admin' && (role !== 'delegate' || data.delegate))
+    entries.unshift(
+      ...data.placements
+        .filter((p) =>
+          role === 'worker'
+            ? p.id === data.current
+            : role === 'delegate' || role === 'employer'
+              ? data.requests.some(
+                  (r) =>
+                    r.id === p.requestId &&
+                    r.companyId === data.requests[0].companyId &&
+                    (role !== 'delegate' || r.storeId === data.requests[0].storeId) &&
+                    placed(p),
+                )
+              : role === 'finance'
+                ? p.hours > 0
+                : true,
+        )
+        .map((p) => ({
+          text: p.requestId + ' · ' + named(candidateById(p.candidateId)!, ar) + ' · ' + p.id,
+          icon: 'briefcase-business',
+          action: () =>
+            go(
+              role === 'worker'
+                ? 'invites'
+                : role === 'staff'
+                  ? 'queue'
+                  : role === 'support'
+                    ? 'cases'
+                    : role === 'finance'
+                      ? 'salary'
+                      : 'hours',
+              p.id,
+            ),
+        })),
+    );
+  const found = entries.filter((e) => e.text.toLowerCase().includes(q.trim().toLowerCase())).slice(0, 16);
+  return (
+    <Modal title={t('Search or jump to…', 'ابحث أو انتقل إلى…')} close={dismiss}>
+      <input
+        data-first=""
+        type="search"
+        value={q}
+        placeholder={t('Name, request, role…', 'الاسم، الطلب، الدور…')}
+        aria-label={t('Search', 'البحث')}
+        onChange={(e) => {
+          setQ(e.target.value);
+          setIdx(0);
+        }}
+        onKeyDown={(e) => {
+          if (e.key === 'Enter') {
+            e.preventDefault();
+            found[idx]?.action();
+          }
+          if (['ArrowDown', 'ArrowUp'].includes(e.key)) {
+            e.preventDefault();
+            const n = Math.max(0, Math.min(found.length - 1, idx + (e.key === 'ArrowDown' ? 1 : -1)));
+            setIdx(n);
+            document.getElementById('sg-result-' + n)?.scrollIntoView({ block: 'nearest' });
+          }
+        }}
+      />
+      <div className="sg-results">
+        {found.map((x, i) => (
+          <button id={'sg-result-' + i} key={x.text + i} onClick={x.action} aria-current={idx === i}>
+            <I name={x.icon} />
+            {x.text}
+          </button>
+        ))}
+        {!found.length && t('No matches', 'لا توجد نتائج')}
+      </div>
+    </Modal>
+  );
 }

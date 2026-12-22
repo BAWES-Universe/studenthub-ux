@@ -1,0 +1,263 @@
+.sg .ov-directory {
+  display: grid;
+  align-items: start;
+  gap: 18px;
+  grid-template-columns: minmax(0, 1.7fr) minmax(245px, 1fr);
+}
+.sg .ov-find {
+  display: flex;
+  align-items: center;
+  position: relative;
+  min-width: 0;
+}
+.sg .ov-find svg {
+  position: absolute;
+  inset-inline-start: 13px;
+  color: var(--muted);
+}
+.sg .ov-find input {
+  padding-inline-start: 40px;
+  background: var(--canvas);
+}
+.sg .ov-count {
+  padding-block: 13px 7px;
+}
+.sg .ov-branch {
+  border-top: 1px solid var(--line);
+  padding-block: 8px 10px;
+}
+.sg .ov-branch:last-child {
+  padding-block-end: 0;
+}
+.sg .ov-entry,
+.sg .ov-child {
+  display: flex;
+  align-items: center;
+  text-align: start;
+  gap: 12px;
+  width: 100%;
+  padding: 10px 6px;
+  border-radius: 12px;
+}
+.sg .ov-entry > svg,
+.sg .ov-child svg {
+  color: var(--muted);
+}
+.sg button:is(.ov-entry, .ov-child):hover {
+  background: var(--pale);
+  color: var(--blue);
+}
+.sg .ov-text {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  gap: 3px;
+  flex: 1;
+}
+.sg .ov-child {
+  position: relative;
+  padding-block: 8px;
+  min-height: 38px;
+  margin-inline-start: 63px;
+  width: calc(100% - 63px);
+  gap: 7px;
+  font-size: 13px;
+}
+.sg .ov-child span {
+  flex: 1;
+}
+.sg .ov-child::before {
+  content: '';
+  position: absolute;
+  inset-inline-start: -35px;
+  top: -50%;
+  height: 100%;
+  width: 28px;
+  border-inline-start: 1px solid var(--line);
+  border-bottom: 1px solid var(--line);
+  border-end-start-radius: 9px;
+}
+.sg .ov-branch > .ov-child:nth-child(2)::before {
+  top: -8px;
+  height: calc(50% + 8px);
+}
+.sg .ov-profile {
+  background: linear-gradient(145deg, var(--paper), var(--pale));
+  border-color: color-mix(in srgb, var(--line) 85%, var(--blue));
+}
+.sg .ov-seal,
+.sg .ov-round {
+  display: inline-grid;
+  place-items: center;
+  width: 42px;
+  height: 42px;
+  border-radius: 14px;
+  background: var(--blue);
+  color: var(--paper);
+  flex: none;
+}
+.sg .ov-round {
+  height: 34px;
+  width: 34px;
+  border-radius: 50%;
+  background: var(--pale);
+  color: var(--blue);
+}
+.sg .ov-grant {
+  padding: 15px;
+  background: var(--soft);
+  border-radius: 13px;
+  font-size: 13px;
+  line-height: 1.6;
+}
+.sg .ov-empty {
+  align-items: center;
+  text-align: center;
+  color: var(--muted);
+  padding-block: 32px;
+}
+.sg .ov-history {
+  position: relative;
+  padding-block-start: 10px;
+}
+.sg .ov-history::before {
+  content: '';
+  position: absolute;
+  inset-inline-start: 22px;
+  inset-block: 40px 30px;
+  width: 1px;
+  background: var(--line);
+}
+.sg .ov-history .ov-entry {
+  position: relative;
+  min-height: 70px;
+}
+.sg .ov-tools {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: center;
+  gap: 12px;
+  padding-block-end: 14px;
+}
+.sg .ov-tools > .row {
+  gap: 5px;
+}
+.sg .ov-tools > .ov-find {
+  flex: 1 1 215px;
+  max-width: 360px;
+}
+.sg .ov-filter {
+  padding: 8px 11px;
+  border-radius: 10px;
+  color: var(--muted);
+  font-size: 13px;
+  font-weight: 640;
+}
+.sg .ov-filter bdi {
+  display: inline-block;
+  margin-inline-start: 3px;
+  font-size: 12px;
+}
+.sg .ov-filter[aria-pressed='true'] {
+  background: var(--pale);
+  color: var(--blue);
+}
+.sg .ov-filter:hover {
+  color: var(--blue);
+}
+.sg .ov-case {
+  padding-block: 14px;
+  position: relative;
+}
+.sg .ov-case::before {
+  content: '';
+  position: absolute;
+  inset-inline: 5px;
+  inset-block-start: 0;
+  height: 1px;
+  background: var(--line);
+}
+.sg .ov-progress {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+@container desk (max-width:760px) {
+  .sg .ov-directory {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 14px;
+  }
+  .sg .ov-directory .ov-tree + div {
+    grid-row: 1;
+  }
+  .sg .ov-profile .stack {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    gap: 9px;
+    align-items: center;
+  }
+  .sg .ov-profile h2 {
+    font-size: 16px;
+  }
+  .sg .ov-profile .between {
+    grid-area: 1/2;
+    align-self: start;
+  }
+  .sg .ov-profile .sg-btn {
+    grid-column: 1/-1;
+  }
+  .sg .ov-profile :is(.ov-seal, .hint) {
+    display: none;
+  }
+  .sg .ov-tools > .ov-find {
+    max-width: none;
+  }
+}
+@container desk (max-width:540px) {
+  .sg .ov-child {
+    margin-inline-start: 42px;
+    width: calc(100% - 42px);
+    font-size: 12px;
+    min-height: 44px;
+  }
+  .sg .ov-child::before {
+    width: 17px;
+    inset-inline-start: -21px;
+  }
+  .sg .ov-entry {
+    gap: 8px;
+    padding-inline: 1px;
+  }
+  .sg .ov-tools > .row {
+    gap: 2px;
+  }
+  .sg .ov-filter {
+    padding: 9px 5px;
+    font-size: 12px;
+  }
+  .sg .ov-branch .sg-mark {
+    height: 40px;
+    width: 40px;
+  }
+  .sg .ov-case {
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr) auto;
+    gap: 6px 10px;
+  }
+  .sg .ov-case .ov-progress {
+    grid-column: 2/-1;
+    grid-row: 2;
+    flex-wrap: wrap;
+  }
+  .sg .ov-case .sg-face {
+    grid-row: 1/3;
+    align-self: start;
+  }
+  .sg .ov-case > svg {
+    grid-area: 1/3;
+  }
+  .sg .ov-history::before {
+    inset-inline-start: 18px;
+  }
+}
