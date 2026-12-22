@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { held } from './ResolutionModel';
 import { companyById } from '../../data/mockData';
 import { useHub, money, named } from './hub';
 import { Btn, Chip, Field, Modal, Note, KeyValue, I } from './ui';
@@ -6,7 +7,7 @@ import { parseKwd } from './FinanceBook';
 import { summary, stateOf, allocations, amounts, csv, type Allocation } from './period';
 
 export function BatchBills({ list, companies }: { list: Allocation[]; companies: string[] }) {
-  const { data, t, role, ar, save } = useHub();
+  const { data, t, role, ar, save, next, switchSeat } = useHub();
   const book = stateOf(data);
   const [id, inspect] = useState(''),
     [amount, input] = useState(''),
@@ -18,7 +19,9 @@ export function BatchBills({ list, companies }: { list: Allocation[]; companies:
     total = summary(items, book),
     bill = book.bills[id],
     ready = book.prepared.includes(id);
+  const disputed = next && items.find((a) => held(data, a.id));
   const hold =
+    disputed ||
     !total.count ||
     total.approved !== items.length ||
     items.some((a) => {
@@ -65,11 +68,14 @@ export function BatchBills({ list, companies }: { list: Allocation[]; companies:
         {firms.map((co) => {
           const summaryOf = summary(listFor(co), book),
             invoice = book.bills[co],
-            stage = invoice?.paid
-              ? t('Reconciled', 'مطابقة')
-              : invoice
-                ? t('Issued', 'صادرة')
-                : t('Draft', 'مسوّدة');
+            stage =
+              next && listFor(co).some((a) => held(data, a.id))
+                ? t('On hold', 'معلّق')
+                : invoice?.paid
+                  ? t('Reconciled', 'مطابقة')
+                  : invoice
+                    ? t('Issued', 'صادرة')
+                    : t('Draft', 'مسوّدة');
           return (
             <button type="button" data-statement={co} key={co} onClick={() => inspect(co)}>
               <div className="between">
@@ -124,7 +130,27 @@ export function BatchBills({ list, companies }: { list: Allocation[]; companies:
               );
             })}
           </div>
-          {hold ? (
+          {disputed ? (
+            <Note tone="amber">
+              {t(
+                'Hours under review. Resolve before payroll or invoicing.',
+                'الدوام قيد المراجعة. يجب حلّ الاعتراض قبل الرواتب والفوترة.',
+              )}{' '}
+              <bdi>{disputed.id}</bdi>
+              {internal && (
+                <Btn
+                  kind="line"
+                  small
+                  onClick={() => {
+                    reset();
+                    switchSeat('staff', 'exceptions', disputed.id);
+                  }}
+                >
+                  {t('Open staff review', 'فتح مراجعة الفريق')}
+                </Btn>
+              )}
+            </Note>
+          ) : hold ? (
             <Note tone="amber">
               {t(
                 'Demo hold. Review missing, unapproved, zero-pay or sub-hour lines before issuing.',

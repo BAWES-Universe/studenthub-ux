@@ -33,6 +33,7 @@ import {
   type Cell,
 } from './period';
 import { BatchBills } from './BatchBills';
+import { held } from './ResolutionModel';
 import './period.css';
 const keyFor = (role: string, epoch?: string) =>
   'sg-period:' + periodLabel + ':' + role + ':' + (epoch || 'base');
@@ -73,7 +74,7 @@ function issue(s: Problem['code'], t: T) {
   }[s];
 }
 export function OwnHours() {
-  const { person, data, t, ar } = useHub();
+  const { person, data, t, ar, next } = useHub();
   const rows = allocations.filter((a) => a.personId === person.id && stateOf(data).cells[a.id]);
   if (!rows.length) return null;
   return (
@@ -86,10 +87,12 @@ export function OwnHours() {
               <strong>
                 {named(a.site, ar)} · <bdi>{a.id}</bdi>
               </strong>
-              <Chip tone={row.approved ? 'green' : 'amber'}>
-                {row.approved
-                  ? t('Approved · payment pending', 'معتمد · بانتظار الدفع')
-                  : t('Estimate · awaiting approval', 'تقديري · بانتظار الاعتماد')}
+              <Chip tone={row.approved && !(next && held(data, a.id)) ? 'green' : 'amber'}>
+                {next && held(data, a.id)
+                  ? t('Under review', 'قيد المراجعة')
+                  : row.approved
+                    ? t('Approved · payment pending', 'معتمد · بانتظار الدفع')
+                    : t('Estimate · awaiting approval', 'تقديري · بانتظار الاعتماد')}
               </Chip>
             </div>
             {columns.map((b) => (
@@ -291,7 +294,20 @@ function ApprovedCorrection({ a, row }: { a: Allocation; row: Cell }) {
   );
 }
 export function Period() {
-  const { role, ar, t, data, detail, open, close, save, switchSeat, go, focusCase } = useHub();
+  const {
+    role,
+    ar,
+    t,
+    data,
+    detail,
+    open,
+    close,
+    save,
+    switchSeat,
+    go,
+    focusCase,
+    next: currentWorkspace,
+  } = useHub();
   const internal = role === 'staff' || role === 'finance';
   const edit = role === 'staff' || role === 'employer';
   const authorize = role === 'employer' || role === 'group';
@@ -910,8 +926,19 @@ export function Period() {
             )}
             {!delegate && stats(active)}
             {!delegate && <Rates site={active.site} internal={internal} />}
-            {details?.approved && !sheet[active.id] && (
-              <ApprovedCorrection key={active.id + '-' + details.version} a={active} row={details} />
+            {currentWorkspace && held(data, active.id) ? (
+              role === 'staff' ? (
+                <Btn onClick={() => go('exceptions', active.id)}>
+                  {t('Resolve hours dispute', 'حل اعتراض الدوام')}
+                </Btn>
+              ) : (
+                <Note tone="amber">{t('Under review by staff', 'قيد المراجعة من الفريق')}</Note>
+              )
+            ) : (
+              details?.approved &&
+              !sheet[active.id] && (
+                <ApprovedCorrection key={active.id + '-' + details.version} a={active} row={details} />
+              )
             )}
             {details?.history.map((h, i) => (
               <div className="sg-logrow" key={i}>

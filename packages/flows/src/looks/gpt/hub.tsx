@@ -53,6 +53,7 @@ export type Entry = { id: string; role: Role; subject: string; message: Pair };
 export interface State {
   journey?: import('./space').Journey;
   business?: import('./Business').BusinessState;
+  resolution?: import('./Resolution').ResolutionState;
   current: string;
   placements: Placement[];
   requests: WorkRequest[];
