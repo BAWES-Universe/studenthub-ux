@@ -26,6 +26,14 @@ try {
   await hit('View as member');
   await text('Joined · store schedule only');
   await p.getByText('Store schedule', { exact: true }).click();
+  for (const screen of ['setup/join', 'hire', 'team', 'files']) {
+    await go('employer/' + screen);
+    await text('Joined · store schedule only');
+    await hit('Get help with this');
+    await text('Optional assistant · simulation');
+    assert.equal(await p.getByRole('button', { name: /^Connect ·/ }).count(), 0, screen);
+    await hit('Continue manually');
+  }
   await go('admin/permissions');
   await hit('Revoke schedule access');
   await hit('View as member');

@@ -369,9 +369,11 @@ export function Assistance({ close }: { close: () => void }) {
   const [draft, prepare] = useState(false);
   const scope = role + '/' + screen + (detail ? '/' + detail : '');
   const a = data.journey?.assistant;
+  // Hire, Team and Files all show setup until the person creates a company.
+  const setup = isBusiness(role, screen) && (screen === 'setup' || !data.business?.company);
   const ok =
     signed &&
-    !(role === 'employer' && screen === 'setup') &&
+    !setup &&
     canVisit(role, screen, data) &&
     !(role === 'delegate' && screen === 'statements');
   const current = ok && a?.scope === scope;
