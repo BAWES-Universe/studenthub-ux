@@ -140,16 +140,16 @@ export function catalog(t: T, ar: boolean, d: State, signed: boolean) {
         ),
     );
   if (signed) {
+    add(
+      'staff/exceptions/ST-05',
+      t('Fahaheel hours', 'ساعات الفحيحيل'),
+      'clock',
+      named(
+        stores.find((s) => s.id === 'ST-05')!,
+        ar,
+      ),
+    );
     if (canVisit('staff', 'people', d)) {
-      add(
-        'staff/exceptions/ST-05',
-        t('Fahaheel hours', 'ساعات الفحيحيل'),
-        'clock',
-        named(
-          stores.find((s) => s.id === 'ST-05')!,
-          ar,
-        ),
-      );
       add(
         'staff/exceptions/A-001',
         t('Disputed hours', 'ساعات متنازع عليها'),

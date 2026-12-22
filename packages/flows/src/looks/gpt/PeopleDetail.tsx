@@ -1,8 +1,16 @@
+import { applicationRecord } from './documentStatus';
 import { ReviseOffer } from './Job';
 import { CertificatePanel } from './Certificate';
 import { DocumentReview } from './DocumentReview';
 import { useState } from 'react';
-import { payTerms, storeById, workRequests, type Candidate, type WorkRequest } from '../../data/mockData';
+import {
+  candidateById,
+  payTerms,
+  storeById,
+  workRequests,
+  type Candidate,
+  type WorkRequest,
+} from '../../data/mockData';
 import {
   digits,
   eligible,
@@ -259,7 +267,7 @@ function Offer({ person, request, record }: { person: Candidate; request: WorkRe
   );
 }
 
-export function PeopleDetail({ person, toggle }: { person: Candidate; toggle: () => void }) {
+export function PeopleDetail({ person: entry, toggle }: { person: Candidate; toggle: () => void }) {
   const { data, ar, t, close, save, detail } = useHub();
   const [page, setPage] = useState(detail.endsWith('~docs') ? 'documents' : 'work');
   const [target, setTarget] = useState(
@@ -267,6 +275,20 @@ export function PeopleDetail({ person, toggle }: { person: Candidate; toggle: ()
   );
   const [note, setNote] = useState('');
   const request = data.requests.find((r) => r.id === target) ?? data.requests[0];
+  const base = candidateById(entry.id)!;
+  const person = applicationRecord(
+    data,
+    {
+      ...base,
+      idCardStatus: entry.idCardStatus,
+      assigned: entry.assigned,
+      assignedCompanyId: entry.assignedCompanyId,
+      assignedStoreId: entry.assignedStoreId,
+      assignedStart: entry.assignedStart,
+      certificates: entry.certificates,
+    },
+    request.id,
+  );
   const record = data.placements.find((p) => p.candidateId === person.id && p.requestId === request.id);
   const marked = data.shortlist.includes(person.id);
   const reviewed = data.reviewed.includes(person.id);
@@ -358,7 +380,11 @@ export function PeopleDetail({ person, toggle }: { person: Candidate; toggle: ()
               />
               <KeyValue
                 label={t('Education', 'الدراسة')}
-                value={[person.degree, person.fieldOfStudy].map((a) => optionLabel(a, ar)).join(' · ')}
+                value={
+                  data.applications.find((a) => a.candidateId === person.id && a.requestId === request.id)
+                    ?.profile?.education ??
+                  [person.degree, person.fieldOfStudy].map((a) => optionLabel(a, ar)).join(' · ')
+                }
               />
             </div>
           </>

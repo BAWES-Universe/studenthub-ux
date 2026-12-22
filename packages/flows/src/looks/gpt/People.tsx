@@ -1,4 +1,5 @@
-import { withDocumentStatus, withStaffCertificates } from './documentStatus';
+import { useScratch } from './space';
+import { applicationRecord, withDocumentStatus, withStaffCertificates } from './documentStatus';
 import { useMemo, useState } from 'react';
 import { candidates, storeById, workRequests, staffSearchFilters, type Candidate } from '../../data/mockData';
 import { named, when, placed, remaining, useHub, type Placement } from './hub';
@@ -9,7 +10,7 @@ import { PeopleDetail } from './PeopleDetail';
 import './people.css';
 
 const listing = workRequests[0];
-const terms = new Map(candidates.map((person) => [person.id, searchIndex(person)]));
+
 const skill = staffSearchFilters.find((field) => field.candidateFields.includes('skills'))!;
 const available = staffSearchFilters.find((field) => field.candidateFields.includes('assigned'))!;
 const identity = staffSearchFilters.find((field) => field.candidateFields.includes('idCardStatus'))!;
@@ -138,13 +139,13 @@ function Compare({
 
 export default function People() {
   const { data, save, open, detail, close, t, ar } = useHub();
-  const [query, setQuery] = useState('');
-  const [facets, setFacets] = useState<Facets>({});
+  const [query, setQuery] = useScratch(data, 'people-query', '');
+  const [facets, setFacets] = useScratch<Facets>(data, 'people-facets', {});
   const [filter, setFilter] = useState<number | null>(null);
-  const [shortOnly, setShortOnly] = useState(false);
+  const [shortOnly, setShortOnly] = useScratch(data, 'people-saved', false);
   const { active: visible } = useHub();
   const [comparing, compare] = useState(false);
-  const [sort, setSort] = useState('match');
+  const [sort, setSort] = useScratch(data, 'people-sort', 'match');
   const request = data.requests.find((x) => x.id === listing.id) ?? listing;
   const store = storeById(request.storeId)!;
   const records = useMemo(
@@ -154,7 +155,8 @@ export default function People() {
   const people = useMemo(
     () =>
       candidates.map((base) => {
-        const person = withStaffCertificates(data, withDocumentStatus(data, base));
+        const snapshot = applicationRecord(data, base, listing.id);
+        const person = withStaffCertificates(data, withDocumentStatus(data, snapshot));
         const assignment = data.placements.find((p) => p.candidateId === person.id && placed(p));
         const job = assignment && data.requests.find((r) => r.id === assignment.requestId);
         return job
@@ -167,7 +169,22 @@ export default function People() {
             }
           : person;
       }),
-    [data.placements, data.requests, data.documents, data.certificates],
+    [data.placements, data.requests, data.documents, data.certificates, data.letters, data.applications],
+  );
+  const terms = useMemo(
+    () =>
+      new Map(
+        people.map((p) => [
+          p.id,
+          searchIndex(p) +
+            ' ' +
+            normalize(
+              data.applications.find((a) => a.candidateId === p.id && a.requestId === listing.id)?.profile
+                ?.name || '',
+            ),
+        ]),
+      ),
+    [people, data.applications],
   );
   const shortlist = people.filter((p) => data.shortlist.includes(p.id));
   const chosen = people.find((p) => p.id === detail.split('~')[0]);

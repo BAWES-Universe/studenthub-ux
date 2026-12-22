@@ -5,6 +5,7 @@ import {
   allocations,
   amounts,
   emptyLedger,
+  fitsWindows,
   type Allocation,
   type Time,
   sampleHours,
@@ -134,6 +135,7 @@ export function resolve(
   if (role !== 'staff' || !canReplace(d, a, base) || !reason.trim()) return;
   const issue = d.resolution!.disputes![a.id],
     row = d.ledger!.cells[a.id];
+  if (!keep && !fitsWindows(issue.target.early, issue.target.late)) return;
   issue.original = { early: row.early, late: row.late };
   issue.otherLines = summary(
     allocations.filter((line) => line.id !== a.id && line.site.companyId === a.site.companyId),

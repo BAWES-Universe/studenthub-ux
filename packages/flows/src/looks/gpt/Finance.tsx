@@ -14,6 +14,9 @@ import {
   type Translate,
 } from './FinanceBook';
 import { Excel, PayDetail } from './FinanceInput';
+import { allocations, stateOf, summary } from './period';
+import { hoursEntries } from '../../data/mockData';
+import { held } from './ResolutionModel';
 import './finance.css';
 export type { FinanceState } from './FinanceBook';
 
@@ -441,7 +444,7 @@ function BillStatus({ bill }: { bill: Bill }) {
   );
 }
 function Statement({ bill }: { bill: Bill }) {
-  const { t, ar, save, close, go } = useHub();
+  const { t, ar, save, close, go, next } = useHub();
   const [raw, setRaw] = useState('');
   const [reviewed, review] = useState(false);
   const p = bill.placement;
@@ -502,6 +505,18 @@ function Statement({ bill }: { bill: Bill }) {
             </bdi>
           </Note>
         )}
+        {next &&
+          bill.issuedAt &&
+          bill.lines.some((row) =>
+            row.sourceIds.some((id) => hoursEntries.some((h) => h.id === id && h.date > bill.issuedAt!)),
+          ) && (
+            <Note tone="amber">
+              {t(
+                'Source mismatch in the sample. A linked shift follows issue and another line lacks an approved log. Matching the receipt only reconciles the issued amount. The time records still need review.',
+                'تعارض في بيانات المثال. وردية لاحقة للإصدار وبند دون سجل معتمد. مطابقة الإيصال تخص المبلغ فقط وتبقى الساعات للمراجعة.',
+              )}
+            </Note>
+          )}
         {bill.lines.map((row) => (
           <section key={row.sourceIds.join(' ')} className="mf-calculation tight">
             {row.sourceIds.includes('FEE') && (
@@ -695,6 +710,51 @@ function Billing() {
   );
 }
 export default function Finance() {
-  const { screen } = useHub();
-  return screen === 'billing' ? <Billing /> : <PayQueue key={screen} />;
+  const { screen, next, t, go, data } = useHub();
+  const book = stateOf(data);
+  return (
+    <>
+      {next && (
+        <div className="nx-period-switch">
+          <div className="between">
+            <strong>{t('January 2027 · allocated roster', 'يناير 2027 · التعيينات')}</strong>
+            <Btn kind="line" small onClick={() => go('period')}>
+              {t('Review roster', 'مراجعة الدوام')}
+            </Btn>
+          </div>
+          {Object.keys(book.cells).length > 0 && (
+            <div className="row">
+              {Array.from(new Set(allocations.map((a) => a.site.companyId))).map((co) => {
+                const lines = allocations.filter((a) => a.site.companyId === co),
+                  bill = book.bills[co],
+                  totals = summary(lines, book);
+                return (
+                  <Btn key={co} kind="line" small onClick={() => go('period', co)}>
+                    <bdi>
+                      {co} · {money(bill?.amount ?? totals.total)}
+                    </bdi>
+                    {lines.some((a) => held(data, a.id))
+                      ? t('On hold', 'معلّق')
+                      : bill?.paid
+                        ? t('Reconciled', 'مطابقة')
+                        : bill
+                          ? t('Issued', 'صادرة')
+                          : t('Draft', 'مسوّدة')}
+                    {book.prepared.includes(co) && t(' · Payroll prepared', ' · ملف الرواتب جاهز')}
+                  </Btn>
+                );
+              })}
+            </div>
+          )}
+          <small>
+            {t(
+              'Below · individual contracts and placements, separate from the January roster.',
+              'أدناه العقود والتعيينات الفردية، منفصلة عن جدول يناير.',
+            )}
+          </small>
+        </div>
+      )}
+      {screen === 'billing' ? <Billing /> : <PayQueue key={screen} />}
+    </>
+  );
 }

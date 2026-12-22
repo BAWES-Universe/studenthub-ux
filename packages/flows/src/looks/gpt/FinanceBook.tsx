@@ -85,7 +85,7 @@ export function sourceLabel(source: Line['source'], t: Translate) {
 // inside its own agreement. A client invoice never establishes a worker payment.
 export function payLines(data: State): Line[] {
   const placements = data.placements.filter((p) =>
-    ['confirmed', 'submitted', 'disputed', 'corrected', 'approved'].includes(p.stage),
+    ['confirmed', 'submitted', 'rejected', 'disputed', 'corrected', 'approved'].includes(p.stage),
   );
   const historical = payTerms.filter(
     (term) => !placements.some((p) => p.candidateId === term.candidateId && p.requestId === term.requestId),
@@ -114,11 +114,13 @@ export function payLines(data: State): Line[] {
       let hold: Hold | undefined;
       if (placement && placement.stage !== 'approved') {
         hold =
-          placement.stage === 'disputed'
-            ? 'dispute'
-            : placement.stage === 'confirmed'
-              ? 'placement'
-              : 'approval';
+          placement.stage === 'rejected'
+            ? 'hours'
+            : placement.stage === 'disputed'
+              ? 'dispute'
+              : placement.stage === 'confirmed'
+                ? 'placement'
+                : 'approval';
       } else if (terms && (terms.status !== 'Active' || !terms.signedAt)) hold = 'terms';
       else if (approved.length !== valid.length) hold = 'dates';
       else if (item.unit === 'hour' && hours <= 0) hold = 'hours';

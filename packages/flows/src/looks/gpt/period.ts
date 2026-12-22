@@ -172,14 +172,18 @@ export function fromRow(row?: Cell): Edit {
     reason: '',
   };
 }
-export function assess(a: Allocation, l: Ledger, entry?: Edit) {
+export function fitsWindows(early: number, late: number) {
+  const max = (band: Band) => (Date.parse(windows[band][1]) - Date.parse(windows[band][0])) / 1000 + 86400;
+  return early >= 0 && late >= 0 && early <= max('early') && late <= max('late');
+}
+export function assess(a: Allocation, l: Ledger, entry?: Edit, checkWindow = false) {
   const current = l.cells[a.id];
   if (!entry) return current?.approved ? 'locked' : current ? 'recorded' : 'missing';
   if ((current?.version ?? 0) !== entry.base) return 'conflict';
   if (current?.approved || l.bills[a.site.companyId]) return 'locked';
   const x = seconds(entry.early),
     y = seconds(entry.late);
-  if (x === null || y === null) return 'invalid';
+  if (x === null || y === null || (checkWindow && !fitsWindows(x, y))) return 'invalid';
   if (current && current.early === x && current.late === y) return 'unchanged';
   if (current && !entry.reason.trim()) return 'reason';
   if (x + y === 0 || x + y > 180 * 3600 || x + y < 3600) return 'warning';
@@ -191,7 +195,7 @@ export type Problem = {
   id: string;
   code: 'unknown' | 'duplicate' | 'columns' | 'exists' | 'locked' | 'invalid' | 'missing';
 };
-export function ingest(text: string, visible: Allocation[], sheet: Sheet, l: Ledger) {
+export function ingest(text: string, visible: Allocation[], sheet: Sheet, l: Ledger, checkWindow = false) {
   const lines = text
     .replace(/[\r\n]+$/, '')
     .split(/\r?\n/)
@@ -226,7 +230,11 @@ export function ingest(text: string, visible: Allocation[], sheet: Sheet, l: Led
       bad('exists');
       return;
     }
-    if (seconds(cells[1]) === null || seconds(cells[2]) === null) {
+    if (
+      seconds(cells[1]) === null ||
+      seconds(cells[2]) === null ||
+      (checkWindow && !fitsWindows(seconds(cells[1])!, seconds(cells[2])!))
+    ) {
       bad('invalid');
       return;
     }
