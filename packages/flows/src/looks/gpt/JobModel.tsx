@@ -286,6 +286,7 @@ export function jobInfo(r: WorkRequest, h: Hub) {
     },
     apply: (note: string) =>
       canApply &&
+      (!h.next || !!data.journey?.profile) &&
       !!note.trim() &&
       h.save(
         ['Application submitted', 'أُرسل طلب التوظيف'],

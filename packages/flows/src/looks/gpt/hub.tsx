@@ -51,6 +51,8 @@ export type Placement = {
 };
 export type Entry = { id: string; role: Role; subject: string; message: Pair };
 export interface State {
+  journey?: import('./space').Journey;
+  business?: { company?: string; requests: { id: string; title: string }[] };
   current: string;
   placements: Placement[];
   requests: WorkRequest[];
@@ -206,6 +208,7 @@ export const placed = (p: Placement) =>
   ['assigned', 'confirmed', 'submitted', 'disputed', 'corrected', 'approved'].includes(p.stage);
 export type T = (en: string, ar: string) => string;
 export interface Hub {
+  next?: boolean;
   t: T;
   ar: boolean;
   role: Role;

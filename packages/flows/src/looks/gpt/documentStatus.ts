@@ -9,7 +9,10 @@ export function withDocumentStatus(data: State, person: Candidate): Candidate {
   const latest = data.documents?.[person.id]?.find(
     (item) => item.kind === 'civil' && item.action !== 'request',
   );
-  if (!latest) return person;
+  if (!latest)
+    return data.journey && person.id === 'C-1020' && !data.journey.samples
+      ? { ...person, idCardStatus: 'Not uploaded' }
+      : person;
   const idCardStatus: Candidate['idCardStatus'] =
     latest.action === 'verify'
       ? 'Verified'

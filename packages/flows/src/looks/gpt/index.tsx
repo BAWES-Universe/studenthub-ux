@@ -1,4 +1,3 @@
-import { FirstRun } from './FirstRun';
 import { Home, PersonShell } from './PersonShell';
 import { StoreHours, NoAccess, storeTitle } from './StoreHours';
 import { initialDay, teamHours, workHistory } from './day';
@@ -121,6 +120,8 @@ function route() {
 const en = (e: string) => e,
   arabic = (_: string, a: string) => a;
 type Tool = 'more' | 'accounts' | 'switch' | 'find' | 'preview' | 'brick' | 'error' | 'reset' | '';
+const FirstRun = lazy(() => import('./FirstRun').then((m) => ({ default: m.FirstRun })));
+const NextSpace = lazy(() => import('./NextSpace'));
 export function GptLook({ lang }: LookProps) {
   const [hash, setHash] = useState(() => window.location.hash);
   useEffect(() => {
@@ -128,7 +129,30 @@ export function GptLook({ lang }: LookProps) {
     window.addEventListener('hashchange', refresh);
     return () => window.removeEventListener('hashchange', refresh);
   }, []);
-  if (/^#\/gpt\/start(?:\/|$)/.test(hash)) return <FirstRun lang={lang} />;
+  if (/^#\/gpt\/next(?:\/|$)/.test(hash))
+    return (
+      <Suspense
+        fallback={
+          <div role="status" className="sg">
+            StudentHub…
+          </div>
+        }
+      >
+        <NextSpace lang={lang} />
+      </Suspense>
+    );
+  if (/^#\/gpt\/start(?:\/|$)/.test(hash))
+    return (
+      <Suspense
+        fallback={
+          <div role="status" className="sg">
+            StudentHub…
+          </div>
+        }
+      >
+        <FirstRun lang={lang} />
+      </Suspense>
+    );
   const comparison = !!route().variant;
   return <Workspace key={String(comparison)} comparison={comparison} lang={lang} />;
 }
@@ -544,7 +568,20 @@ function Workspace({ lang, comparison }: { lang: LookProps['lang']; comparison: 
     </button>
   );
   const shell = challenge ? (
-    <PersonShell compare={<>{compareBtn}<a className="day-compare" href="#/gpt/start">{t('New account preview', 'معاينة حساب جديد')}</a></>} tools={menu} language={arabBtn} theme={themeBtn} extraNav={nav}>
+    <PersonShell
+      compare={
+        <>
+          {compareBtn}
+          <a className="day-compare" href="#/gpt/start">
+            {t('New account preview', 'معاينة حساب جديد')}
+          </a>
+        </>
+      }
+      tools={menu}
+      language={arabBtn}
+      theme={themeBtn}
+      extraNav={nav}
+    >
       {failBanner}
       {sections}
     </PersonShell>
