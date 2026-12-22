@@ -1,0 +1,1 @@
+import{j as s,c as e}from"./iframe-Dp4_WZDn.js";function i({title:r,className:a,children:c,...n}){return s.jsxs("article",{className:e("sh-card",a),...n,children:[r?s.jsx("h3",{children:r}):null,c]})}export{i as C};

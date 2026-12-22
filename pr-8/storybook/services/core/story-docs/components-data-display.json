@@ -1,0 +1,61 @@
+{
+  "components": {
+    "components-data-display": {
+      "id": "components-data-display",
+      "name": "Datadisplay",
+      "path": "./src/stories/DataDisplay.stories.tsx",
+      "import": "import { Amount, Card, List, ListRow, StatusBadge, Table, TableRow } from '@studenthub-ux/ui';",
+      "stories": {
+        "components-data-display--card-and-badges": {
+          "id": "components-data-display--card-and-badges",
+          "name": "Card And Badges",
+          "snippet": "const CardAndBadges = () => (\n  <Card title=\"Noor Salem · نور سالم\">\n    <p style={{ marginTop: 0 }}>\n      Dana Coffee – Salmiya · <Amount value=\"3.250\" suffix=\"/ hour\" />\n    </p>\n    <div style={{ display: 'flex', flexWrap: 'wrap', gap: '0.5rem' }}>\n      <StatusBadge tone=\"success\">Verified</StatusBadge>\n      <StatusBadge tone=\"warning\">Pending review</StatusBadge>\n      <StatusBadge tone=\"danger\">Expired</StatusBadge>\n      <StatusBadge>Not uploaded</StatusBadge>\n    </div>\n  </Card>\n);",
+          "template": [
+            "const CardAndBadges = () => (\n  <Card title=\"Noor Salem · نور سالم\">\n    <p style={{ marginTop: 0 }}>\n      Dana Coffee – Salmiya · <Amount value=\"3.250\" suffix=\"/ hour\" />\n    </p>\n    <div style={{ display: 'flex', flexWrap: 'wrap', gap: '0.5rem' }}>\n      <StatusBadge tone=\"success\">Verified</StatusBadge>\n      <StatusBadge tone=\"warning\">Pending review</StatusBadge>\n      <StatusBadge tone=\"danger\">Expired</StatusBadge>\n      <StatusBadge>Not uploaded</StatusBadge>\n    </div>\n  </Card>\n);"
+          ]
+        },
+        "components-data-display--list-rows": {
+          "id": "components-data-display--list-rows",
+          "name": "List Rows",
+          "snippet": "const ListRows = () => (\n  <List>\n    <ListRow title=\"Noor Salem\" meta=\"Salmiya · Barista\" trailing={<StatusBadge tone=\"accent\">Invited</StatusBadge>} />\n    <ListRow title=\"Faisal Al-Otaibi\" meta=\"Sharq · Assigned\" trailing={<Amount value=\"320.000\" suffix=\"/ month\" />} />\n    <ListRow\n      title=\"A very long made-up candidate name used to prove wrapping on a 390px phone viewport\"\n      meta=\"Jleeb Al-Shuyoukh · Cashier\"\n      trailing={<StatusBadge tone=\"warning\">Pending</StatusBadge>}\n    />\n  </List>\n);",
+          "template": [
+            "const ListRows = () => (\n  <List>\n    <ListRow title=\"Noor Salem\" meta=\"Salmiya · Barista\" trailing={<StatusBadge tone=\"accent\">Invited</StatusBadge>} />\n    <ListRow title=\"Faisal Al-Otaibi\" meta=\"Sharq · Assigned\" trailing={<Amount value=\"320.000\" suffix=\"/ month\" />} />\n    <ListRow\n      title=\"A very long made-up candidate name used to prove wrapping on a 390px phone viewport\"\n      meta=\"Jleeb Al-Shuyoukh · Cashier\"\n      trailing={<StatusBadge tone=\"warning\">Pending</StatusBadge>}\n    />\n  </List>\n);"
+          ]
+        },
+        "components-data-display--table-rows": {
+          "id": "components-data-display--table-rows",
+          "name": "Table Rows",
+          "snippet": "const TableRows = () => (\n  <Table headers={['Candidate', 'Store', 'Rate', 'Status']}>\n    <TableRow cells={['Noor Salem', 'ST-01', <Amount value=\"3.250\" />, <StatusBadge tone=\"success\">Approved</StatusBadge>]} />\n    <TableRow cells={['Dalal Al-Rashidi', 'ST-07', <Amount value=\"3.000\" />, <StatusBadge tone=\"warning\">Pending</StatusBadge>]} />\n  </Table>\n);",
+          "template": [
+            "const TableRows = () => (\n  <Table headers={['Candidate', 'Store', 'Rate', 'Status']}>\n    <TableRow cells={['Noor Salem', 'ST-01', <Amount value=\"3.250\" />, <StatusBadge tone=\"success\">Approved</StatusBadge>]} />\n    <TableRow cells={['Dalal Al-Rashidi', 'ST-07', <Amount value=\"3.000\" />, <StatusBadge tone=\"warning\">Pending</StatusBadge>]} />\n  </Table>\n);"
+          ]
+        },
+        "components-data-display--empty-list": {
+          "id": "components-data-display--empty-list",
+          "name": "Empty List",
+          "snippet": "const EmptyList = () => (\n  <List>\n    <ListRow title=\"No candidates match these filters\" meta=\"Clear a filter or search again.\" />\n  </List>\n);",
+          "template": [
+            "const EmptyList = () => (\n  <List>\n    <ListRow title=\"No candidates match these filters\" meta=\"Clear a filter or search again.\" />\n  </List>\n);"
+          ]
+        },
+        "components-data-display--arabic-mixed": {
+          "id": "components-data-display--arabic-mixed",
+          "name": "Arabic Mixed",
+          "snippet": "const ArabicMixed = () => (\n  <Card title=\"نور سالم\">\n    <p style={{ marginTop: 0 }}>\n      قهوة دانة – السالمية · <Amount value=\"3.250\" suffix=\"/ ساعة\" />\n    </p>\n    <StatusBadge tone=\"success\">موثّق</StatusBadge>\n  </Card>\n);",
+          "template": [
+            "const ArabicMixed = () => (\n  <Card title=\"نور سالم\">\n    <p style={{ marginTop: 0 }}>\n      قهوة دانة – السالمية · <Amount value=\"3.250\" suffix=\"/ ساعة\" />\n    </p>\n    <StatusBadge tone=\"success\">موثّق</StatusBadge>\n  </Card>\n);"
+          ]
+        },
+        "components-data-display--phone-390": {
+          "id": "components-data-display--phone-390",
+          "name": "Phone 390",
+          "snippet": "const Phone390 = () => (\n  <List>\n    <ListRow title=\"Noor Salem · نور سالم\" meta=\"3.250 KWD / hour\" trailing={<StatusBadge>Open</StatusBadge>} />\n  </List>\n);",
+          "template": [
+            "const Phone390 = () => (\n  <List>\n    <ListRow title=\"Noor Salem · نور سالم\" meta=\"3.250 KWD / hour\" trailing={<StatusBadge>Open</StatusBadge>} />\n  </List>\n);"
+          ]
+        }
+      }
+    }
+  },
+  "nonManifestStories": {}
+}

@@ -1,0 +1,3333 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Components Manifest</title>
+  <style>
+      :root {
+          --bg: #0b0c10;
+          --panel: #121318;
+          --muted: #9aa0a6;
+          --fg: #e8eaed;
+          --ok: #22c55e;
+          --info: #1e88e5;
+          --err: #c62828;
+          --ok-bg: #0c1a13;
+          --info-bg: #0c1624;
+          --err-bg: #1a0e0e;
+          --chip: #1f2330;
+          --border: #2b2f3a;
+          --link: #8ab4f8;
+          --active-ring: 1px; /* 1px active ring for pills and toggles */
+      }
+
+      * {
+          box-sizing: border-box;
+      }
+
+      html,
+      body {
+          margin: 0;
+          background: var(--bg);
+          color: var(--fg);
+          font: 14px/1.5 system-ui,
+          -apple-system,
+          Segoe UI,
+          Roboto,
+          Ubuntu,
+          Cantarell,
+          'Helvetica Neue',
+          Arial,
+          'Noto Sans';
+      }
+
+      .wrap {
+          max-width: 1100px;
+          margin: 0 auto;
+          padding: 16px 20px;
+      }
+
+      header {
+          position: sticky;
+          top: 0;
+          backdrop-filter: blur(6px);
+          background: color-mix(in srgb, var(--bg) 84%, transparent);
+          border-bottom: 1px solid var(--border);
+          z-index: 10;
+      }
+
+      h1 {
+          font-size: 20px;
+          margin: 0 0 6px;
+      }
+
+      .summary {
+          display: flex;
+          gap: 12px;
+          flex-wrap: wrap;
+          align-items: center;
+      }
+
+      /* Top filter pills */
+      .filter-pill {
+          display: inline-flex;
+          align-items: center;
+          gap: 6px;
+          padding: 6px 12px;
+          border: 1px solid var(--border);
+          border-radius: 999px;
+          background: var(--panel);
+          text-decoration: none;
+          cursor: pointer;
+          user-select: none;
+          color: var(--fg);
+      }
+
+      .filter-pill.ok {
+          color: #b9f6ca;
+          border-color: color-mix(in srgb, var(--ok) 55%, var(--border));
+          background: color-mix(in srgb, var(--ok) 18%, #000);
+      }
+
+      .filter-pill.info {
+          color: #b3d9ff;
+          border-color: color-mix(in srgb, var(--info) 55%, var(--border));
+          background: var(--info-bg);
+      }
+
+      .filter-pill.err {
+          color: #ff9aa0;
+          border-color: color-mix(in srgb, var(--err) 55%, var(--border));
+          background: var(--err-bg);
+      }
+
+      .filter-pill.all {
+          color: #d7dbe0;
+          border-color: var(--border);
+          background: var(--panel);
+      }
+
+      .filter-pill[aria-disabled='true'] {
+          cursor: default;
+          text-decoration: none;
+      }
+
+      .filter-pill:focus,
+      .filter-pill:active {
+          outline: none;
+          box-shadow: none;
+      }
+
+      /* Selected top pill ring via :target */
+      #filter-all:target ~ header .filter-pill[data-k='all'],
+      #filter-errors:target ~ header .filter-pill[data-k='errors'],
+      #filter-infos:target ~ header .filter-pill[data-k='infos'],
+      #filter-story-errors:target ~ header .filter-pill[data-k='story-errors'],
+      #filter-story-warnings:target ~ header .filter-pill[data-k='story-warnings'],
+      #filter-no-api:target ~ header .filter-pill[data-k='no-api'],
+      #filter-doc-errors:target ~ header .filter-pill[data-k='docs'],
+      #filter-docs:target ~ header .filter-pill[data-k='docs'] {
+          box-shadow: 0 0 0 var(--active-ring) currentColor;
+          border-color: currentColor;
+      }
+
+      /* Hidden targets for filtering */
+      #filter-all,
+      #filter-errors,
+      #filter-infos,
+      #filter-story-errors,
+      #filter-story-warnings,
+      #filter-no-api,
+      #filter-doc-errors,
+      #filter-docs {
+          display: none;
+      }
+
+      main {
+          padding: 36px 0 40px;
+      }
+
+      .grid {
+          display: grid;
+          grid-template-columns: 1fr;
+          gap: 18px;
+      }
+
+      /* one card per row */
+
+      .card {
+          border: 1px solid var(--border);
+          background: var(--panel);
+          border-radius: 14px;
+          padding: 14px;
+          display: flex;
+          flex-direction: column;
+          gap: 10px;
+          /* Keep a deep-linked card clear of the sticky header when scrolled into view */
+          scroll-margin-top: 110px;
+      }
+
+      /* Highlight the card deep-linked via components.html#<manifest-id> */
+      .card:target {
+          box-shadow: 0 0 0 2px var(--info);
+          border-color: var(--info);
+      }
+
+      .head {
+          display: flex;
+          flex-direction: column;
+          gap: 8px;
+      }
+
+      .title {
+          display: flex;
+          align-items: center;
+          justify-content: space-between;
+          gap: 10px;
+      }
+
+      .title h2 {
+          font-size: 16px;
+          margin: 0;
+          overflow: hidden;
+          text-overflow: ellipsis;
+          white-space: nowrap;
+      }
+
+      .meta {
+          font-size: 12px;
+          color: var(--muted);
+          overflow: hidden;
+          text-overflow: ellipsis;
+          white-space: nowrap;
+      }
+
+      .kv {
+          display: flex;
+          flex-wrap: wrap;
+          gap: 6px;
+      }
+
+      .chip {
+          font-size: 12px;
+          padding: 4px 8px;
+          border-radius: 999px;
+          background: var(--chip);
+          border: 1px solid var(--border);
+      }
+
+      .hint {
+          color: var(--muted);
+          font-size: 12px;
+      }
+
+      .badges {
+          display: flex;
+          gap: 8px;
+          flex-wrap: wrap;
+      }
+
+      /* Per-card badges: labels become toggles when clickable */
+      .badge {
+          font-size: 12px;
+          padding: 3px 8px;
+          border-radius: 999px;
+          border: 1px solid var(--border);
+          background: var(--chip);
+          color: #d7dbe0;
+      }
+
+      .badge.ok {
+          color: #b9f6ca;
+          border-color: color-mix(in srgb, var(--ok) 55%, var(--border));
+      }
+
+      .badge.info {
+          color: #b3d9ff;
+          border-color: color-mix(in srgb, var(--info) 55%, var(--border));
+      }
+
+      .badge.err {
+          color: #ff9aa0;
+          border-color: color-mix(in srgb, var(--err) 55%, var(--border));
+      }
+
+      .snippet-warning {
+          margin-top: 8px;
+          padding: 8px 10px;
+          border-radius: 8px;
+          border: 1px solid color-mix(in srgb, var(--info) 45%, var(--border));
+          background: var(--info-bg);
+          color: #b3d9ff;
+          font-size: 12px;
+      }
+
+      .as-toggle {
+          cursor: pointer;
+      }
+
+      /* 1px ring on active toggle */
+      .tg-err:checked + label.as-toggle,
+      .tg-info:checked + label.as-toggle,
+      .tg-stories:checked + label.as-toggle,
+      .tg-docs:checked + label.as-toggle,
+      .tg-subcomponents:checked + label.as-toggle,
+      .tg-content:checked + label.as-toggle,
+      .tg-props:checked + label.as-toggle {
+          box-shadow: 0 0 0 var(--active-ring) currentColor;
+          border-color: currentColor;
+      }
+
+      /* Panels: hidden by default, shown when respective toggle checked */
+      .panels {
+          display: grid;
+          gap: 10px;
+      }
+
+      .panel {
+          display: none;
+      }
+
+      .tg-err:checked ~ .panels .panel-err {
+          display: grid;
+      }
+
+      .tg-info:checked ~ .panels .panel-info {
+          display: grid;
+          gap: 8px;
+      }
+
+      .tg-stories:checked ~ .panels .panel-stories {
+          display: grid;
+          gap: 8px;
+      }
+
+      .tg-docs:checked ~ .panels .panel-docs {
+          display: grid;
+          gap: 8px;
+      }
+
+      .tg-subcomponents:checked ~ .panels .panel-subcomponents {
+          display: grid;
+          gap: 8px;
+      }
+
+      .tg-content:checked ~ .panels .panel-content {
+          display: grid;
+          gap: 8px;
+      }
+
+      .tg-props:checked ~ .panels .panel-props {
+          display: grid;
+      }
+
+      /* Colored notes for API error + info */
+      .note {
+          padding: 12px;
+          border: 1px solid var(--border);
+          border-radius: 10px;
+      }
+
+      .note.err {
+          border-color: color-mix(in srgb, var(--err) 55%, var(--border));
+          background: var(--err-bg);
+          color: #ffd1d4;
+      }
+
+      .note.info {
+          border-color: color-mix(in srgb, var(--info) 55%, var(--border));
+          background: var(--info-bg);
+          color: #d6e8ff;
+      }
+
+      .note.ok {
+          border-color: color-mix(in srgb, var(--ok) 55%, var(--border));
+          background: var(--ok-bg);
+          color: var(--fg);
+      }
+
+      .note-title {
+          font-weight: 600;
+          margin-bottom: 6px;
+      }
+
+      .note-body {
+          white-space: normal;
+      }
+
+      /* Story error cards */
+      .ex {
+          padding: 10px;
+          border: 1px solid var(--border);
+          border-radius: 10px;
+          background: #0f131b;
+      }
+
+      .ex.err {
+          border-color: color-mix(in srgb, var(--err) 55%, var(--border));
+      }
+
+      .row {
+          display: flex;
+          align-items: center;
+          gap: 8px;
+          flex-wrap: wrap;
+      }
+
+      .status-dot {
+          width: 8px;
+          height: 8px;
+          border-radius: 50%;
+          display: inline-block;
+      }
+
+      .dot-ok {
+          background: var(--ok);
+      }
+
+      .dot-err {
+          background: var(--err);
+      }
+
+      .ex-name {
+          font-weight: 600;
+      }
+
+      /* Error groups (visible in errors filter) */
+      .error-groups {
+          display: none;
+          margin-bottom: 16px;
+      }
+
+      .group {
+          border: 1px solid var(--border);
+          background: var(--panel);
+          border-radius: 14px;
+          overflow: hidden;
+      }
+
+      .group + .group {
+          margin-top: 12px;
+      }
+
+      .group-header {
+          display: flex;
+          align-items: center;
+          gap: 10px;
+          padding: 12px 14px;
+          cursor: pointer;
+          border-bottom: 1px solid var(--border);
+      }
+
+      .group-header:hover {
+          background: #141722;
+      }
+
+      .group-title {
+          font-weight: 600;
+          flex: 1;
+      }
+
+      .group-count {
+          font-size: 12px;
+          color: var(--muted);
+      }
+
+      .group-cards {
+          display: none;
+          padding: 12px;
+      }
+
+      .group .card {
+          margin: 12px 0;
+      }
+
+      .group .card:first-child {
+          margin-top: 0;
+      }
+
+      .group .card:last-child {
+          margin-bottom: 0;
+      }
+
+      /* caret rotation */
+      .group-tg:checked + label .caret {
+          transform: rotate(90deg);
+      }
+
+      .caret {
+          transition: transform 0.15s ease;
+      }
+
+      /* toggle body */
+      .group-tg:checked ~ .group-cards {
+          display: block;
+      }
+
+      /* CSS-only filtering of cards via top pills */
+      #filter-errors:target ~ main .card:not(.has-error):not(.has-story-error) {
+          display: none;
+      }
+
+      #filter-infos:target ~ main .card:not(.has-info) {
+          display: none;
+      }
+
+      #filter-story-errors:target ~ main .card:not(.has-story-error) {
+          display: none;
+      }
+
+      #filter-story-warnings:target ~ main .card:not(.has-story-warning) {
+          display: none;
+      }
+
+      #filter-no-api:target ~ main .card:not(.missing-api) {
+          display: none;
+      }
+
+      #filter-doc-errors:target ~ main .card:not(.has-doc-error) {
+          display: none;
+      }
+
+      #filter-docs:target ~ main .card:has(> .tg-docs),
+      #filter-docs:target ~ main .card.is-doc {
+          display: block;
+      }
+
+      #filter-docs:target ~ main .card:not(:has(> .tg-docs)):not(.is-doc) {
+          display: none;
+      }
+
+      #filter-all:target ~ main .card {
+          display: block;
+      }
+
+      /* In errors view, hide standalone component-error cards in the regular grid (they will appear in groups) */
+      #filter-errors:target ~ main .grid .card.has-error {
+          display: none;
+      }
+
+      /* Show grouped section only in errors view */
+      #filter-errors:target ~ main .error-groups {
+          display: block;
+      }
+
+      /* Section titles */
+      .section-title {
+          font-size: 16px;
+          font-weight: 600;
+          color: var(--muted);
+          margin: 24px 0 12px;
+          padding-bottom: 8px;
+          border-bottom: 1px solid var(--border);
+      }
+      .section-title:first-child {
+          margin-top: 0;
+      }
+
+      /* When a toggle is checked, show the corresponding panel */
+      .card > .tg-err:checked ~ .panels .panel-err {
+          display: grid;
+      }
+      
+      .card > .tg-info:checked ~ .panels .panel-info {
+          display: grid;
+      }
+      
+      .card > .tg-stories:checked ~ .panels .panel-stories {
+          display: grid;
+      }
+
+      .card > .tg-docs:checked ~ .panels .panel-docs {
+          display: grid;
+      }
+
+      .card > .tg-subcomponents:checked ~ .panels .panel-subcomponents {
+          display: grid;
+      }
+
+      .card > .tg-content:checked ~ .panels .panel-content {
+          display: grid;
+      }
+
+      /* Add vertical spacing around panels only when any panel is visible */
+      .card > .tg-err:checked ~ .panels,
+      .card > .tg-info:checked ~ .panels,
+      .card > .tg-stories:checked ~ .panels,
+      .card > .tg-docs:checked ~ .panels,
+      .card > .tg-subcomponents:checked ~ .panels,
+      .card > .tg-content:checked ~ .panels,
+      .card > .tg-props:checked ~ .panels {
+          margin: 10px 0;
+      }
+
+      /* Optional: a subtle 1px ring on the active badge, using :has() if available */
+      @supports selector(.card:has(.tg-err:checked)) {
+          .card:has(.tg-err:checked) label[for$='-err'],
+          .card:has(.tg-info:checked) label[for$='-info'],
+          .card:has(.tg-stories:checked) label[for$='-stories'],
+          .card:has(.tg-docs:checked) label[for$='-docs'],
+          .card:has(.tg-subcomponents:checked) label[for$='-subcomponents'],
+          .card:has(.tg-content:checked) label[for$='-content'],
+          .card:has(.tg-props:checked) label[for$='-props'] {
+              box-shadow: 0 0 0 1px currentColor;
+              border-color: currentColor;
+          }
+      }
+
+      /* Wrap long lines in code blocks at ~120 characters */
+      pre, code {
+          font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, "Liberation Mono", "Courier New", monospace;
+      }
+      pre {
+          white-space: pre-wrap;
+          overflow-wrap: anywhere;
+          word-break: break-word;
+          overflow-x: auto; /* fallback for extremely long tokens */
+          margin: 8px 0 0;
+      }
+      pre > code {
+          display: block;
+          white-space: inherit;
+          overflow-wrap: inherit;
+          word-break: inherit;
+          inline-size: min(100%, 120ch);
+      }
+
+      /* MDX content container for docs */
+      .mdx-content {
+          background: #0f131b;
+          border: 1px solid var(--border);
+          border-radius: 10px;
+          padding: 12px;
+          max-height: 400px;
+          overflow-y: auto;
+          margin-top: 8px;
+      }
+  </style>
+</head>
+<body>
+<!-- Hidden targets for the top-level filters -->
+<span id="filter-all"></span>
+<span id="filter-errors"></span>
+<span id="filter-infos"></span>
+<span id="filter-story-errors"></span>
+<span id="filter-story-warnings"></span>
+<span id="filter-no-api"></span>
+<span id="filter-doc-errors"></span>
+<span id="filter-docs"></span>
+<header>
+  <div class="wrap">
+    <h1>Manifest Debugger</h1>
+    <div class="summary"><a class="filter-pill all" data-k="all" href="#filter-all">All</a><a class="filter-pill err" data-k="errors" href="#filter-errors">5/7 API errors</a><a class="filter-pill info" data-k="infos" href="#filter-infos">7/7 infos</a><span class="filter-pill ok" aria-disabled="true">38 stories ok</span></div>
+  </div>
+</header>
+<main>
+  <div class="wrap">
+    <div class="note ok" style="margin-bottom: 16px;">
+              Using <code>react-component-meta</code>. Generation took <strong>0.0s</strong>.
+            </div>
+    <h2 class="section-title">Components</h2>
+    <div class="grid" role="list">
+      
+<article
+  id="components-button"
+  class="card 
+  no-error
+  has-info
+  no-story-error
+  no-story-warning
+  
+  no-doc-error"
+  role="listitem"
+  aria-label="Button">
+  <div class="head">
+    <div class="title">
+      <h2><span class="status-dot dot-ok"></span> Button</h2>
+      <div class="badges">
+        <label for="c-0-components-button-props" class="badge ok as-toggle">3 prop types</label>
+        <label for="c-0-components-button-info" class="badge info as-toggle">1 info</label>
+        <label for="c-0-components-button-stories" class="badge ok as-toggle">8 stories</label>
+        
+        
+      </div>
+    </div>
+    <div class="meta" title="./src/stories/Button.stories.tsx">components-button · ./src/stories/Button.stories.tsx</div>
+    
+    
+    
+  </div>
+
+  <!-- ⬇️ Hidden toggles must be siblings BEFORE .panels -->
+  
+  <input id="c-0-components-button-info" class="tg tg-info" type="checkbox" hidden />
+  <input id="c-0-components-button-stories" class="tg tg-stories" type="checkbox" hidden />
+  
+  
+  <input id="c-0-components-button-props" class="tg tg-props" type="checkbox" hidden />
+
+  <div class="panels">
+    
+    
+        <div class="panel panel-info">
+          
+    <div class="note info">
+      <div class="note-title">Info</div>
+      <div class="note-body">No description found. Write a jsdoc comment such as /** Component description */.</div>
+    </div>
+        </div>
+    
+        <div class="panel panel-props">
+          <div class="note ok">
+            <div class="row">
+              <span class="ex-name">Prop types <small>(react-component-meta)</small></span>
+              <span class="badge ok">3 prop types</span>
+            </div>
+            <pre><code>Component: src/components/Button.tsx::Button</code></pre>
+            <pre><code>Props:</code></pre>
+            <pre><code>children: ReactNode
+
+loading?: boolean = false
+
+variant?: &quot;primary&quot; | &quot;secondary&quot; | &quot;ghost&quot; | &quot;danger&quot; = &#39;primary&#39;</code></pre>
+          </div>
+        </div>
+    
+        <div class="panel panel-stories">
+          
+          
+          
+          <div class="note ok">
+                <div class="row">
+                  <span class="ex-name">Imports</span>
+                </div>
+                <pre><code>import { Button } from '@studenthub-ux/ui';</code></pre>
+              </div>
+          
+          
+            <div class="note ok">
+              <div class="row">
+                <span class="ex-name">Primary</span>
+                <span class="badge ok">story ok</span>
+              </div>
+              
+              
+              <pre><code>const Primary = () =&gt; &lt;Button&gt;Save changes&lt;/Button&gt;;</code></pre>
+              
+            </div>
+            <div class="note ok">
+              <div class="row">
+                <span class="ex-name">Secondary</span>
+                <span class="badge ok">story ok</span>
+              </div>
+              
+              
+              <pre><code>const Secondary = () =&gt; &lt;Button variant=&quot;secondary&quot;&gt;Cancel&lt;/Button&gt;;</code></pre>
+              
+            </div>
+            <div class="note ok">
+              <div class="row">
+                <span class="ex-name">Danger</span>
+                <span class="badge ok">story ok</span>
+              </div>
+              
+              
+              <pre><code>const Danger = () =&gt; &lt;Button variant=&quot;danger&quot;&gt;Decline invitation&lt;/Button&gt;;</code></pre>
+              
+            </div>
+            <div class="note ok">
+              <div class="row">
+                <span class="ex-name">Loading</span>
+                <span class="badge ok">story ok</span>
+              </div>
+              
+              
+              <pre><code>const Loading = () =&gt; &lt;Button loading&gt;Saving&lt;/Button&gt;;</code></pre>
+              
+            </div>
+            <div class="note ok">
+              <div class="row">
+                <span class="ex-name">Disabled</span>
+                <span class="badge ok">story ok</span>
+              </div>
+              
+              
+              <pre><code>const Disabled = () =&gt; &lt;Button disabled&gt;Unavailable&lt;/Button&gt;;</code></pre>
+              
+            </div>
+            <div class="note ok">
+              <div class="row">
+                <span class="ex-name">Long Text</span>
+                <span class="badge ok">story ok</span>
+              </div>
+              
+              
+              <pre><code>const LongText = () =&gt; (
+  &lt;Button&gt;
+    Accept the evening barista invitation for Dana Coffee – Salmiya and keep the current 3.250 KWD rate
+  &lt;/Button&gt;
+);</code></pre>
+              
+            </div>
+            <div class="note ok">
+              <div class="row">
+                <span class="ex-name">Arabic</span>
+                <span class="badge ok">story ok</span>
+              </div>
+              
+              
+              <pre><code>const Arabic = () =&gt; &lt;Button&gt;حفظ التغييرات&lt;/Button&gt;;</code></pre>
+              
+            </div>
+            <div class="note ok">
+              <div class="row">
+                <span class="ex-name">Mixed Kwd</span>
+                <span class="badge ok">story ok</span>
+              </div>
+              
+              
+              <pre><code>const MixedKwd = () =&gt; &lt;Button&gt;Accept · 3.250 KWD / hour&lt;/Button&gt;;</code></pre>
+              
+            </div>
+        </div>
+    
+    
+  </div>
+</article>
+<article
+  id="components-data-display"
+  class="card 
+  has-error
+  has-info
+  no-story-error
+  no-story-warning
+  
+  no-doc-error"
+  role="listitem"
+  aria-label="Datadisplay">
+  <div class="head">
+    <div class="title">
+      <h2><span class="status-dot dot-err"></span> Datadisplay</h2>
+      <div class="badges">
+        <label for="c-1-components-data-display-err" class="badge err as-toggle">API error</label>
+        <label for="c-1-components-data-display-info" class="badge info as-toggle">1 info</label>
+        <label for="c-1-components-data-display-stories" class="badge ok as-toggle">6 stories</label>
+        
+        
+      </div>
+    </div>
+    <div class="meta" title="./src/stories/DataDisplay.stories.tsx">components-data-display · ./src/stories/DataDisplay.stories.tsx</div>
+    
+    
+    
+  </div>
+
+  <!-- ⬇️ Hidden toggles must be siblings BEFORE .panels -->
+  <input id="c-1-components-data-display-err" class="tg tg-err" type="checkbox" hidden />
+  <input id="c-1-components-data-display-info" class="tg tg-info" type="checkbox" hidden />
+  <input id="c-1-components-data-display-stories" class="tg tg-stories" type="checkbox" hidden />
+  
+  
+  
+
+  <div class="panels">
+    
+        <div class="panel panel-err">
+          
+    <div class="note err">
+      <div class="note-title">API error</div>
+      <div class="note-body"><pre><code>We could not detect the component from your story file. Specify meta.component.
+src/stories/DataDisplay.stories.tsx: (7:0)
+&gt; 7 | const meta = {
+    | ^
+
+./src/stories/DataDisplay.stories.tsx:
+import type { Meta, StoryObj } from &#39;@storybook/react-vite&#39;;
+import { Amount } from &#39;../components/Amount&#39;;
+import { Card } from &#39;../components/Card&#39;;
+import { List, ListRow, Table, TableRow } from &#39;../components/ListRow&#39;;
+import { StatusBadge } from &#39;../components/StatusBadge&#39;;
+
+const meta = {
+  title: &#39;Components/Data display&#39;,
+} satisfies Meta;
+
+export default meta;
+type Story = StoryObj;
+
+export const CardAndBadges: Story = {
+  render: () =&gt; (
+    &lt;Card title=&quot;Noor Salem · نور سالم&quot;&gt;
+      &lt;p style={{ marginTop: 0 }}&gt;
+        Dana Coffee – Salmiya · &lt;Amount value=&quot;3.250&quot; suffix=&quot;/ hour&quot; /&gt;
+      &lt;/p&gt;
+      &lt;div style={{ display: &#39;flex&#39;, flexWrap: &#39;wrap&#39;, gap: &#39;0.5rem&#39; }}&gt;
+        &lt;StatusBadge tone=&quot;success&quot;&gt;Verified&lt;/StatusBadge&gt;
+        &lt;StatusBadge tone=&quot;warning&quot;&gt;Pending review&lt;/StatusBadge&gt;
+        &lt;StatusBadge tone=&quot;danger&quot;&gt;Expired&lt;/StatusBadge&gt;
+        &lt;StatusBadge&gt;Not uploaded&lt;/StatusBadge&gt;
+      &lt;/div&gt;
+    &lt;/Card&gt;
+  ),
+};
+
+export const ListRows: Story = {
+  render: () =&gt; (
+    &lt;List&gt;
+      &lt;ListRow title=&quot;Noor Salem&quot; meta=&quot;Salmiya · Barista&quot; trailing={&lt;StatusBadge tone=&quot;accent&quot;&gt;Invited&lt;/StatusBadge&gt;} /&gt;
+      &lt;ListRow title=&quot;Faisal Al-Otaibi&quot; meta=&quot;Sharq · Assigned&quot; trailing={&lt;Amount value=&quot;320.000&quot; suffix=&quot;/ month&quot; /&gt;} /&gt;
+      &lt;ListRow
+        title=&quot;A very long made-up candidate name used to prove wrapping on a 390px phone viewport&quot;
+        meta=&quot;Jleeb Al-Shuyoukh · Cashier&quot;
+        trailing={&lt;StatusBadge tone=&quot;warning&quot;&gt;Pending&lt;/StatusBadge&gt;}
+      /&gt;
+    &lt;/List&gt;
+  ),
+};
+
+export const TableRows: Story = {
+  render: () =&gt; (
+    &lt;Table headers={[&#39;Candidate&#39;, &#39;Store&#39;, &#39;Rate&#39;, &#39;Status&#39;]}&gt;
+      &lt;TableRow cells={[&#39;Noor Salem&#39;, &#39;ST-01&#39;, &lt;Amount value=&quot;3.250&quot; /&gt;, &lt;StatusBadge tone=&quot;success&quot;&gt;Approved&lt;/StatusBadge&gt;]} /&gt;
+      &lt;TableRow cells={[&#39;Dalal Al-Rashidi&#39;, &#39;ST-07&#39;, &lt;Amount value=&quot;3.000&quot; /&gt;, &lt;StatusBadge tone=&quot;warning&quot;&gt;Pending&lt;/StatusBadge&gt;]} /&gt;
+    &lt;/Table&gt;
+  ),
+};
+
+export const EmptyList: Story = {
+  render: () =&gt; (
+    &lt;List&gt;
+      &lt;ListRow title=&quot;No candidates match these filters&quot; meta=&quot;Clear a filter or search again.&quot; /&gt;
+    &lt;/List&gt;
+  ),
+};
+
+export const ArabicMixed: Story = {
+  globals: { locale: &#39;ar&#39; },
+  render: () =&gt; (
+    &lt;Card title=&quot;نور سالم&quot;&gt;
+      &lt;p style={{ marginTop: 0 }}&gt;
+        قهوة دانة – السالمية · &lt;Amount value=&quot;3.250&quot; suffix=&quot;/ ساعة&quot; /&gt;
+      &lt;/p&gt;
+      &lt;StatusBadge tone=&quot;success&quot;&gt;موثّق&lt;/StatusBadge&gt;
+    &lt;/Card&gt;
+  ),
+};
+
+export const Phone390: Story = {
+  globals: { viewport: { value: &#39;phone390&#39;, isRotated: false } },
+  render: () =&gt; (
+    &lt;List&gt;
+      &lt;ListRow title=&quot;Noor Salem · نور سالم&quot; meta=&quot;3.250 KWD / hour&quot; trailing={&lt;StatusBadge&gt;Open&lt;/StatusBadge&gt;} /&gt;
+    &lt;/List&gt;
+  ),
+};
+</code></pre></div>
+    </div>
+        </div>
+    
+        <div class="panel panel-info">
+          
+    <div class="note info">
+      <div class="note-title">Info</div>
+      <div class="note-body">No description found. Write a jsdoc comment such as /** Component description */.</div>
+    </div>
+        </div>
+    
+    
+        <div class="panel panel-stories">
+          
+          
+          
+          <div class="note ok">
+                <div class="row">
+                  <span class="ex-name">Imports</span>
+                </div>
+                <pre><code>import { Amount, Card, List, ListRow, StatusBadge, Table, TableRow } from '@studenthub-ux/ui';</code></pre>
+              </div>
+          
+          
+            <div class="note ok">
+              <div class="row">
+                <span class="ex-name">Card And Badges</span>
+                <span class="badge ok">story ok</span>
+              </div>
+              
+              
+              <pre><code>const CardAndBadges = () =&gt; (
+  &lt;Card title=&quot;Noor Salem · نور سالم&quot;&gt;
+    &lt;p style={{ marginTop: 0 }}&gt;
+      Dana Coffee – Salmiya · &lt;Amount value=&quot;3.250&quot; suffix=&quot;/ hour&quot; /&gt;
+    &lt;/p&gt;
+    &lt;div style={{ display: &#39;flex&#39;, flexWrap: &#39;wrap&#39;, gap: &#39;0.5rem&#39; }}&gt;
+      &lt;StatusBadge tone=&quot;success&quot;&gt;Verified&lt;/StatusBadge&gt;
+      &lt;StatusBadge tone=&quot;warning&quot;&gt;Pending review&lt;/StatusBadge&gt;
+      &lt;StatusBadge tone=&quot;danger&quot;&gt;Expired&lt;/StatusBadge&gt;
+      &lt;StatusBadge&gt;Not uploaded&lt;/StatusBadge&gt;
+    &lt;/div&gt;
+  &lt;/Card&gt;
+);</code></pre>
+              
+            </div>
+            <div class="note ok">
+              <div class="row">
+                <span class="ex-name">List Rows</span>
+                <span class="badge ok">story ok</span>
+              </div>
+              
+              
+              <pre><code>const ListRows = () =&gt; (
+  &lt;List&gt;
+    &lt;ListRow title=&quot;Noor Salem&quot; meta=&quot;Salmiya · Barista&quot; trailing={&lt;StatusBadge tone=&quot;accent&quot;&gt;Invited&lt;/StatusBadge&gt;} /&gt;
+    &lt;ListRow title=&quot;Faisal Al-Otaibi&quot; meta=&quot;Sharq · Assigned&quot; trailing={&lt;Amount value=&quot;320.000&quot; suffix=&quot;/ month&quot; /&gt;} /&gt;
+    &lt;ListRow
+      title=&quot;A very long made-up candidate name used to prove wrapping on a 390px phone viewport&quot;
+      meta=&quot;Jleeb Al-Shuyoukh · Cashier&quot;
+      trailing={&lt;StatusBadge tone=&quot;warning&quot;&gt;Pending&lt;/StatusBadge&gt;}
+    /&gt;
+  &lt;/List&gt;
+);</code></pre>
+              
+            </div>
+            <div class="note ok">
+              <div class="row">
+                <span class="ex-name">Table Rows</span>
+                <span class="badge ok">story ok</span>
+              </div>
+              
+              
+              <pre><code>const TableRows = () =&gt; (
+  &lt;Table headers={[&#39;Candidate&#39;, &#39;Store&#39;, &#39;Rate&#39;, &#39;Status&#39;]}&gt;
+    &lt;TableRow cells={[&#39;Noor Salem&#39;, &#39;ST-01&#39;, &lt;Amount value=&quot;3.250&quot; /&gt;, &lt;StatusBadge tone=&quot;success&quot;&gt;Approved&lt;/StatusBadge&gt;]} /&gt;
+    &lt;TableRow cells={[&#39;Dalal Al-Rashidi&#39;, &#39;ST-07&#39;, &lt;Amount value=&quot;3.000&quot; /&gt;, &lt;StatusBadge tone=&quot;warning&quot;&gt;Pending&lt;/StatusBadge&gt;]} /&gt;
+  &lt;/Table&gt;
+);</code></pre>
+              
+            </div>
+            <div class="note ok">
+              <div class="row">
+                <span class="ex-name">Empty List</span>
+                <span class="badge ok">story ok</span>
+              </div>
+              
+              
+              <pre><code>const EmptyList = () =&gt; (
+  &lt;List&gt;
+    &lt;ListRow title=&quot;No candidates match these filters&quot; meta=&quot;Clear a filter or search again.&quot; /&gt;
+  &lt;/List&gt;
+);</code></pre>
+              
+            </div>
+            <div class="note ok">
+              <div class="row">
+                <span class="ex-name">Arabic Mixed</span>
+                <span class="badge ok">story ok</span>
+              </div>
+              
+              
+              <pre><code>const ArabicMixed = () =&gt; (
+  &lt;Card title=&quot;نور سالم&quot;&gt;
+    &lt;p style={{ marginTop: 0 }}&gt;
+      قهوة دانة – السالمية · &lt;Amount value=&quot;3.250&quot; suffix=&quot;/ ساعة&quot; /&gt;
+    &lt;/p&gt;
+    &lt;StatusBadge tone=&quot;success&quot;&gt;موثّق&lt;/StatusBadge&gt;
+  &lt;/Card&gt;
+);</code></pre>
+              
+            </div>
+            <div class="note ok">
+              <div class="row">
+                <span class="ex-name">Phone 390</span>
+                <span class="badge ok">story ok</span>
+              </div>
+              
+              
+              <pre><code>const Phone390 = () =&gt; (
+  &lt;List&gt;
+    &lt;ListRow title=&quot;Noor Salem · نور سالم&quot; meta=&quot;3.250 KWD / hour&quot; trailing={&lt;StatusBadge&gt;Open&lt;/StatusBadge&gt;} /&gt;
+  &lt;/List&gt;
+);</code></pre>
+              
+            </div>
+        </div>
+    
+    
+  </div>
+</article>
+<article
+  id="components-form"
+  class="card 
+  has-error
+  has-info
+  no-story-error
+  no-story-warning
+  
+  no-doc-error"
+  role="listitem"
+  aria-label="Form">
+  <div class="head">
+    <div class="title">
+      <h2><span class="status-dot dot-err"></span> Form</h2>
+      <div class="badges">
+        <label for="c-2-components-form-err" class="badge err as-toggle">API error</label>
+        <label for="c-2-components-form-info" class="badge info as-toggle">1 info</label>
+        <label for="c-2-components-form-stories" class="badge ok as-toggle">6 stories</label>
+        
+        
+      </div>
+    </div>
+    <div class="meta" title="./src/stories/Form.stories.tsx">components-form · ./src/stories/Form.stories.tsx</div>
+    
+    
+    
+  </div>
+
+  <!-- ⬇️ Hidden toggles must be siblings BEFORE .panels -->
+  <input id="c-2-components-form-err" class="tg tg-err" type="checkbox" hidden />
+  <input id="c-2-components-form-info" class="tg tg-info" type="checkbox" hidden />
+  <input id="c-2-components-form-stories" class="tg tg-stories" type="checkbox" hidden />
+  
+  
+  
+
+  <div class="panels">
+    
+        <div class="panel panel-err">
+          
+    <div class="note err">
+      <div class="note-title">API error</div>
+      <div class="note-body"><pre><code>We could not detect the component from your story file. Specify meta.component.
+src/stories/Form.stories.tsx: (6:0)
+&gt; 6 | const meta = {
+    | ^
+
+./src/stories/Form.stories.tsx:
+import type { Meta, StoryObj } from &#39;@storybook/react-vite&#39;;
+import { FieldStack, FormField } from &#39;../components/FormField&#39;;
+import { Input, TextArea } from &#39;../components/Input&#39;;
+import { Select } from &#39;../components/Select&#39;;
+
+const meta = {
+  title: &#39;Components/Form&#39;,
+} satisfies Meta;
+
+export default meta;
+type Story = StoryObj;
+
+const stores = [
+  { value: &#39;ST-01&#39;, label: &#39;Dana Coffee – Salmiya&#39; },
+  { value: &#39;ST-05&#39;, label: &#39;Lulu Market – Fahaheel&#39; },
+];
+
+export const Fields: Story = {
+  render: () =&gt; (
+    &lt;FieldStack&gt;
+      &lt;FormField label=&quot;Candidate name&quot; hint=&quot;Made-up display name&quot; required&gt;
+        &lt;Input name=&quot;name&quot; defaultValue=&quot;Noor Salem&quot; /&gt;
+      &lt;/FormField&gt;
+      &lt;FormField label=&quot;Store&quot;&gt;
+        &lt;Select name=&quot;store&quot; options={stores} defaultValue=&quot;ST-01&quot; /&gt;
+      &lt;/FormField&gt;
+      &lt;FormField label=&quot;Note&quot;&gt;
+        &lt;TextArea name=&quot;note&quot; defaultValue=&quot;Weekend evenings preferred.&quot; /&gt;
+      &lt;/FormField&gt;
+    &lt;/FieldStack&gt;
+  ),
+};
+
+export const ErrorState: Story = {
+  render: () =&gt; (
+    &lt;FormField label=&quot;Hourly rate&quot; error=&quot;Enter a KWD amount with 3 decimals, for example 3.250.&quot; required&gt;
+      &lt;Input name=&quot;rate&quot; defaultValue=&quot;3.2&quot; inputMode=&quot;decimal&quot; /&gt;
+    &lt;/FormField&gt;
+  ),
+};
+
+export const Empty: Story = {
+  render: () =&gt; (
+    &lt;FormField label=&quot;Search candidates&quot; hint=&quot;No query yet&quot;&gt;
+      &lt;Input name=&quot;q&quot; placeholder=&quot;Name, skill, or store&quot; /&gt;
+    &lt;/FormField&gt;
+  ),
+};
+
+export const LongText: Story = {
+  render: () =&gt; (
+    &lt;FormField
+      label=&quot;Work request title&quot;
+      hint=&quot;Long titles must wrap without covering the field.&quot;
+    &gt;
+      &lt;Input
+        name=&quot;title&quot;
+        defaultValue=&quot;Evening barista for Dana Coffee – Salmiya, weekends and public holidays, 3.250 KWD per hour&quot;
+      /&gt;
+    &lt;/FormField&gt;
+  ),
+};
+
+export const ArabicRtl: Story = {
+  globals: { locale: &#39;ar&#39; },
+  render: () =&gt; (
+    &lt;FieldStack&gt;
+      &lt;FormField label=&quot;اسم المرشح&quot; required&gt;
+        &lt;Input name=&quot;name&quot; defaultValue=&quot;نور سالم&quot; /&gt;
+      &lt;/FormField&gt;
+      &lt;FormField label=&quot;الفرع&quot; error=&quot;اختر فرعاً قبل المتابعة.&quot;&gt;
+        &lt;Select
+          name=&quot;store&quot;
+          placeholder=&quot;اختر فرعاً&quot;
+          options={[
+            { value: &#39;ST-01&#39;, label: &#39;قهوة دانة – السالمية&#39; },
+            { value: &#39;ST-05&#39;, label: &#39;سوق لولو – الفحيحيل&#39; },
+          ]}
+        /&gt;
+      &lt;/FormField&gt;
+    &lt;/FieldStack&gt;
+  ),
+};
+
+export const MixedKwd: Story = {
+  render: () =&gt; (
+    &lt;FormField label=&quot;Pay · الأجر&quot; hint=&quot;Latin digits stay 3.250 KWD in both languages.&quot;&gt;
+      &lt;Input name=&quot;pay&quot; defaultValue=&quot;3.250 KWD&quot; /&gt;
+    &lt;/FormField&gt;
+  ),
+};
+</code></pre></div>
+    </div>
+        </div>
+    
+        <div class="panel panel-info">
+          
+    <div class="note info">
+      <div class="note-title">Info</div>
+      <div class="note-body">No description found. Write a jsdoc comment such as /** Component description */.</div>
+    </div>
+        </div>
+    
+    
+        <div class="panel panel-stories">
+          
+          
+          
+          <div class="note ok">
+                <div class="row">
+                  <span class="ex-name">Imports</span>
+                </div>
+                <pre><code>import { FieldStack, FormField, Input, Select, TextArea } from '@studenthub-ux/ui';</code></pre>
+              </div>
+          
+          
+            <div class="note ok">
+              <div class="row">
+                <span class="ex-name">Fields</span>
+                <span class="badge ok">story ok</span>
+              </div>
+              
+              
+              <pre><code>const Fields = () =&gt; (
+  &lt;FieldStack&gt;
+    &lt;FormField label=&quot;Candidate name&quot; hint=&quot;Made-up display name&quot; required&gt;
+      &lt;Input name=&quot;name&quot; defaultValue=&quot;Noor Salem&quot; /&gt;
+    &lt;/FormField&gt;
+    &lt;FormField label=&quot;Store&quot;&gt;
+      &lt;Select name=&quot;store&quot; options={stores} defaultValue=&quot;ST-01&quot; /&gt;
+    &lt;/FormField&gt;
+    &lt;FormField label=&quot;Note&quot;&gt;
+      &lt;TextArea name=&quot;note&quot; defaultValue=&quot;Weekend evenings preferred.&quot; /&gt;
+    &lt;/FormField&gt;
+  &lt;/FieldStack&gt;
+);</code></pre>
+              
+            </div>
+            <div class="note ok">
+              <div class="row">
+                <span class="ex-name">Error State</span>
+                <span class="badge ok">story ok</span>
+              </div>
+              
+              
+              <pre><code>const ErrorState = () =&gt; (
+  &lt;FormField label=&quot;Hourly rate&quot; error=&quot;Enter a KWD amount with 3 decimals, for example 3.250.&quot; required&gt;
+    &lt;Input name=&quot;rate&quot; defaultValue=&quot;3.2&quot; inputMode=&quot;decimal&quot; /&gt;
+  &lt;/FormField&gt;
+);</code></pre>
+              
+            </div>
+            <div class="note ok">
+              <div class="row">
+                <span class="ex-name">Empty</span>
+                <span class="badge ok">story ok</span>
+              </div>
+              
+              
+              <pre><code>const Empty = () =&gt; (
+  &lt;FormField label=&quot;Search candidates&quot; hint=&quot;No query yet&quot;&gt;
+    &lt;Input name=&quot;q&quot; placeholder=&quot;Name, skill, or store&quot; /&gt;
+  &lt;/FormField&gt;
+);</code></pre>
+              
+            </div>
+            <div class="note ok">
+              <div class="row">
+                <span class="ex-name">Long Text</span>
+                <span class="badge ok">story ok</span>
+              </div>
+              
+              
+              <pre><code>const LongText = () =&gt; (
+  &lt;FormField
+    label=&quot;Work request title&quot;
+    hint=&quot;Long titles must wrap without covering the field.&quot;
+  &gt;
+    &lt;Input
+      name=&quot;title&quot;
+      defaultValue=&quot;Evening barista for Dana Coffee – Salmiya, weekends and public holidays, 3.250 KWD per hour&quot;
+    /&gt;
+  &lt;/FormField&gt;
+);</code></pre>
+              
+            </div>
+            <div class="note ok">
+              <div class="row">
+                <span class="ex-name">Arabic Rtl</span>
+                <span class="badge ok">story ok</span>
+              </div>
+              
+              
+              <pre><code>const ArabicRtl = () =&gt; (
+  &lt;FieldStack&gt;
+    &lt;FormField label=&quot;اسم المرشح&quot; required&gt;
+      &lt;Input name=&quot;name&quot; defaultValue=&quot;نور سالم&quot; /&gt;
+    &lt;/FormField&gt;
+    &lt;FormField label=&quot;الفرع&quot; error=&quot;اختر فرعاً قبل المتابعة.&quot;&gt;
+      &lt;Select
+        name=&quot;store&quot;
+        placeholder=&quot;اختر فرعاً&quot;
+        options={[
+          { value: &#39;ST-01&#39;, label: &#39;قهوة دانة – السالمية&#39; },
+          { value: &#39;ST-05&#39;, label: &#39;سوق لولو – الفحيحيل&#39; },
+        ]}
+      /&gt;
+    &lt;/FormField&gt;
+  &lt;/FieldStack&gt;
+);</code></pre>
+              
+            </div>
+            <div class="note ok">
+              <div class="row">
+                <span class="ex-name">Mixed Kwd</span>
+                <span class="badge ok">story ok</span>
+              </div>
+              
+              
+              <pre><code>const MixedKwd = () =&gt; (
+  &lt;FormField label=&quot;Pay · الأجر&quot; hint=&quot;Latin digits stay 3.250 KWD in both languages.&quot;&gt;
+    &lt;Input name=&quot;pay&quot; defaultValue=&quot;3.250 KWD&quot; /&gt;
+  &lt;/FormField&gt;
+);</code></pre>
+              
+            </div>
+        </div>
+    
+    
+  </div>
+</article>
+<article
+  id="components-navigation"
+  class="card 
+  no-error
+  has-info
+  no-story-error
+  no-story-warning
+  
+  no-doc-error"
+  role="listitem"
+  aria-label="Navigation">
+  <div class="head">
+    <div class="title">
+      <h2><span class="status-dot dot-ok"></span> Navigation</h2>
+      <div class="badges">
+        <label for="c-3-components-navigation-props" class="badge ok as-toggle">2 prop types</label>
+        <label for="c-3-components-navigation-info" class="badge info as-toggle">1 info</label>
+        <label for="c-3-components-navigation-stories" class="badge ok as-toggle">4 stories</label>
+        
+        
+      </div>
+    </div>
+    <div class="meta" title="./src/stories/Navigation.stories.tsx">components-navigation · ./src/stories/Navigation.stories.tsx</div>
+    
+    
+    
+  </div>
+
+  <!-- ⬇️ Hidden toggles must be siblings BEFORE .panels -->
+  
+  <input id="c-3-components-navigation-info" class="tg tg-info" type="checkbox" hidden />
+  <input id="c-3-components-navigation-stories" class="tg tg-stories" type="checkbox" hidden />
+  
+  
+  <input id="c-3-components-navigation-props" class="tg tg-props" type="checkbox" hidden />
+
+  <div class="panels">
+    
+    
+        <div class="panel panel-info">
+          
+    <div class="note info">
+      <div class="note-title">Info</div>
+      <div class="note-body">No description found. Write a jsdoc comment such as /** Component description */.</div>
+    </div>
+        </div>
+    
+        <div class="panel panel-props">
+          <div class="note ok">
+            <div class="row">
+              <span class="ex-name">Prop types <small>(react-component-meta)</small></span>
+              <span class="badge ok">2 prop types</span>
+            </div>
+            <pre><code>Component: src/components/Tabs.tsx::Nav</code></pre>
+            <pre><code>Props:</code></pre>
+            <pre><code>items: NavItem[]
+
+label: string</code></pre>
+          </div>
+        </div>
+    
+        <div class="panel panel-stories">
+          
+          
+          
+          <div class="note ok">
+                <div class="row">
+                  <span class="ex-name">Imports</span>
+                </div>
+                <pre><code>import { Nav, Tabs } from '@studenthub-ux/ui';</code></pre>
+              </div>
+          
+          
+            <div class="note ok">
+              <div class="row">
+                <span class="ex-name">Tabs Default</span>
+                <span class="badge ok">story ok</span>
+              </div>
+              
+              
+              <pre><code>const TabsDefault = () =&gt; (
+  &lt;Tabs
+    items={[
+      { id: &#39;discover&#39;, label: &#39;Discover&#39;, panel: &lt;p&gt;Open invitations and nearby stores.&lt;/p&gt; },
+      { id: &#39;hours&#39;, label: &#39;Hours&#39;, panel: &lt;p&gt;Approved hours stay at 3-decimal KWD.&lt;/p&gt; },
+      { id: &#39;pay&#39;, label: &#39;Pay&#39;, panel: &lt;p&gt;Worker view never shows employer billing.&lt;/p&gt; },
+    ]}
+  /&gt;
+);</code></pre>
+              
+            </div>
+            <div class="note ok">
+              <div class="row">
+                <span class="ex-name">Nav Default</span>
+                <span class="badge ok">story ok</span>
+              </div>
+              
+              
+              <pre><code>const NavDefault = () =&gt; (
+  &lt;Nav
+    label=&quot;StudentHub&quot;
+    items={[
+      { href: &#39;#home&#39;, label: &#39;Home&#39;, current: true },
+      { href: &#39;#search&#39;, label: &#39;Search&#39; },
+      { href: &#39;#assign&#39;, label: &#39;Assignment&#39; },
+    ]}
+  /&gt;
+);</code></pre>
+              
+            </div>
+            <div class="note ok">
+              <div class="row">
+                <span class="ex-name">Arabic</span>
+                <span class="badge ok">story ok</span>
+              </div>
+              
+              
+              <pre><code>const Arabic = () =&gt; (
+  &lt;Tabs
+    items={[
+      { id: &#39;discover&#39;, label: &#39;اكتشاف&#39;, panel: &lt;p&gt;الدعوات المفتوحة والفروع القريبة.&lt;/p&gt; },
+      { id: &#39;hours&#39;, label: &#39;الساعات&#39;, panel: &lt;p&gt;تبقى المبالغ 3.250 KWD بأرقام لاتينية.&lt;/p&gt; },
+    ]}
+  /&gt;
+);</code></pre>
+              
+            </div>
+            <div class="note ok">
+              <div class="row">
+                <span class="ex-name">Co Website 420</span>
+                <span class="badge ok">story ok</span>
+              </div>
+              
+              
+              <pre><code>const CoWebsite420 = () =&gt; (
+  &lt;Nav
+    label=&quot;CoWebsite panel&quot;
+    items={[
+      { href: &#39;#record&#39;, label: &#39;Record&#39;, current: true },
+      { href: &#39;#notes&#39;, label: &#39;Notes&#39; },
+    ]}
+  /&gt;
+);</code></pre>
+              
+            </div>
+        </div>
+    
+    
+  </div>
+</article>
+<article
+  id="components-overlay"
+  class="card 
+  has-error
+  has-info
+  no-story-error
+  no-story-warning
+  
+  no-doc-error"
+  role="listitem"
+  aria-label="Overlay">
+  <div class="head">
+    <div class="title">
+      <h2><span class="status-dot dot-err"></span> Overlay</h2>
+      <div class="badges">
+        <label for="c-4-components-overlay-err" class="badge err as-toggle">API error</label>
+        <label for="c-4-components-overlay-info" class="badge info as-toggle">1 info</label>
+        <label for="c-4-components-overlay-stories" class="badge ok as-toggle">5 stories</label>
+        
+        
+      </div>
+    </div>
+    <div class="meta" title="./src/stories/Overlay.stories.tsx">components-overlay · ./src/stories/Overlay.stories.tsx</div>
+    
+    
+    
+  </div>
+
+  <!-- ⬇️ Hidden toggles must be siblings BEFORE .panels -->
+  <input id="c-4-components-overlay-err" class="tg tg-err" type="checkbox" hidden />
+  <input id="c-4-components-overlay-info" class="tg tg-info" type="checkbox" hidden />
+  <input id="c-4-components-overlay-stories" class="tg tg-stories" type="checkbox" hidden />
+  
+  
+  
+
+  <div class="panels">
+    
+        <div class="panel panel-err">
+          
+    <div class="note err">
+      <div class="note-title">API error</div>
+      <div class="note-body"><pre><code>We could not detect the component from your story file. Specify meta.component.
+src/stories/Overlay.stories.tsx: (8:0)
+&gt; 8 | const meta = {
+    | ^
+
+./src/stories/Overlay.stories.tsx:
+import { useState } from &#39;react&#39;;
+import type { Meta, StoryObj } from &#39;@storybook/react-vite&#39;;
+import { Button } from &#39;../components/Button&#39;;
+import { CommandPaletteItem } from &#39;../components/CommandPaletteItem&#39;;
+import { Dialog, Sheet } from &#39;../components/Dialog&#39;;
+import { Amount } from &#39;../components/Amount&#39;;
+
+const meta = {
+  title: &#39;Components/Overlay&#39;,
+} satisfies Meta;
+
+export default meta;
+type Story = StoryObj;
+
+function DialogDemo({ locale }: { locale?: &#39;en&#39; | &#39;ar&#39; }) {
+  const [open, setOpen] = useState(true);
+  const ar = locale === &#39;ar&#39;;
+  return (
+    &lt;&gt;
+      &lt;Button onClick={() =&gt; setOpen(true)}&gt;{ar ? &#39;فتح الحوار&#39; : &#39;Open dialog&#39;}&lt;/Button&gt;
+      &lt;Dialog
+        open={open}
+        title={ar ? &#39;قبول الدعوة&#39; : &#39;Accept invitation&#39;}
+        closeLabel={ar ? &#39;إغلاق&#39; : &#39;Close&#39;}
+        onClose={() =&gt; setOpen(false)}
+        footer={&lt;Button&gt;{ar ? &#39;قبول&#39; : &#39;Accept&#39;}&lt;/Button&gt;}
+      &gt;
+        &lt;p&gt;
+          {ar ? &#39;نور سالم · قهوة دانة – السالمية · &#39; : &#39;Noor Salem · Dana Coffee – Salmiya · &#39;}
+          &lt;Amount value=&quot;3.250&quot; suffix={ar ? &#39;/ ساعة&#39; : &#39;/ hour&#39;} /&gt;
+        &lt;/p&gt;
+      &lt;/Dialog&gt;
+    &lt;/&gt;
+  );
+}
+
+function SheetDemo() {
+  const [open, setOpen] = useState(true);
+  return (
+    &lt;&gt;
+      &lt;Button onClick={() =&gt; setOpen(true)}&gt;Open sheet&lt;/Button&gt;
+      &lt;Sheet open={open} title=&quot;Assignment&quot; onClose={() =&gt; setOpen(false)}&gt;
+        &lt;p&gt;Staff Candidate Search stays in a 420–600px CoWebsite panel.&lt;/p&gt;
+      &lt;/Sheet&gt;
+    &lt;/&gt;
+  );
+}
+
+export const DialogOpen: Story = { render: () =&gt; &lt;DialogDemo /&gt; };
+export const DialogArabic: Story = {
+  globals: { locale: &#39;ar&#39; },
+  render: () =&gt; &lt;DialogDemo locale=&quot;ar&quot; /&gt;,
+};
+export const SheetOpen: Story = {
+  globals: { viewport: { value: &#39;cowebsite600&#39;, isRotated: false } },
+  render: () =&gt; &lt;SheetDemo /&gt;,
+};
+
+export const CommandItems: Story = {
+  render: () =&gt; (
+    &lt;div role=&quot;listbox&quot; aria-label=&quot;Commands&quot; style={{ display: &#39;grid&#39;, gap: &#39;0.25rem&#39; }}&gt;
+      &lt;CommandPaletteItem label=&quot;Fahaheel hours&quot; hint=&quot;ST-05&quot; shortcut=&quot;↵&quot; selected /&gt;
+      &lt;CommandPaletteItem label=&quot;Hire&quot; hint=&quot;Start a draft, do not publish&quot; shortcut=&quot;H&quot; /&gt;
+      &lt;CommandPaletteItem
+        label=&quot;نور سالم · Noor Salem&quot;
+        hint=&quot;3.250 KWD / hour&quot;
+        shortcut=&quot;C&quot;
+      /&gt;
+    &lt;/div&gt;
+  ),
+};
+
+export const CommandEmpty: Story = {
+  render: () =&gt; (
+    &lt;div role=&quot;listbox&quot; aria-label=&quot;Commands&quot;&gt;
+      &lt;p className=&quot;sh-field-hint&quot;&gt;No matching records. Try a store name or a candidate id.&lt;/p&gt;
+    &lt;/div&gt;
+  ),
+};
+</code></pre></div>
+    </div>
+        </div>
+    
+        <div class="panel panel-info">
+          
+    <div class="note info">
+      <div class="note-title">Info</div>
+      <div class="note-body">No description found. Write a jsdoc comment such as /** Component description */.</div>
+    </div>
+        </div>
+    
+    
+        <div class="panel panel-stories">
+          
+          
+          
+          <div class="note ok">
+                <div class="row">
+                  <span class="ex-name">Imports</span>
+                </div>
+                <pre><code>import { Amount, Button, CommandPaletteItem, Dialog, Sheet } from '@studenthub-ux/ui';</code></pre>
+              </div>
+          
+          
+            <div class="note ok">
+              <div class="row">
+                <span class="ex-name">Dialog Open</span>
+                <span class="badge ok">story ok</span>
+              </div>
+              
+              
+              <pre><code>const DialogOpen = () =&gt; &lt;DialogDemo /&gt;;</code></pre>
+              
+            </div>
+            <div class="note ok">
+              <div class="row">
+                <span class="ex-name">Dialog Arabic</span>
+                <span class="badge ok">story ok</span>
+              </div>
+              
+              
+              <pre><code>const DialogArabic = () =&gt; &lt;DialogDemo locale=&quot;ar&quot; /&gt;;</code></pre>
+              
+            </div>
+            <div class="note ok">
+              <div class="row">
+                <span class="ex-name">Sheet Open</span>
+                <span class="badge ok">story ok</span>
+              </div>
+              
+              
+              <pre><code>const SheetOpen = () =&gt; &lt;SheetDemo /&gt;;</code></pre>
+              
+            </div>
+            <div class="note ok">
+              <div class="row">
+                <span class="ex-name">Command Items</span>
+                <span class="badge ok">story ok</span>
+              </div>
+              
+              
+              <pre><code>const CommandItems = () =&gt; (
+  &lt;div role=&quot;listbox&quot; aria-label=&quot;Commands&quot; style={{ display: &#39;grid&#39;, gap: &#39;0.25rem&#39; }}&gt;
+    &lt;CommandPaletteItem label=&quot;Fahaheel hours&quot; hint=&quot;ST-05&quot; shortcut=&quot;↵&quot; selected /&gt;
+    &lt;CommandPaletteItem label=&quot;Hire&quot; hint=&quot;Start a draft, do not publish&quot; shortcut=&quot;H&quot; /&gt;
+    &lt;CommandPaletteItem
+      label=&quot;نور سالم · Noor Salem&quot;
+      hint=&quot;3.250 KWD / hour&quot;
+      shortcut=&quot;C&quot;
+    /&gt;
+  &lt;/div&gt;
+);</code></pre>
+              
+            </div>
+            <div class="note ok">
+              <div class="row">
+                <span class="ex-name">Command Empty</span>
+                <span class="badge ok">story ok</span>
+              </div>
+              
+              
+              <pre><code>const CommandEmpty = () =&gt; (
+  &lt;div role=&quot;listbox&quot; aria-label=&quot;Commands&quot;&gt;
+    &lt;p className=&quot;sh-field-hint&quot;&gt;No matching records. Try a store name or a candidate id.&lt;/p&gt;
+  &lt;/div&gt;
+);</code></pre>
+              
+            </div>
+        </div>
+    
+    
+  </div>
+</article>
+<article
+  id="components-states"
+  class="card 
+  has-error
+  has-info
+  no-story-error
+  no-story-warning
+  
+  no-doc-error"
+  role="listitem"
+  aria-label="States">
+  <div class="head">
+    <div class="title">
+      <h2><span class="status-dot dot-err"></span> States</h2>
+      <div class="badges">
+        <label for="c-5-components-states-err" class="badge err as-toggle">API error</label>
+        <label for="c-5-components-states-info" class="badge info as-toggle">1 info</label>
+        <label for="c-5-components-states-stories" class="badge ok as-toggle">5 stories</label>
+        
+        
+      </div>
+    </div>
+    <div class="meta" title="./src/stories/States.stories.tsx">components-states · ./src/stories/States.stories.tsx</div>
+    
+    
+    
+  </div>
+
+  <!-- ⬇️ Hidden toggles must be siblings BEFORE .panels -->
+  <input id="c-5-components-states-err" class="tg tg-err" type="checkbox" hidden />
+  <input id="c-5-components-states-info" class="tg tg-info" type="checkbox" hidden />
+  <input id="c-5-components-states-stories" class="tg tg-stories" type="checkbox" hidden />
+  
+  
+  
+
+  <div class="panels">
+    
+        <div class="panel panel-err">
+          
+    <div class="note err">
+      <div class="note-title">API error</div>
+      <div class="note-body"><pre><code>We could not detect the component from your story file. Specify meta.component.
+src/stories/States.stories.tsx: (5:0)
+&gt; 5 | const meta = {
+    | ^
+
+./src/stories/States.stories.tsx:
+import type { Meta, StoryObj } from &#39;@storybook/react-vite&#39;;
+import { EmptyState, ErrorState, LoadingState } from &#39;../components/States&#39;;
+import { Button } from &#39;../components/Button&#39;;
+
+const meta = {
+  title: &#39;Components/States&#39;,
+} satisfies Meta;
+
+export default meta;
+type Story = StoryObj;
+
+export const Empty: Story = {
+  render: () =&gt; (
+    &lt;EmptyState
+      title=&quot;No invitations yet&quot;
+      description=&quot;When a store sends a made-up invitation, it will appear here.&quot;
+      action={&lt;Button variant=&quot;secondary&quot;&gt;Browse stores&lt;/Button&gt;}
+    /&gt;
+  ),
+};
+
+export const Loading: Story = {
+  render: () =&gt; &lt;LoadingState label=&quot;Loading candidates&quot; /&gt;,
+};
+
+export const Error: Story = {
+  render: () =&gt; (
+    &lt;ErrorState
+      title=&quot;Could not load hours&quot;
+      description=&quot;The mock request failed. Nothing was saved.&quot;
+      onRetry={() =&gt; undefined}
+    /&gt;
+  ),
+};
+
+export const Arabic: Story = {
+  globals: { locale: &#39;ar&#39; },
+  render: () =&gt; (
+    &lt;EmptyState title=&quot;لا توجد دعوات بعد&quot; description=&quot;ستظهر هنا الدعوات التجريبية عند إرسالها.&quot; /&gt;
+  ),
+};
+
+export const DarkPhone: Story = {
+  globals: { theme: &#39;dark&#39;, viewport: { value: &#39;phone390&#39;, isRotated: false } },
+  render: () =&gt; &lt;LoadingState label=&quot;Loading on a 390px phone&quot; /&gt;,
+};
+</code></pre></div>
+    </div>
+        </div>
+    
+        <div class="panel panel-info">
+          
+    <div class="note info">
+      <div class="note-title">Info</div>
+      <div class="note-body">No description found. Write a jsdoc comment such as /** Component description */.</div>
+    </div>
+        </div>
+    
+    
+        <div class="panel panel-stories">
+          
+          
+          
+          <div class="note ok">
+                <div class="row">
+                  <span class="ex-name">Imports</span>
+                </div>
+                <pre><code>import { Button, EmptyState, ErrorState, LoadingState } from '@studenthub-ux/ui';</code></pre>
+              </div>
+          
+          
+            <div class="note ok">
+              <div class="row">
+                <span class="ex-name">Empty</span>
+                <span class="badge ok">story ok</span>
+              </div>
+              
+              
+              <pre><code>const Empty = () =&gt; (
+  &lt;EmptyState
+    title=&quot;No invitations yet&quot;
+    description=&quot;When a store sends a made-up invitation, it will appear here.&quot;
+    action={&lt;Button variant=&quot;secondary&quot;&gt;Browse stores&lt;/Button&gt;}
+  /&gt;
+);</code></pre>
+              
+            </div>
+            <div class="note ok">
+              <div class="row">
+                <span class="ex-name">Loading</span>
+                <span class="badge ok">story ok</span>
+              </div>
+              
+              
+              <pre><code>const Loading = () =&gt; &lt;LoadingState label=&quot;Loading candidates&quot; /&gt;;</code></pre>
+              
+            </div>
+            <div class="note ok">
+              <div class="row">
+                <span class="ex-name">Error</span>
+                <span class="badge ok">story ok</span>
+              </div>
+              
+              
+              <pre><code>const Error = () =&gt; (
+  &lt;ErrorState
+    title=&quot;Could not load hours&quot;
+    description=&quot;The mock request failed. Nothing was saved.&quot;
+    onRetry={() =&gt; undefined}
+  /&gt;
+);</code></pre>
+              
+            </div>
+            <div class="note ok">
+              <div class="row">
+                <span class="ex-name">Arabic</span>
+                <span class="badge ok">story ok</span>
+              </div>
+              
+              
+              <pre><code>const Arabic = () =&gt; (
+  &lt;EmptyState title=&quot;لا توجد دعوات بعد&quot; description=&quot;ستظهر هنا الدعوات التجريبية عند إرسالها.&quot; /&gt;
+);</code></pre>
+              
+            </div>
+            <div class="note ok">
+              <div class="row">
+                <span class="ex-name">Dark Phone</span>
+                <span class="badge ok">story ok</span>
+              </div>
+              
+              
+              <pre><code>const DarkPhone = () =&gt; &lt;LoadingState label=&quot;Loading on a 390px phone&quot; /&gt;;</code></pre>
+              
+            </div>
+        </div>
+    
+    
+  </div>
+</article>
+<article
+  id="foundations-tokens"
+  class="card 
+  has-error
+  has-info
+  no-story-error
+  no-story-warning
+  
+  no-doc-error"
+  role="listitem"
+  aria-label="Tokens">
+  <div class="head">
+    <div class="title">
+      <h2><span class="status-dot dot-err"></span> Tokens</h2>
+      <div class="badges">
+        <label for="c-6-foundations-tokens-err" class="badge err as-toggle">API error</label>
+        <label for="c-6-foundations-tokens-info" class="badge info as-toggle">1 info</label>
+        <label for="c-6-foundations-tokens-stories" class="badge ok as-toggle">4 stories</label>
+        
+        
+      </div>
+    </div>
+    <div class="meta" title="./src/stories/Foundations.stories.tsx">foundations-tokens · ./src/stories/Foundations.stories.tsx</div>
+    
+    
+    
+  </div>
+
+  <!-- ⬇️ Hidden toggles must be siblings BEFORE .panels -->
+  <input id="c-6-foundations-tokens-err" class="tg tg-err" type="checkbox" hidden />
+  <input id="c-6-foundations-tokens-info" class="tg tg-info" type="checkbox" hidden />
+  <input id="c-6-foundations-tokens-stories" class="tg tg-stories" type="checkbox" hidden />
+  
+  
+  
+
+  <div class="panels">
+    
+        <div class="panel panel-err">
+          
+    <div class="note err">
+      <div class="note-title">API error</div>
+      <div class="note-body"><pre><code>We could not detect the component from your story file. Specify meta.component.
+src/stories/Foundations.stories.tsx: (6:0)
+&gt; 6 | const meta = {
+    | ^
+
+./src/stories/Foundations.stories.tsx:
+import type { Meta, StoryObj } from &#39;@storybook/react-vite&#39;;
+import { formatKwd, viewports } from &#39;@studenthub-ux/tokens&#39;;
+import { Amount } from &#39;../components/Amount&#39;;
+import { Card } from &#39;../components/Card&#39;;
+
+const meta = {
+  title: &#39;Foundations/Tokens&#39;,
+  parameters: {
+    docs: {
+      description: {
+        component:
+          &#39;Look-neutral tokens. Switch locale, theme, and viewport in the toolbar. MOCK fake data only.&#39;,
+      },
+    },
+  },
+} satisfies Meta;
+
+export default meta;
+type Story = StoryObj;
+
+export const ColourTypeSpace: Story = {
+  render: () =&gt; (
+    &lt;div style={{ display: &#39;grid&#39;, gap: &#39;1rem&#39; }}&gt;
+      &lt;Card title=&quot;Semantic colour&quot;&gt;
+        &lt;p style={{ margin: 0 }}&gt;
+          Surfaces, text, accent, danger, success, and warning come from CSS custom properties. Looks may override them.
+        &lt;/p&gt;
+      &lt;/Card&gt;
+      &lt;Card title=&quot;Type and mixed lines&quot;&gt;
+        &lt;p style={{ margin: 0 }}&gt;
+          نور سالم · Noor Salem · &lt;Amount value=&quot;3.250&quot; suffix=&quot;/ hour&quot; /&gt;
+        &lt;/p&gt;
+        &lt;p className=&quot;sh-field-hint&quot;&gt;Latin digits and 3-decimal KWD stay consistent in Arabic and English.&lt;/p&gt;
+      &lt;/Card&gt;
+      &lt;Card title=&quot;Viewports&quot;&gt;
+        &lt;ul&gt;
+          &lt;li&gt;Phone {viewports.phone}px&lt;/li&gt;
+          &lt;li&gt;
+            CoWebsite {viewports.cowebsiteMin}–{viewports.cowebsiteMax}px
+          &lt;/li&gt;
+          &lt;li&gt;Desktop {viewports.desktop}px&lt;/li&gt;
+        &lt;/ul&gt;
+      &lt;/Card&gt;
+      &lt;p&gt;
+        Example amount helper: &lt;span className=&quot;sh-latin-digits&quot;&gt;{formatKwd(&#39;45.000&#39;)}&lt;/span&gt;
+      &lt;/p&gt;
+    &lt;/div&gt;
+  ),
+};
+
+export const ArabicRtl: Story = {
+  globals: { locale: &#39;ar&#39;, theme: &#39;light&#39; },
+  render: () =&gt; (
+    &lt;Card title=&quot;رموز محايدة&quot;&gt;
+      &lt;p style={{ margin: 0 }}&gt;
+        الأجر المعروض: &lt;Amount value=&quot;3.250&quot; suffix=&quot;للساعة&quot; /&gt; · Store ST-01
+      &lt;/p&gt;
+    &lt;/Card&gt;
+  ),
+};
+
+export const Dark: Story = {
+  globals: { theme: &#39;dark&#39; },
+  render: () =&gt; (
+    &lt;Card title=&quot;Dark tokens&quot;&gt;
+      &lt;p style={{ margin: 0 }}&gt;Dark mode uses the same roles with inverted surfaces.&lt;/p&gt;
+    &lt;/Card&gt;
+  ),
+};
+
+export const Phone390: Story = {
+  globals: { viewport: { value: &#39;phone390&#39;, isRotated: false } },
+  render: () =&gt; (
+    &lt;Card title=&quot;Phone 390&quot;&gt;
+      &lt;p style={{ margin: 0 }}&gt;This story locks the 390px phone viewport.&lt;/p&gt;
+    &lt;/Card&gt;
+  ),
+};
+</code></pre></div>
+    </div>
+        </div>
+    
+        <div class="panel panel-info">
+          
+    <div class="note info">
+      <div class="note-title">Info</div>
+      <div class="note-body">No description found. Write a jsdoc comment such as /** Component description */.</div>
+    </div>
+        </div>
+    
+    
+        <div class="panel panel-stories">
+          
+          
+          
+          <div class="note ok">
+                <div class="row">
+                  <span class="ex-name">Imports</span>
+                </div>
+                <pre><code>import { Amount, Card } from '@studenthub-ux/ui';</code></pre>
+              </div>
+          
+          
+            <div class="note ok">
+              <div class="row">
+                <span class="ex-name">Colour Type Space</span>
+                <span class="badge ok">story ok</span>
+              </div>
+              
+              
+              <pre><code>const ColourTypeSpace = () =&gt; (
+  &lt;div style={{ display: &#39;grid&#39;, gap: &#39;1rem&#39; }}&gt;
+    &lt;Card title=&quot;Semantic colour&quot;&gt;
+      &lt;p style={{ margin: 0 }}&gt;
+        Surfaces, text, accent, danger, success, and warning come from CSS custom properties. Looks may override them.
+      &lt;/p&gt;
+    &lt;/Card&gt;
+    &lt;Card title=&quot;Type and mixed lines&quot;&gt;
+      &lt;p style={{ margin: 0 }}&gt;
+        نور سالم · Noor Salem · &lt;Amount value=&quot;3.250&quot; suffix=&quot;/ hour&quot; /&gt;
+      &lt;/p&gt;
+      &lt;p className=&quot;sh-field-hint&quot;&gt;Latin digits and 3-decimal KWD stay consistent in Arabic and English.&lt;/p&gt;
+    &lt;/Card&gt;
+    &lt;Card title=&quot;Viewports&quot;&gt;
+      &lt;ul&gt;
+        &lt;li&gt;Phone {viewports.phone}px&lt;/li&gt;
+        &lt;li&gt;
+          CoWebsite {viewports.cowebsiteMin}–{viewports.cowebsiteMax}px
+        &lt;/li&gt;
+        &lt;li&gt;Desktop {viewports.desktop}px&lt;/li&gt;
+      &lt;/ul&gt;
+    &lt;/Card&gt;
+    &lt;p&gt;
+      Example amount helper: &lt;span className=&quot;sh-latin-digits&quot;&gt;{formatKwd(&#39;45.000&#39;)}&lt;/span&gt;
+    &lt;/p&gt;
+  &lt;/div&gt;
+);</code></pre>
+              
+            </div>
+            <div class="note ok">
+              <div class="row">
+                <span class="ex-name">Arabic Rtl</span>
+                <span class="badge ok">story ok</span>
+              </div>
+              
+              
+              <pre><code>const ArabicRtl = () =&gt; (
+  &lt;Card title=&quot;رموز محايدة&quot;&gt;
+    &lt;p style={{ margin: 0 }}&gt;
+      الأجر المعروض: &lt;Amount value=&quot;3.250&quot; suffix=&quot;للساعة&quot; /&gt; · Store ST-01
+    &lt;/p&gt;
+  &lt;/Card&gt;
+);</code></pre>
+              
+            </div>
+            <div class="note ok">
+              <div class="row">
+                <span class="ex-name">Dark</span>
+                <span class="badge ok">story ok</span>
+              </div>
+              
+              
+              <pre><code>const Dark = () =&gt; (
+  &lt;Card title=&quot;Dark tokens&quot;&gt;
+    &lt;p style={{ margin: 0 }}&gt;Dark mode uses the same roles with inverted surfaces.&lt;/p&gt;
+  &lt;/Card&gt;
+);</code></pre>
+              
+            </div>
+            <div class="note ok">
+              <div class="row">
+                <span class="ex-name">Phone 390</span>
+                <span class="badge ok">story ok</span>
+              </div>
+              
+              
+              <pre><code>const Phone390 = () =&gt; (
+  &lt;Card title=&quot;Phone 390&quot;&gt;
+    &lt;p style={{ margin: 0 }}&gt;This story locks the 390px phone viewport.&lt;/p&gt;
+  &lt;/Card&gt;
+);</code></pre>
+              
+            </div>
+        </div>
+    
+    
+  </div>
+</article>
+    </div>
+    <div class="error-groups" role="region" aria-label="API error groups">
+        <section class="group">
+          <input id="no-component-found-toggle" class="group-tg" type="checkbox" hidden />
+          <label for="no-component-found-toggle" class="group-header">
+            <span class="caret">▸</span>
+            <span class="group-title">No component found</span>
+            <span class="group-count">5</span>
+          </label>
+          <div class="group-cards">
+<article
+  
+  class="card 
+  has-error
+  has-info
+  no-story-error
+  no-story-warning
+  
+  no-doc-error"
+  role="listitem"
+  aria-label="Datadisplay">
+  <div class="head">
+    <div class="title">
+      <h2><span class="status-dot dot-err"></span> Datadisplay</h2>
+      <div class="badges">
+        <label for="c-error-0-components-data-display-err" class="badge err as-toggle">API error</label>
+        <label for="c-error-0-components-data-display-info" class="badge info as-toggle">1 info</label>
+        <label for="c-error-0-components-data-display-stories" class="badge ok as-toggle">6 stories</label>
+        
+        
+      </div>
+    </div>
+    <div class="meta" title="./src/stories/DataDisplay.stories.tsx">components-data-display · ./src/stories/DataDisplay.stories.tsx</div>
+    
+    
+    
+  </div>
+
+  <!-- ⬇️ Hidden toggles must be siblings BEFORE .panels -->
+  <input id="c-error-0-components-data-display-err" class="tg tg-err" type="checkbox" hidden />
+  <input id="c-error-0-components-data-display-info" class="tg tg-info" type="checkbox" hidden />
+  <input id="c-error-0-components-data-display-stories" class="tg tg-stories" type="checkbox" hidden />
+  
+  
+  
+
+  <div class="panels">
+    
+        <div class="panel panel-err">
+          
+    <div class="note err">
+      <div class="note-title">API error</div>
+      <div class="note-body"><pre><code>We could not detect the component from your story file. Specify meta.component.
+src/stories/DataDisplay.stories.tsx: (7:0)
+&gt; 7 | const meta = {
+    | ^
+
+./src/stories/DataDisplay.stories.tsx:
+import type { Meta, StoryObj } from &#39;@storybook/react-vite&#39;;
+import { Amount } from &#39;../components/Amount&#39;;
+import { Card } from &#39;../components/Card&#39;;
+import { List, ListRow, Table, TableRow } from &#39;../components/ListRow&#39;;
+import { StatusBadge } from &#39;../components/StatusBadge&#39;;
+
+const meta = {
+  title: &#39;Components/Data display&#39;,
+} satisfies Meta;
+
+export default meta;
+type Story = StoryObj;
+
+export const CardAndBadges: Story = {
+  render: () =&gt; (
+    &lt;Card title=&quot;Noor Salem · نور سالم&quot;&gt;
+      &lt;p style={{ marginTop: 0 }}&gt;
+        Dana Coffee – Salmiya · &lt;Amount value=&quot;3.250&quot; suffix=&quot;/ hour&quot; /&gt;
+      &lt;/p&gt;
+      &lt;div style={{ display: &#39;flex&#39;, flexWrap: &#39;wrap&#39;, gap: &#39;0.5rem&#39; }}&gt;
+        &lt;StatusBadge tone=&quot;success&quot;&gt;Verified&lt;/StatusBadge&gt;
+        &lt;StatusBadge tone=&quot;warning&quot;&gt;Pending review&lt;/StatusBadge&gt;
+        &lt;StatusBadge tone=&quot;danger&quot;&gt;Expired&lt;/StatusBadge&gt;
+        &lt;StatusBadge&gt;Not uploaded&lt;/StatusBadge&gt;
+      &lt;/div&gt;
+    &lt;/Card&gt;
+  ),
+};
+
+export const ListRows: Story = {
+  render: () =&gt; (
+    &lt;List&gt;
+      &lt;ListRow title=&quot;Noor Salem&quot; meta=&quot;Salmiya · Barista&quot; trailing={&lt;StatusBadge tone=&quot;accent&quot;&gt;Invited&lt;/StatusBadge&gt;} /&gt;
+      &lt;ListRow title=&quot;Faisal Al-Otaibi&quot; meta=&quot;Sharq · Assigned&quot; trailing={&lt;Amount value=&quot;320.000&quot; suffix=&quot;/ month&quot; /&gt;} /&gt;
+      &lt;ListRow
+        title=&quot;A very long made-up candidate name used to prove wrapping on a 390px phone viewport&quot;
+        meta=&quot;Jleeb Al-Shuyoukh · Cashier&quot;
+        trailing={&lt;StatusBadge tone=&quot;warning&quot;&gt;Pending&lt;/StatusBadge&gt;}
+      /&gt;
+    &lt;/List&gt;
+  ),
+};
+
+export const TableRows: Story = {
+  render: () =&gt; (
+    &lt;Table headers={[&#39;Candidate&#39;, &#39;Store&#39;, &#39;Rate&#39;, &#39;Status&#39;]}&gt;
+      &lt;TableRow cells={[&#39;Noor Salem&#39;, &#39;ST-01&#39;, &lt;Amount value=&quot;3.250&quot; /&gt;, &lt;StatusBadge tone=&quot;success&quot;&gt;Approved&lt;/StatusBadge&gt;]} /&gt;
+      &lt;TableRow cells={[&#39;Dalal Al-Rashidi&#39;, &#39;ST-07&#39;, &lt;Amount value=&quot;3.000&quot; /&gt;, &lt;StatusBadge tone=&quot;warning&quot;&gt;Pending&lt;/StatusBadge&gt;]} /&gt;
+    &lt;/Table&gt;
+  ),
+};
+
+export const EmptyList: Story = {
+  render: () =&gt; (
+    &lt;List&gt;
+      &lt;ListRow title=&quot;No candidates match these filters&quot; meta=&quot;Clear a filter or search again.&quot; /&gt;
+    &lt;/List&gt;
+  ),
+};
+
+export const ArabicMixed: Story = {
+  globals: { locale: &#39;ar&#39; },
+  render: () =&gt; (
+    &lt;Card title=&quot;نور سالم&quot;&gt;
+      &lt;p style={{ marginTop: 0 }}&gt;
+        قهوة دانة – السالمية · &lt;Amount value=&quot;3.250&quot; suffix=&quot;/ ساعة&quot; /&gt;
+      &lt;/p&gt;
+      &lt;StatusBadge tone=&quot;success&quot;&gt;موثّق&lt;/StatusBadge&gt;
+    &lt;/Card&gt;
+  ),
+};
+
+export const Phone390: Story = {
+  globals: { viewport: { value: &#39;phone390&#39;, isRotated: false } },
+  render: () =&gt; (
+    &lt;List&gt;
+      &lt;ListRow title=&quot;Noor Salem · نور سالم&quot; meta=&quot;3.250 KWD / hour&quot; trailing={&lt;StatusBadge&gt;Open&lt;/StatusBadge&gt;} /&gt;
+    &lt;/List&gt;
+  ),
+};
+</code></pre></div>
+    </div>
+        </div>
+    
+        <div class="panel panel-info">
+          
+    <div class="note info">
+      <div class="note-title">Info</div>
+      <div class="note-body">No description found. Write a jsdoc comment such as /** Component description */.</div>
+    </div>
+        </div>
+    
+    
+        <div class="panel panel-stories">
+          
+          
+          
+          <div class="note ok">
+                <div class="row">
+                  <span class="ex-name">Imports</span>
+                </div>
+                <pre><code>import { Amount, Card, List, ListRow, StatusBadge, Table, TableRow } from '@studenthub-ux/ui';</code></pre>
+              </div>
+          
+          
+            <div class="note ok">
+              <div class="row">
+                <span class="ex-name">Card And Badges</span>
+                <span class="badge ok">story ok</span>
+              </div>
+              
+              
+              <pre><code>const CardAndBadges = () =&gt; (
+  &lt;Card title=&quot;Noor Salem · نور سالم&quot;&gt;
+    &lt;p style={{ marginTop: 0 }}&gt;
+      Dana Coffee – Salmiya · &lt;Amount value=&quot;3.250&quot; suffix=&quot;/ hour&quot; /&gt;
+    &lt;/p&gt;
+    &lt;div style={{ display: &#39;flex&#39;, flexWrap: &#39;wrap&#39;, gap: &#39;0.5rem&#39; }}&gt;
+      &lt;StatusBadge tone=&quot;success&quot;&gt;Verified&lt;/StatusBadge&gt;
+      &lt;StatusBadge tone=&quot;warning&quot;&gt;Pending review&lt;/StatusBadge&gt;
+      &lt;StatusBadge tone=&quot;danger&quot;&gt;Expired&lt;/StatusBadge&gt;
+      &lt;StatusBadge&gt;Not uploaded&lt;/StatusBadge&gt;
+    &lt;/div&gt;
+  &lt;/Card&gt;
+);</code></pre>
+              
+            </div>
+            <div class="note ok">
+              <div class="row">
+                <span class="ex-name">List Rows</span>
+                <span class="badge ok">story ok</span>
+              </div>
+              
+              
+              <pre><code>const ListRows = () =&gt; (
+  &lt;List&gt;
+    &lt;ListRow title=&quot;Noor Salem&quot; meta=&quot;Salmiya · Barista&quot; trailing={&lt;StatusBadge tone=&quot;accent&quot;&gt;Invited&lt;/StatusBadge&gt;} /&gt;
+    &lt;ListRow title=&quot;Faisal Al-Otaibi&quot; meta=&quot;Sharq · Assigned&quot; trailing={&lt;Amount value=&quot;320.000&quot; suffix=&quot;/ month&quot; /&gt;} /&gt;
+    &lt;ListRow
+      title=&quot;A very long made-up candidate name used to prove wrapping on a 390px phone viewport&quot;
+      meta=&quot;Jleeb Al-Shuyoukh · Cashier&quot;
+      trailing={&lt;StatusBadge tone=&quot;warning&quot;&gt;Pending&lt;/StatusBadge&gt;}
+    /&gt;
+  &lt;/List&gt;
+);</code></pre>
+              
+            </div>
+            <div class="note ok">
+              <div class="row">
+                <span class="ex-name">Table Rows</span>
+                <span class="badge ok">story ok</span>
+              </div>
+              
+              
+              <pre><code>const TableRows = () =&gt; (
+  &lt;Table headers={[&#39;Candidate&#39;, &#39;Store&#39;, &#39;Rate&#39;, &#39;Status&#39;]}&gt;
+    &lt;TableRow cells={[&#39;Noor Salem&#39;, &#39;ST-01&#39;, &lt;Amount value=&quot;3.250&quot; /&gt;, &lt;StatusBadge tone=&quot;success&quot;&gt;Approved&lt;/StatusBadge&gt;]} /&gt;
+    &lt;TableRow cells={[&#39;Dalal Al-Rashidi&#39;, &#39;ST-07&#39;, &lt;Amount value=&quot;3.000&quot; /&gt;, &lt;StatusBadge tone=&quot;warning&quot;&gt;Pending&lt;/StatusBadge&gt;]} /&gt;
+  &lt;/Table&gt;
+);</code></pre>
+              
+            </div>
+            <div class="note ok">
+              <div class="row">
+                <span class="ex-name">Empty List</span>
+                <span class="badge ok">story ok</span>
+              </div>
+              
+              
+              <pre><code>const EmptyList = () =&gt; (
+  &lt;List&gt;
+    &lt;ListRow title=&quot;No candidates match these filters&quot; meta=&quot;Clear a filter or search again.&quot; /&gt;
+  &lt;/List&gt;
+);</code></pre>
+              
+            </div>
+            <div class="note ok">
+              <div class="row">
+                <span class="ex-name">Arabic Mixed</span>
+                <span class="badge ok">story ok</span>
+              </div>
+              
+              
+              <pre><code>const ArabicMixed = () =&gt; (
+  &lt;Card title=&quot;نور سالم&quot;&gt;
+    &lt;p style={{ marginTop: 0 }}&gt;
+      قهوة دانة – السالمية · &lt;Amount value=&quot;3.250&quot; suffix=&quot;/ ساعة&quot; /&gt;
+    &lt;/p&gt;
+    &lt;StatusBadge tone=&quot;success&quot;&gt;موثّق&lt;/StatusBadge&gt;
+  &lt;/Card&gt;
+);</code></pre>
+              
+            </div>
+            <div class="note ok">
+              <div class="row">
+                <span class="ex-name">Phone 390</span>
+                <span class="badge ok">story ok</span>
+              </div>
+              
+              
+              <pre><code>const Phone390 = () =&gt; (
+  &lt;List&gt;
+    &lt;ListRow title=&quot;Noor Salem · نور سالم&quot; meta=&quot;3.250 KWD / hour&quot; trailing={&lt;StatusBadge&gt;Open&lt;/StatusBadge&gt;} /&gt;
+  &lt;/List&gt;
+);</code></pre>
+              
+            </div>
+        </div>
+    
+    
+  </div>
+</article>
+<article
+  
+  class="card 
+  has-error
+  has-info
+  no-story-error
+  no-story-warning
+  
+  no-doc-error"
+  role="listitem"
+  aria-label="Form">
+  <div class="head">
+    <div class="title">
+      <h2><span class="status-dot dot-err"></span> Form</h2>
+      <div class="badges">
+        <label for="c-error-1-components-form-err" class="badge err as-toggle">API error</label>
+        <label for="c-error-1-components-form-info" class="badge info as-toggle">1 info</label>
+        <label for="c-error-1-components-form-stories" class="badge ok as-toggle">6 stories</label>
+        
+        
+      </div>
+    </div>
+    <div class="meta" title="./src/stories/Form.stories.tsx">components-form · ./src/stories/Form.stories.tsx</div>
+    
+    
+    
+  </div>
+
+  <!-- ⬇️ Hidden toggles must be siblings BEFORE .panels -->
+  <input id="c-error-1-components-form-err" class="tg tg-err" type="checkbox" hidden />
+  <input id="c-error-1-components-form-info" class="tg tg-info" type="checkbox" hidden />
+  <input id="c-error-1-components-form-stories" class="tg tg-stories" type="checkbox" hidden />
+  
+  
+  
+
+  <div class="panels">
+    
+        <div class="panel panel-err">
+          
+    <div class="note err">
+      <div class="note-title">API error</div>
+      <div class="note-body"><pre><code>We could not detect the component from your story file. Specify meta.component.
+src/stories/Form.stories.tsx: (6:0)
+&gt; 6 | const meta = {
+    | ^
+
+./src/stories/Form.stories.tsx:
+import type { Meta, StoryObj } from &#39;@storybook/react-vite&#39;;
+import { FieldStack, FormField } from &#39;../components/FormField&#39;;
+import { Input, TextArea } from &#39;../components/Input&#39;;
+import { Select } from &#39;../components/Select&#39;;
+
+const meta = {
+  title: &#39;Components/Form&#39;,
+} satisfies Meta;
+
+export default meta;
+type Story = StoryObj;
+
+const stores = [
+  { value: &#39;ST-01&#39;, label: &#39;Dana Coffee – Salmiya&#39; },
+  { value: &#39;ST-05&#39;, label: &#39;Lulu Market – Fahaheel&#39; },
+];
+
+export const Fields: Story = {
+  render: () =&gt; (
+    &lt;FieldStack&gt;
+      &lt;FormField label=&quot;Candidate name&quot; hint=&quot;Made-up display name&quot; required&gt;
+        &lt;Input name=&quot;name&quot; defaultValue=&quot;Noor Salem&quot; /&gt;
+      &lt;/FormField&gt;
+      &lt;FormField label=&quot;Store&quot;&gt;
+        &lt;Select name=&quot;store&quot; options={stores} defaultValue=&quot;ST-01&quot; /&gt;
+      &lt;/FormField&gt;
+      &lt;FormField label=&quot;Note&quot;&gt;
+        &lt;TextArea name=&quot;note&quot; defaultValue=&quot;Weekend evenings preferred.&quot; /&gt;
+      &lt;/FormField&gt;
+    &lt;/FieldStack&gt;
+  ),
+};
+
+export const ErrorState: Story = {
+  render: () =&gt; (
+    &lt;FormField label=&quot;Hourly rate&quot; error=&quot;Enter a KWD amount with 3 decimals, for example 3.250.&quot; required&gt;
+      &lt;Input name=&quot;rate&quot; defaultValue=&quot;3.2&quot; inputMode=&quot;decimal&quot; /&gt;
+    &lt;/FormField&gt;
+  ),
+};
+
+export const Empty: Story = {
+  render: () =&gt; (
+    &lt;FormField label=&quot;Search candidates&quot; hint=&quot;No query yet&quot;&gt;
+      &lt;Input name=&quot;q&quot; placeholder=&quot;Name, skill, or store&quot; /&gt;
+    &lt;/FormField&gt;
+  ),
+};
+
+export const LongText: Story = {
+  render: () =&gt; (
+    &lt;FormField
+      label=&quot;Work request title&quot;
+      hint=&quot;Long titles must wrap without covering the field.&quot;
+    &gt;
+      &lt;Input
+        name=&quot;title&quot;
+        defaultValue=&quot;Evening barista for Dana Coffee – Salmiya, weekends and public holidays, 3.250 KWD per hour&quot;
+      /&gt;
+    &lt;/FormField&gt;
+  ),
+};
+
+export const ArabicRtl: Story = {
+  globals: { locale: &#39;ar&#39; },
+  render: () =&gt; (
+    &lt;FieldStack&gt;
+      &lt;FormField label=&quot;اسم المرشح&quot; required&gt;
+        &lt;Input name=&quot;name&quot; defaultValue=&quot;نور سالم&quot; /&gt;
+      &lt;/FormField&gt;
+      &lt;FormField label=&quot;الفرع&quot; error=&quot;اختر فرعاً قبل المتابعة.&quot;&gt;
+        &lt;Select
+          name=&quot;store&quot;
+          placeholder=&quot;اختر فرعاً&quot;
+          options={[
+            { value: &#39;ST-01&#39;, label: &#39;قهوة دانة – السالمية&#39; },
+            { value: &#39;ST-05&#39;, label: &#39;سوق لولو – الفحيحيل&#39; },
+          ]}
+        /&gt;
+      &lt;/FormField&gt;
+    &lt;/FieldStack&gt;
+  ),
+};
+
+export const MixedKwd: Story = {
+  render: () =&gt; (
+    &lt;FormField label=&quot;Pay · الأجر&quot; hint=&quot;Latin digits stay 3.250 KWD in both languages.&quot;&gt;
+      &lt;Input name=&quot;pay&quot; defaultValue=&quot;3.250 KWD&quot; /&gt;
+    &lt;/FormField&gt;
+  ),
+};
+</code></pre></div>
+    </div>
+        </div>
+    
+        <div class="panel panel-info">
+          
+    <div class="note info">
+      <div class="note-title">Info</div>
+      <div class="note-body">No description found. Write a jsdoc comment such as /** Component description */.</div>
+    </div>
+        </div>
+    
+    
+        <div class="panel panel-stories">
+          
+          
+          
+          <div class="note ok">
+                <div class="row">
+                  <span class="ex-name">Imports</span>
+                </div>
+                <pre><code>import { FieldStack, FormField, Input, Select, TextArea } from '@studenthub-ux/ui';</code></pre>
+              </div>
+          
+          
+            <div class="note ok">
+              <div class="row">
+                <span class="ex-name">Fields</span>
+                <span class="badge ok">story ok</span>
+              </div>
+              
+              
+              <pre><code>const Fields = () =&gt; (
+  &lt;FieldStack&gt;
+    &lt;FormField label=&quot;Candidate name&quot; hint=&quot;Made-up display name&quot; required&gt;
+      &lt;Input name=&quot;name&quot; defaultValue=&quot;Noor Salem&quot; /&gt;
+    &lt;/FormField&gt;
+    &lt;FormField label=&quot;Store&quot;&gt;
+      &lt;Select name=&quot;store&quot; options={stores} defaultValue=&quot;ST-01&quot; /&gt;
+    &lt;/FormField&gt;
+    &lt;FormField label=&quot;Note&quot;&gt;
+      &lt;TextArea name=&quot;note&quot; defaultValue=&quot;Weekend evenings preferred.&quot; /&gt;
+    &lt;/FormField&gt;
+  &lt;/FieldStack&gt;
+);</code></pre>
+              
+            </div>
+            <div class="note ok">
+              <div class="row">
+                <span class="ex-name">Error State</span>
+                <span class="badge ok">story ok</span>
+              </div>
+              
+              
+              <pre><code>const ErrorState = () =&gt; (
+  &lt;FormField label=&quot;Hourly rate&quot; error=&quot;Enter a KWD amount with 3 decimals, for example 3.250.&quot; required&gt;
+    &lt;Input name=&quot;rate&quot; defaultValue=&quot;3.2&quot; inputMode=&quot;decimal&quot; /&gt;
+  &lt;/FormField&gt;
+);</code></pre>
+              
+            </div>
+            <div class="note ok">
+              <div class="row">
+                <span class="ex-name">Empty</span>
+                <span class="badge ok">story ok</span>
+              </div>
+              
+              
+              <pre><code>const Empty = () =&gt; (
+  &lt;FormField label=&quot;Search candidates&quot; hint=&quot;No query yet&quot;&gt;
+    &lt;Input name=&quot;q&quot; placeholder=&quot;Name, skill, or store&quot; /&gt;
+  &lt;/FormField&gt;
+);</code></pre>
+              
+            </div>
+            <div class="note ok">
+              <div class="row">
+                <span class="ex-name">Long Text</span>
+                <span class="badge ok">story ok</span>
+              </div>
+              
+              
+              <pre><code>const LongText = () =&gt; (
+  &lt;FormField
+    label=&quot;Work request title&quot;
+    hint=&quot;Long titles must wrap without covering the field.&quot;
+  &gt;
+    &lt;Input
+      name=&quot;title&quot;
+      defaultValue=&quot;Evening barista for Dana Coffee – Salmiya, weekends and public holidays, 3.250 KWD per hour&quot;
+    /&gt;
+  &lt;/FormField&gt;
+);</code></pre>
+              
+            </div>
+            <div class="note ok">
+              <div class="row">
+                <span class="ex-name">Arabic Rtl</span>
+                <span class="badge ok">story ok</span>
+              </div>
+              
+              
+              <pre><code>const ArabicRtl = () =&gt; (
+  &lt;FieldStack&gt;
+    &lt;FormField label=&quot;اسم المرشح&quot; required&gt;
+      &lt;Input name=&quot;name&quot; defaultValue=&quot;نور سالم&quot; /&gt;
+    &lt;/FormField&gt;
+    &lt;FormField label=&quot;الفرع&quot; error=&quot;اختر فرعاً قبل المتابعة.&quot;&gt;
+      &lt;Select
+        name=&quot;store&quot;
+        placeholder=&quot;اختر فرعاً&quot;
+        options={[
+          { value: &#39;ST-01&#39;, label: &#39;قهوة دانة – السالمية&#39; },
+          { value: &#39;ST-05&#39;, label: &#39;سوق لولو – الفحيحيل&#39; },
+        ]}
+      /&gt;
+    &lt;/FormField&gt;
+  &lt;/FieldStack&gt;
+);</code></pre>
+              
+            </div>
+            <div class="note ok">
+              <div class="row">
+                <span class="ex-name">Mixed Kwd</span>
+                <span class="badge ok">story ok</span>
+              </div>
+              
+              
+              <pre><code>const MixedKwd = () =&gt; (
+  &lt;FormField label=&quot;Pay · الأجر&quot; hint=&quot;Latin digits stay 3.250 KWD in both languages.&quot;&gt;
+    &lt;Input name=&quot;pay&quot; defaultValue=&quot;3.250 KWD&quot; /&gt;
+  &lt;/FormField&gt;
+);</code></pre>
+              
+            </div>
+        </div>
+    
+    
+  </div>
+</article>
+<article
+  
+  class="card 
+  has-error
+  has-info
+  no-story-error
+  no-story-warning
+  
+  no-doc-error"
+  role="listitem"
+  aria-label="Overlay">
+  <div class="head">
+    <div class="title">
+      <h2><span class="status-dot dot-err"></span> Overlay</h2>
+      <div class="badges">
+        <label for="c-error-2-components-overlay-err" class="badge err as-toggle">API error</label>
+        <label for="c-error-2-components-overlay-info" class="badge info as-toggle">1 info</label>
+        <label for="c-error-2-components-overlay-stories" class="badge ok as-toggle">5 stories</label>
+        
+        
+      </div>
+    </div>
+    <div class="meta" title="./src/stories/Overlay.stories.tsx">components-overlay · ./src/stories/Overlay.stories.tsx</div>
+    
+    
+    
+  </div>
+
+  <!-- ⬇️ Hidden toggles must be siblings BEFORE .panels -->
+  <input id="c-error-2-components-overlay-err" class="tg tg-err" type="checkbox" hidden />
+  <input id="c-error-2-components-overlay-info" class="tg tg-info" type="checkbox" hidden />
+  <input id="c-error-2-components-overlay-stories" class="tg tg-stories" type="checkbox" hidden />
+  
+  
+  
+
+  <div class="panels">
+    
+        <div class="panel panel-err">
+          
+    <div class="note err">
+      <div class="note-title">API error</div>
+      <div class="note-body"><pre><code>We could not detect the component from your story file. Specify meta.component.
+src/stories/Overlay.stories.tsx: (8:0)
+&gt; 8 | const meta = {
+    | ^
+
+./src/stories/Overlay.stories.tsx:
+import { useState } from &#39;react&#39;;
+import type { Meta, StoryObj } from &#39;@storybook/react-vite&#39;;
+import { Button } from &#39;../components/Button&#39;;
+import { CommandPaletteItem } from &#39;../components/CommandPaletteItem&#39;;
+import { Dialog, Sheet } from &#39;../components/Dialog&#39;;
+import { Amount } from &#39;../components/Amount&#39;;
+
+const meta = {
+  title: &#39;Components/Overlay&#39;,
+} satisfies Meta;
+
+export default meta;
+type Story = StoryObj;
+
+function DialogDemo({ locale }: { locale?: &#39;en&#39; | &#39;ar&#39; }) {
+  const [open, setOpen] = useState(true);
+  const ar = locale === &#39;ar&#39;;
+  return (
+    &lt;&gt;
+      &lt;Button onClick={() =&gt; setOpen(true)}&gt;{ar ? &#39;فتح الحوار&#39; : &#39;Open dialog&#39;}&lt;/Button&gt;
+      &lt;Dialog
+        open={open}
+        title={ar ? &#39;قبول الدعوة&#39; : &#39;Accept invitation&#39;}
+        closeLabel={ar ? &#39;إغلاق&#39; : &#39;Close&#39;}
+        onClose={() =&gt; setOpen(false)}
+        footer={&lt;Button&gt;{ar ? &#39;قبول&#39; : &#39;Accept&#39;}&lt;/Button&gt;}
+      &gt;
+        &lt;p&gt;
+          {ar ? &#39;نور سالم · قهوة دانة – السالمية · &#39; : &#39;Noor Salem · Dana Coffee – Salmiya · &#39;}
+          &lt;Amount value=&quot;3.250&quot; suffix={ar ? &#39;/ ساعة&#39; : &#39;/ hour&#39;} /&gt;
+        &lt;/p&gt;
+      &lt;/Dialog&gt;
+    &lt;/&gt;
+  );
+}
+
+function SheetDemo() {
+  const [open, setOpen] = useState(true);
+  return (
+    &lt;&gt;
+      &lt;Button onClick={() =&gt; setOpen(true)}&gt;Open sheet&lt;/Button&gt;
+      &lt;Sheet open={open} title=&quot;Assignment&quot; onClose={() =&gt; setOpen(false)}&gt;
+        &lt;p&gt;Staff Candidate Search stays in a 420–600px CoWebsite panel.&lt;/p&gt;
+      &lt;/Sheet&gt;
+    &lt;/&gt;
+  );
+}
+
+export const DialogOpen: Story = { render: () =&gt; &lt;DialogDemo /&gt; };
+export const DialogArabic: Story = {
+  globals: { locale: &#39;ar&#39; },
+  render: () =&gt; &lt;DialogDemo locale=&quot;ar&quot; /&gt;,
+};
+export const SheetOpen: Story = {
+  globals: { viewport: { value: &#39;cowebsite600&#39;, isRotated: false } },
+  render: () =&gt; &lt;SheetDemo /&gt;,
+};
+
+export const CommandItems: Story = {
+  render: () =&gt; (
+    &lt;div role=&quot;listbox&quot; aria-label=&quot;Commands&quot; style={{ display: &#39;grid&#39;, gap: &#39;0.25rem&#39; }}&gt;
+      &lt;CommandPaletteItem label=&quot;Fahaheel hours&quot; hint=&quot;ST-05&quot; shortcut=&quot;↵&quot; selected /&gt;
+      &lt;CommandPaletteItem label=&quot;Hire&quot; hint=&quot;Start a draft, do not publish&quot; shortcut=&quot;H&quot; /&gt;
+      &lt;CommandPaletteItem
+        label=&quot;نور سالم · Noor Salem&quot;
+        hint=&quot;3.250 KWD / hour&quot;
+        shortcut=&quot;C&quot;
+      /&gt;
+    &lt;/div&gt;
+  ),
+};
+
+export const CommandEmpty: Story = {
+  render: () =&gt; (
+    &lt;div role=&quot;listbox&quot; aria-label=&quot;Commands&quot;&gt;
+      &lt;p className=&quot;sh-field-hint&quot;&gt;No matching records. Try a store name or a candidate id.&lt;/p&gt;
+    &lt;/div&gt;
+  ),
+};
+</code></pre></div>
+    </div>
+        </div>
+    
+        <div class="panel panel-info">
+          
+    <div class="note info">
+      <div class="note-title">Info</div>
+      <div class="note-body">No description found. Write a jsdoc comment such as /** Component description */.</div>
+    </div>
+        </div>
+    
+    
+        <div class="panel panel-stories">
+          
+          
+          
+          <div class="note ok">
+                <div class="row">
+                  <span class="ex-name">Imports</span>
+                </div>
+                <pre><code>import { Amount, Button, CommandPaletteItem, Dialog, Sheet } from '@studenthub-ux/ui';</code></pre>
+              </div>
+          
+          
+            <div class="note ok">
+              <div class="row">
+                <span class="ex-name">Dialog Open</span>
+                <span class="badge ok">story ok</span>
+              </div>
+              
+              
+              <pre><code>const DialogOpen = () =&gt; &lt;DialogDemo /&gt;;</code></pre>
+              
+            </div>
+            <div class="note ok">
+              <div class="row">
+                <span class="ex-name">Dialog Arabic</span>
+                <span class="badge ok">story ok</span>
+              </div>
+              
+              
+              <pre><code>const DialogArabic = () =&gt; &lt;DialogDemo locale=&quot;ar&quot; /&gt;;</code></pre>
+              
+            </div>
+            <div class="note ok">
+              <div class="row">
+                <span class="ex-name">Sheet Open</span>
+                <span class="badge ok">story ok</span>
+              </div>
+              
+              
+              <pre><code>const SheetOpen = () =&gt; &lt;SheetDemo /&gt;;</code></pre>
+              
+            </div>
+            <div class="note ok">
+              <div class="row">
+                <span class="ex-name">Command Items</span>
+                <span class="badge ok">story ok</span>
+              </div>
+              
+              
+              <pre><code>const CommandItems = () =&gt; (
+  &lt;div role=&quot;listbox&quot; aria-label=&quot;Commands&quot; style={{ display: &#39;grid&#39;, gap: &#39;0.25rem&#39; }}&gt;
+    &lt;CommandPaletteItem label=&quot;Fahaheel hours&quot; hint=&quot;ST-05&quot; shortcut=&quot;↵&quot; selected /&gt;
+    &lt;CommandPaletteItem label=&quot;Hire&quot; hint=&quot;Start a draft, do not publish&quot; shortcut=&quot;H&quot; /&gt;
+    &lt;CommandPaletteItem
+      label=&quot;نور سالم · Noor Salem&quot;
+      hint=&quot;3.250 KWD / hour&quot;
+      shortcut=&quot;C&quot;
+    /&gt;
+  &lt;/div&gt;
+);</code></pre>
+              
+            </div>
+            <div class="note ok">
+              <div class="row">
+                <span class="ex-name">Command Empty</span>
+                <span class="badge ok">story ok</span>
+              </div>
+              
+              
+              <pre><code>const CommandEmpty = () =&gt; (
+  &lt;div role=&quot;listbox&quot; aria-label=&quot;Commands&quot;&gt;
+    &lt;p className=&quot;sh-field-hint&quot;&gt;No matching records. Try a store name or a candidate id.&lt;/p&gt;
+  &lt;/div&gt;
+);</code></pre>
+              
+            </div>
+        </div>
+    
+    
+  </div>
+</article>
+<article
+  
+  class="card 
+  has-error
+  has-info
+  no-story-error
+  no-story-warning
+  
+  no-doc-error"
+  role="listitem"
+  aria-label="States">
+  <div class="head">
+    <div class="title">
+      <h2><span class="status-dot dot-err"></span> States</h2>
+      <div class="badges">
+        <label for="c-error-3-components-states-err" class="badge err as-toggle">API error</label>
+        <label for="c-error-3-components-states-info" class="badge info as-toggle">1 info</label>
+        <label for="c-error-3-components-states-stories" class="badge ok as-toggle">5 stories</label>
+        
+        
+      </div>
+    </div>
+    <div class="meta" title="./src/stories/States.stories.tsx">components-states · ./src/stories/States.stories.tsx</div>
+    
+    
+    
+  </div>
+
+  <!-- ⬇️ Hidden toggles must be siblings BEFORE .panels -->
+  <input id="c-error-3-components-states-err" class="tg tg-err" type="checkbox" hidden />
+  <input id="c-error-3-components-states-info" class="tg tg-info" type="checkbox" hidden />
+  <input id="c-error-3-components-states-stories" class="tg tg-stories" type="checkbox" hidden />
+  
+  
+  
+
+  <div class="panels">
+    
+        <div class="panel panel-err">
+          
+    <div class="note err">
+      <div class="note-title">API error</div>
+      <div class="note-body"><pre><code>We could not detect the component from your story file. Specify meta.component.
+src/stories/States.stories.tsx: (5:0)
+&gt; 5 | const meta = {
+    | ^
+
+./src/stories/States.stories.tsx:
+import type { Meta, StoryObj } from &#39;@storybook/react-vite&#39;;
+import { EmptyState, ErrorState, LoadingState } from &#39;../components/States&#39;;
+import { Button } from &#39;../components/Button&#39;;
+
+const meta = {
+  title: &#39;Components/States&#39;,
+} satisfies Meta;
+
+export default meta;
+type Story = StoryObj;
+
+export const Empty: Story = {
+  render: () =&gt; (
+    &lt;EmptyState
+      title=&quot;No invitations yet&quot;
+      description=&quot;When a store sends a made-up invitation, it will appear here.&quot;
+      action={&lt;Button variant=&quot;secondary&quot;&gt;Browse stores&lt;/Button&gt;}
+    /&gt;
+  ),
+};
+
+export const Loading: Story = {
+  render: () =&gt; &lt;LoadingState label=&quot;Loading candidates&quot; /&gt;,
+};
+
+export const Error: Story = {
+  render: () =&gt; (
+    &lt;ErrorState
+      title=&quot;Could not load hours&quot;
+      description=&quot;The mock request failed. Nothing was saved.&quot;
+      onRetry={() =&gt; undefined}
+    /&gt;
+  ),
+};
+
+export const Arabic: Story = {
+  globals: { locale: &#39;ar&#39; },
+  render: () =&gt; (
+    &lt;EmptyState title=&quot;لا توجد دعوات بعد&quot; description=&quot;ستظهر هنا الدعوات التجريبية عند إرسالها.&quot; /&gt;
+  ),
+};
+
+export const DarkPhone: Story = {
+  globals: { theme: &#39;dark&#39;, viewport: { value: &#39;phone390&#39;, isRotated: false } },
+  render: () =&gt; &lt;LoadingState label=&quot;Loading on a 390px phone&quot; /&gt;,
+};
+</code></pre></div>
+    </div>
+        </div>
+    
+        <div class="panel panel-info">
+          
+    <div class="note info">
+      <div class="note-title">Info</div>
+      <div class="note-body">No description found. Write a jsdoc comment such as /** Component description */.</div>
+    </div>
+        </div>
+    
+    
+        <div class="panel panel-stories">
+          
+          
+          
+          <div class="note ok">
+                <div class="row">
+                  <span class="ex-name">Imports</span>
+                </div>
+                <pre><code>import { Button, EmptyState, ErrorState, LoadingState } from '@studenthub-ux/ui';</code></pre>
+              </div>
+          
+          
+            <div class="note ok">
+              <div class="row">
+                <span class="ex-name">Empty</span>
+                <span class="badge ok">story ok</span>
+              </div>
+              
+              
+              <pre><code>const Empty = () =&gt; (
+  &lt;EmptyState
+    title=&quot;No invitations yet&quot;
+    description=&quot;When a store sends a made-up invitation, it will appear here.&quot;
+    action={&lt;Button variant=&quot;secondary&quot;&gt;Browse stores&lt;/Button&gt;}
+  /&gt;
+);</code></pre>
+              
+            </div>
+            <div class="note ok">
+              <div class="row">
+                <span class="ex-name">Loading</span>
+                <span class="badge ok">story ok</span>
+              </div>
+              
+              
+              <pre><code>const Loading = () =&gt; &lt;LoadingState label=&quot;Loading candidates&quot; /&gt;;</code></pre>
+              
+            </div>
+            <div class="note ok">
+              <div class="row">
+                <span class="ex-name">Error</span>
+                <span class="badge ok">story ok</span>
+              </div>
+              
+              
+              <pre><code>const Error = () =&gt; (
+  &lt;ErrorState
+    title=&quot;Could not load hours&quot;
+    description=&quot;The mock request failed. Nothing was saved.&quot;
+    onRetry={() =&gt; undefined}
+  /&gt;
+);</code></pre>
+              
+            </div>
+            <div class="note ok">
+              <div class="row">
+                <span class="ex-name">Arabic</span>
+                <span class="badge ok">story ok</span>
+              </div>
+              
+              
+              <pre><code>const Arabic = () =&gt; (
+  &lt;EmptyState title=&quot;لا توجد دعوات بعد&quot; description=&quot;ستظهر هنا الدعوات التجريبية عند إرسالها.&quot; /&gt;
+);</code></pre>
+              
+            </div>
+            <div class="note ok">
+              <div class="row">
+                <span class="ex-name">Dark Phone</span>
+                <span class="badge ok">story ok</span>
+              </div>
+              
+              
+              <pre><code>const DarkPhone = () =&gt; &lt;LoadingState label=&quot;Loading on a 390px phone&quot; /&gt;;</code></pre>
+              
+            </div>
+        </div>
+    
+    
+  </div>
+</article>
+<article
+  
+  class="card 
+  has-error
+  has-info
+  no-story-error
+  no-story-warning
+  
+  no-doc-error"
+  role="listitem"
+  aria-label="Tokens">
+  <div class="head">
+    <div class="title">
+      <h2><span class="status-dot dot-err"></span> Tokens</h2>
+      <div class="badges">
+        <label for="c-error-4-foundations-tokens-err" class="badge err as-toggle">API error</label>
+        <label for="c-error-4-foundations-tokens-info" class="badge info as-toggle">1 info</label>
+        <label for="c-error-4-foundations-tokens-stories" class="badge ok as-toggle">4 stories</label>
+        
+        
+      </div>
+    </div>
+    <div class="meta" title="./src/stories/Foundations.stories.tsx">foundations-tokens · ./src/stories/Foundations.stories.tsx</div>
+    
+    
+    
+  </div>
+
+  <!-- ⬇️ Hidden toggles must be siblings BEFORE .panels -->
+  <input id="c-error-4-foundations-tokens-err" class="tg tg-err" type="checkbox" hidden />
+  <input id="c-error-4-foundations-tokens-info" class="tg tg-info" type="checkbox" hidden />
+  <input id="c-error-4-foundations-tokens-stories" class="tg tg-stories" type="checkbox" hidden />
+  
+  
+  
+
+  <div class="panels">
+    
+        <div class="panel panel-err">
+          
+    <div class="note err">
+      <div class="note-title">API error</div>
+      <div class="note-body"><pre><code>We could not detect the component from your story file. Specify meta.component.
+src/stories/Foundations.stories.tsx: (6:0)
+&gt; 6 | const meta = {
+    | ^
+
+./src/stories/Foundations.stories.tsx:
+import type { Meta, StoryObj } from &#39;@storybook/react-vite&#39;;
+import { formatKwd, viewports } from &#39;@studenthub-ux/tokens&#39;;
+import { Amount } from &#39;../components/Amount&#39;;
+import { Card } from &#39;../components/Card&#39;;
+
+const meta = {
+  title: &#39;Foundations/Tokens&#39;,
+  parameters: {
+    docs: {
+      description: {
+        component:
+          &#39;Look-neutral tokens. Switch locale, theme, and viewport in the toolbar. MOCK fake data only.&#39;,
+      },
+    },
+  },
+} satisfies Meta;
+
+export default meta;
+type Story = StoryObj;
+
+export const ColourTypeSpace: Story = {
+  render: () =&gt; (
+    &lt;div style={{ display: &#39;grid&#39;, gap: &#39;1rem&#39; }}&gt;
+      &lt;Card title=&quot;Semantic colour&quot;&gt;
+        &lt;p style={{ margin: 0 }}&gt;
+          Surfaces, text, accent, danger, success, and warning come from CSS custom properties. Looks may override them.
+        &lt;/p&gt;
+      &lt;/Card&gt;
+      &lt;Card title=&quot;Type and mixed lines&quot;&gt;
+        &lt;p style={{ margin: 0 }}&gt;
+          نور سالم · Noor Salem · &lt;Amount value=&quot;3.250&quot; suffix=&quot;/ hour&quot; /&gt;
+        &lt;/p&gt;
+        &lt;p className=&quot;sh-field-hint&quot;&gt;Latin digits and 3-decimal KWD stay consistent in Arabic and English.&lt;/p&gt;
+      &lt;/Card&gt;
+      &lt;Card title=&quot;Viewports&quot;&gt;
+        &lt;ul&gt;
+          &lt;li&gt;Phone {viewports.phone}px&lt;/li&gt;
+          &lt;li&gt;
+            CoWebsite {viewports.cowebsiteMin}–{viewports.cowebsiteMax}px
+          &lt;/li&gt;
+          &lt;li&gt;Desktop {viewports.desktop}px&lt;/li&gt;
+        &lt;/ul&gt;
+      &lt;/Card&gt;
+      &lt;p&gt;
+        Example amount helper: &lt;span className=&quot;sh-latin-digits&quot;&gt;{formatKwd(&#39;45.000&#39;)}&lt;/span&gt;
+      &lt;/p&gt;
+    &lt;/div&gt;
+  ),
+};
+
+export const ArabicRtl: Story = {
+  globals: { locale: &#39;ar&#39;, theme: &#39;light&#39; },
+  render: () =&gt; (
+    &lt;Card title=&quot;رموز محايدة&quot;&gt;
+      &lt;p style={{ margin: 0 }}&gt;
+        الأجر المعروض: &lt;Amount value=&quot;3.250&quot; suffix=&quot;للساعة&quot; /&gt; · Store ST-01
+      &lt;/p&gt;
+    &lt;/Card&gt;
+  ),
+};
+
+export const Dark: Story = {
+  globals: { theme: &#39;dark&#39; },
+  render: () =&gt; (
+    &lt;Card title=&quot;Dark tokens&quot;&gt;
+      &lt;p style={{ margin: 0 }}&gt;Dark mode uses the same roles with inverted surfaces.&lt;/p&gt;
+    &lt;/Card&gt;
+  ),
+};
+
+export const Phone390: Story = {
+  globals: { viewport: { value: &#39;phone390&#39;, isRotated: false } },
+  render: () =&gt; (
+    &lt;Card title=&quot;Phone 390&quot;&gt;
+      &lt;p style={{ margin: 0 }}&gt;This story locks the 390px phone viewport.&lt;/p&gt;
+    &lt;/Card&gt;
+  ),
+};
+</code></pre></div>
+    </div>
+        </div>
+    
+        <div class="panel panel-info">
+          
+    <div class="note info">
+      <div class="note-title">Info</div>
+      <div class="note-body">No description found. Write a jsdoc comment such as /** Component description */.</div>
+    </div>
+        </div>
+    
+    
+        <div class="panel panel-stories">
+          
+          
+          
+          <div class="note ok">
+                <div class="row">
+                  <span class="ex-name">Imports</span>
+                </div>
+                <pre><code>import { Amount, Card } from '@studenthub-ux/ui';</code></pre>
+              </div>
+          
+          
+            <div class="note ok">
+              <div class="row">
+                <span class="ex-name">Colour Type Space</span>
+                <span class="badge ok">story ok</span>
+              </div>
+              
+              
+              <pre><code>const ColourTypeSpace = () =&gt; (
+  &lt;div style={{ display: &#39;grid&#39;, gap: &#39;1rem&#39; }}&gt;
+    &lt;Card title=&quot;Semantic colour&quot;&gt;
+      &lt;p style={{ margin: 0 }}&gt;
+        Surfaces, text, accent, danger, success, and warning come from CSS custom properties. Looks may override them.
+      &lt;/p&gt;
+    &lt;/Card&gt;
+    &lt;Card title=&quot;Type and mixed lines&quot;&gt;
+      &lt;p style={{ margin: 0 }}&gt;
+        نور سالم · Noor Salem · &lt;Amount value=&quot;3.250&quot; suffix=&quot;/ hour&quot; /&gt;
+      &lt;/p&gt;
+      &lt;p className=&quot;sh-field-hint&quot;&gt;Latin digits and 3-decimal KWD stay consistent in Arabic and English.&lt;/p&gt;
+    &lt;/Card&gt;
+    &lt;Card title=&quot;Viewports&quot;&gt;
+      &lt;ul&gt;
+        &lt;li&gt;Phone {viewports.phone}px&lt;/li&gt;
+        &lt;li&gt;
+          CoWebsite {viewports.cowebsiteMin}–{viewports.cowebsiteMax}px
+        &lt;/li&gt;
+        &lt;li&gt;Desktop {viewports.desktop}px&lt;/li&gt;
+      &lt;/ul&gt;
+    &lt;/Card&gt;
+    &lt;p&gt;
+      Example amount helper: &lt;span className=&quot;sh-latin-digits&quot;&gt;{formatKwd(&#39;45.000&#39;)}&lt;/span&gt;
+    &lt;/p&gt;
+  &lt;/div&gt;
+);</code></pre>
+              
+            </div>
+            <div class="note ok">
+              <div class="row">
+                <span class="ex-name">Arabic Rtl</span>
+                <span class="badge ok">story ok</span>
+              </div>
+              
+              
+              <pre><code>const ArabicRtl = () =&gt; (
+  &lt;Card title=&quot;رموز محايدة&quot;&gt;
+    &lt;p style={{ margin: 0 }}&gt;
+      الأجر المعروض: &lt;Amount value=&quot;3.250&quot; suffix=&quot;للساعة&quot; /&gt; · Store ST-01
+    &lt;/p&gt;
+  &lt;/Card&gt;
+);</code></pre>
+              
+            </div>
+            <div class="note ok">
+              <div class="row">
+                <span class="ex-name">Dark</span>
+                <span class="badge ok">story ok</span>
+              </div>
+              
+              
+              <pre><code>const Dark = () =&gt; (
+  &lt;Card title=&quot;Dark tokens&quot;&gt;
+    &lt;p style={{ margin: 0 }}&gt;Dark mode uses the same roles with inverted surfaces.&lt;/p&gt;
+  &lt;/Card&gt;
+);</code></pre>
+              
+            </div>
+            <div class="note ok">
+              <div class="row">
+                <span class="ex-name">Phone 390</span>
+                <span class="badge ok">story ok</span>
+              </div>
+              
+              
+              <pre><code>const Phone390 = () =&gt; (
+  &lt;Card title=&quot;Phone 390&quot;&gt;
+    &lt;p style={{ margin: 0 }}&gt;This story locks the 390px phone viewport.&lt;/p&gt;
+  &lt;/Card&gt;
+);</code></pre>
+              
+            </div>
+        </div>
+    
+    
+  </div>
+</article></div>
+        </section>
+      </div>
+    
+    
+  </div>
+</main>
+</body>
+</html>  

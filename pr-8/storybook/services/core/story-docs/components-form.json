@@ -1,0 +1,61 @@
+{
+  "components": {
+    "components-form": {
+      "id": "components-form",
+      "name": "Form",
+      "path": "./src/stories/Form.stories.tsx",
+      "import": "import { FieldStack, FormField, Input, Select, TextArea } from '@studenthub-ux/ui';",
+      "stories": {
+        "components-form--fields": {
+          "id": "components-form--fields",
+          "name": "Fields",
+          "snippet": "const Fields = () => (\n  <FieldStack>\n    <FormField label=\"Candidate name\" hint=\"Made-up display name\" required>\n      <Input name=\"name\" defaultValue=\"Noor Salem\" />\n    </FormField>\n    <FormField label=\"Store\">\n      <Select name=\"store\" options={stores} defaultValue=\"ST-01\" />\n    </FormField>\n    <FormField label=\"Note\">\n      <TextArea name=\"note\" defaultValue=\"Weekend evenings preferred.\" />\n    </FormField>\n  </FieldStack>\n);",
+          "template": [
+            "const Fields = () => (\n  <FieldStack>\n    <FormField label=\"Candidate name\" hint=\"Made-up display name\" required>\n      <Input name=\"name\" defaultValue=\"Noor Salem\" />\n    </FormField>\n    <FormField label=\"Store\">\n      <Select name=\"store\" options={stores} defaultValue=\"ST-01\" />\n    </FormField>\n    <FormField label=\"Note\">\n      <TextArea name=\"note\" defaultValue=\"Weekend evenings preferred.\" />\n    </FormField>\n  </FieldStack>\n);"
+          ]
+        },
+        "components-form--error-state": {
+          "id": "components-form--error-state",
+          "name": "Error State",
+          "snippet": "const ErrorState = () => (\n  <FormField label=\"Hourly rate\" error=\"Enter a KWD amount with 3 decimals, for example 3.250.\" required>\n    <Input name=\"rate\" defaultValue=\"3.2\" inputMode=\"decimal\" />\n  </FormField>\n);",
+          "template": [
+            "const ErrorState = () => (\n  <FormField label=\"Hourly rate\" error=\"Enter a KWD amount with 3 decimals, for example 3.250.\" required>\n    <Input name=\"rate\" defaultValue=\"3.2\" inputMode=\"decimal\" />\n  </FormField>\n);"
+          ]
+        },
+        "components-form--empty": {
+          "id": "components-form--empty",
+          "name": "Empty",
+          "snippet": "const Empty = () => (\n  <FormField label=\"Search candidates\" hint=\"No query yet\">\n    <Input name=\"q\" placeholder=\"Name, skill, or store\" />\n  </FormField>\n);",
+          "template": [
+            "const Empty = () => (\n  <FormField label=\"Search candidates\" hint=\"No query yet\">\n    <Input name=\"q\" placeholder=\"Name, skill, or store\" />\n  </FormField>\n);"
+          ]
+        },
+        "components-form--long-text": {
+          "id": "components-form--long-text",
+          "name": "Long Text",
+          "snippet": "const LongText = () => (\n  <FormField\n    label=\"Work request title\"\n    hint=\"Long titles must wrap without covering the field.\"\n  >\n    <Input\n      name=\"title\"\n      defaultValue=\"Evening barista for Dana Coffee – Salmiya, weekends and public holidays, 3.250 KWD per hour\"\n    />\n  </FormField>\n);",
+          "template": [
+            "const LongText = () => (\n  <FormField\n    label=\"Work request title\"\n    hint=\"Long titles must wrap without covering the field.\"\n  >\n    <Input\n      name=\"title\"\n      defaultValue=\"Evening barista for Dana Coffee – Salmiya, weekends and public holidays, 3.250 KWD per hour\"\n    />\n  </FormField>\n);"
+          ]
+        },
+        "components-form--arabic-rtl": {
+          "id": "components-form--arabic-rtl",
+          "name": "Arabic Rtl",
+          "snippet": "const ArabicRtl = () => (\n  <FieldStack>\n    <FormField label=\"اسم المرشح\" required>\n      <Input name=\"name\" defaultValue=\"نور سالم\" />\n    </FormField>\n    <FormField label=\"الفرع\" error=\"اختر فرعاً قبل المتابعة.\">\n      <Select\n        name=\"store\"\n        placeholder=\"اختر فرعاً\"\n        options={[\n          { value: 'ST-01', label: 'قهوة دانة – السالمية' },\n          { value: 'ST-05', label: 'سوق لولو – الفحيحيل' },\n        ]}\n      />\n    </FormField>\n  </FieldStack>\n);",
+          "template": [
+            "const ArabicRtl = () => (\n  <FieldStack>\n    <FormField label=\"اسم المرشح\" required>\n      <Input name=\"name\" defaultValue=\"نور سالم\" />\n    </FormField>\n    <FormField label=\"الفرع\" error=\"اختر فرعاً قبل المتابعة.\">\n      <Select\n        name=\"store\"\n        placeholder=\"اختر فرعاً\"\n        options={[\n          { value: 'ST-01', label: 'قهوة دانة – السالمية' },\n          { value: 'ST-05', label: 'سوق لولو – الفحيحيل' },\n        ]}\n      />\n    </FormField>\n  </FieldStack>\n);"
+          ]
+        },
+        "components-form--mixed-kwd": {
+          "id": "components-form--mixed-kwd",
+          "name": "Mixed Kwd",
+          "snippet": "const MixedKwd = () => (\n  <FormField label=\"Pay · الأجر\" hint=\"Latin digits stay 3.250 KWD in both languages.\">\n    <Input name=\"pay\" defaultValue=\"3.250 KWD\" />\n  </FormField>\n);",
+          "template": [
+            "const MixedKwd = () => (\n  <FormField label=\"Pay · الأجر\" hint=\"Latin digits stay 3.250 KWD in both languages.\">\n    <Input name=\"pay\" defaultValue=\"3.250 KWD\" />\n  </FormField>\n);"
+          ]
+        }
+      }
+    }
+  },
+  "nonManifestStories": {}
+}

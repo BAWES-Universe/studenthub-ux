@@ -1,0 +1,79 @@
+{
+  "v": 1,
+  "components": {
+    "components-button": {
+      "id": "components-button",
+      "name": "Button",
+      "docgen": {
+        "$ref": "../services/core/docgen/components-button.json#/components/components-button"
+      },
+      "stories": {
+        "$ref": "../services/core/story-docs/components-button.json#/components/components-button"
+      }
+    },
+    "components-data-display": {
+      "id": "components-data-display",
+      "name": "Datadisplay",
+      "docgen": {
+        "$ref": "../services/core/docgen/components-data-display.json#/components/components-data-display"
+      },
+      "stories": {
+        "$ref": "../services/core/story-docs/components-data-display.json#/components/components-data-display"
+      }
+    },
+    "components-form": {
+      "id": "components-form",
+      "name": "Form",
+      "docgen": {
+        "$ref": "../services/core/docgen/components-form.json#/components/components-form"
+      },
+      "stories": {
+        "$ref": "../services/core/story-docs/components-form.json#/components/components-form"
+      }
+    },
+    "foundations-tokens": {
+      "id": "foundations-tokens",
+      "name": "Tokens",
+      "docgen": {
+        "$ref": "../services/core/docgen/foundations-tokens.json#/components/foundations-tokens"
+      },
+      "stories": {
+        "$ref": "../services/core/story-docs/foundations-tokens.json#/components/foundations-tokens"
+      }
+    },
+    "components-navigation": {
+      "id": "components-navigation",
+      "name": "Navigation",
+      "docgen": {
+        "$ref": "../services/core/docgen/components-navigation.json#/components/components-navigation"
+      },
+      "stories": {
+        "$ref": "../services/core/story-docs/components-navigation.json#/components/components-navigation"
+      }
+    },
+    "components-overlay": {
+      "id": "components-overlay",
+      "name": "Overlay",
+      "docgen": {
+        "$ref": "../services/core/docgen/components-overlay.json#/components/components-overlay"
+      },
+      "stories": {
+        "$ref": "../services/core/story-docs/components-overlay.json#/components/components-overlay"
+      }
+    },
+    "components-states": {
+      "id": "components-states",
+      "name": "States",
+      "docgen": {
+        "$ref": "../services/core/docgen/components-states.json#/components/components-states"
+      },
+      "stories": {
+        "$ref": "../services/core/story-docs/components-states.json#/components/components-states"
+      }
+    }
+  },
+  "meta": {
+    "docgen": "react-component-meta",
+    "durationMs": 0
+  }
+}

@@ -1,0 +1,45 @@
+{
+  "components": {
+    "components-navigation": {
+      "id": "components-navigation",
+      "name": "Navigation",
+      "path": "./src/stories/Navigation.stories.tsx",
+      "import": "import { Nav, Tabs } from '@studenthub-ux/ui';",
+      "stories": {
+        "components-navigation--tabs-default": {
+          "id": "components-navigation--tabs-default",
+          "name": "Tabs Default",
+          "snippet": "const TabsDefault = () => (\n  <Tabs\n    items={[\n      { id: 'discover', label: 'Discover', panel: <p>Open invitations and nearby stores.</p> },\n      { id: 'hours', label: 'Hours', panel: <p>Approved hours stay at 3-decimal KWD.</p> },\n      { id: 'pay', label: 'Pay', panel: <p>Worker view never shows employer billing.</p> },\n    ]}\n  />\n);",
+          "template": [
+            "const TabsDefault = () => (\n  <Tabs\n    items={[\n      { id: 'discover', label: 'Discover', panel: <p>Open invitations and nearby stores.</p> },\n      { id: 'hours', label: 'Hours', panel: <p>Approved hours stay at 3-decimal KWD.</p> },\n      { id: 'pay', label: 'Pay', panel: <p>Worker view never shows employer billing.</p> },\n    ]}\n  />\n);"
+          ]
+        },
+        "components-navigation--nav-default": {
+          "id": "components-navigation--nav-default",
+          "name": "Nav Default",
+          "snippet": "const NavDefault = () => (\n  <Nav\n    label=\"StudentHub\"\n    items={[\n      { href: '#home', label: 'Home', current: true },\n      { href: '#search', label: 'Search' },\n      { href: '#assign', label: 'Assignment' },\n    ]}\n  />\n);",
+          "template": [
+            "const NavDefault = () => (\n  <Nav\n    label=\"StudentHub\"\n    items={[\n      { href: '#home', label: 'Home', current: true },\n      { href: '#search', label: 'Search' },\n      { href: '#assign', label: 'Assignment' },\n    ]}\n  />\n);"
+          ]
+        },
+        "components-navigation--arabic": {
+          "id": "components-navigation--arabic",
+          "name": "Arabic",
+          "snippet": "const Arabic = () => (\n  <Tabs\n    items={[\n      { id: 'discover', label: 'اكتشاف', panel: <p>الدعوات المفتوحة والفروع القريبة.</p> },\n      { id: 'hours', label: 'الساعات', panel: <p>تبقى المبالغ 3.250 KWD بأرقام لاتينية.</p> },\n    ]}\n  />\n);",
+          "template": [
+            "const Arabic = () => (\n  <Tabs\n    items={[\n      { id: 'discover', label: 'اكتشاف', panel: <p>الدعوات المفتوحة والفروع القريبة.</p> },\n      { id: 'hours', label: 'الساعات', panel: <p>تبقى المبالغ 3.250 KWD بأرقام لاتينية.</p> },\n    ]}\n  />\n);"
+          ]
+        },
+        "components-navigation--co-website-420": {
+          "id": "components-navigation--co-website-420",
+          "name": "Co Website 420",
+          "snippet": "const CoWebsite420 = () => (\n  <Nav\n    label=\"CoWebsite panel\"\n    items={[\n      { href: '#record', label: 'Record', current: true },\n      { href: '#notes', label: 'Notes' },\n    ]}\n  />\n);",
+          "template": [
+            "const CoWebsite420 = () => (\n  <Nav\n    label=\"CoWebsite panel\"\n    items={[\n      { href: '#record', label: 'Record', current: true },\n      { href: '#notes', label: 'Notes' },\n    ]}\n  />\n);"
+          ]
+        }
+      }
+    }
+  },
+  "nonManifestStories": {}
+}

@@ -1,0 +1,83 @@
+{
+  "components": {
+    "components-navigation": {
+      "id": "components-navigation",
+      "path": "./src/stories/Navigation.stories.tsx",
+      "name": "Navigation",
+      "jsDocTags": {},
+      "reactComponentMeta": {
+        "displayName": "Nav",
+        "exportName": "Nav",
+        "filePath": "src/components/Tabs.tsx",
+        "props": {
+          "items": {
+            "name": "items",
+            "required": true,
+            "type": {
+              "name": "NavItem[]",
+              "element": {
+                "name": "NavItem"
+              }
+            },
+            "description": "",
+            "defaultValue": null,
+            "declarations": [
+              {
+                "name": "TypeLiteral",
+                "fileName": "src/components/Tabs.tsx"
+              }
+            ]
+          },
+          "label": {
+            "name": "label",
+            "required": true,
+            "type": {
+              "name": "string"
+            },
+            "description": "",
+            "defaultValue": null,
+            "declarations": [
+              {
+                "name": "TypeLiteral",
+                "fileName": "src/components/Tabs.tsx"
+              }
+            ]
+          }
+        }
+      },
+      "argTypes": {
+        "items": {
+          "name": "items",
+          "description": "",
+          "type": {
+            "required": true,
+            "raw": "NavItem[]",
+            "name": "array",
+            "value": {
+              "name": "other",
+              "value": "NavItem"
+            }
+          },
+          "table": {
+            "type": {
+              "summary": "NavItem[]"
+            }
+          }
+        },
+        "label": {
+          "name": "label",
+          "description": "",
+          "type": {
+            "required": true,
+            "name": "string"
+          },
+          "table": {
+            "type": {
+              "summary": "string"
+            }
+          }
+        }
+      }
+    }
+  }
+}

@@ -1,0 +1,14 @@
+{
+  "components": {
+    "components-states": {
+      "id": "components-states",
+      "path": "./src/stories/States.stories.tsx",
+      "name": "States",
+      "jsDocTags": {},
+      "error": {
+        "name": "No component found",
+        "message": "We could not detect the component from your story file. Specify meta.component.\nsrc/stories/States.stories.tsx: (5:0)\n> 5 | const meta = {\n    | ^\n\n./src/stories/States.stories.tsx:\nimport type { Meta, StoryObj } from '@storybook/react-vite';\nimport { EmptyState, ErrorState, LoadingState } from '../components/States';\nimport { Button } from '../components/Button';\n\nconst meta = {\n  title: 'Components/States',\n} satisfies Meta;\n\nexport default meta;\ntype Story = StoryObj;\n\nexport const Empty: Story = {\n  render: () => (\n    <EmptyState\n      title=\"No invitations yet\"\n      description=\"When a store sends a made-up invitation, it will appear here.\"\n      action={<Button variant=\"secondary\">Browse stores</Button>}\n    />\n  ),\n};\n\nexport const Loading: Story = {\n  render: () => <LoadingState label=\"Loading candidates\" />,\n};\n\nexport const Error: Story = {\n  render: () => (\n    <ErrorState\n      title=\"Could not load hours\"\n      description=\"The mock request failed. Nothing was saved.\"\n      onRetry={() => undefined}\n    />\n  ),\n};\n\nexport const Arabic: Story = {\n  globals: { locale: 'ar' },\n  render: () => (\n    <EmptyState title=\"لا توجد دعوات بعد\" description=\"ستظهر هنا الدعوات التجريبية عند إرسالها.\" />\n  ),\n};\n\nexport const DarkPhone: Story = {\n  globals: { theme: 'dark', viewport: { value: 'phone390', isRotated: false } },\n  render: () => <LoadingState label=\"Loading on a 390px phone\" />,\n};\n"
+      }
+    }
+  }
+}

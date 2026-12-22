@@ -1,0 +1,53 @@
+{
+  "components": {
+    "components-states": {
+      "id": "components-states",
+      "name": "States",
+      "path": "./src/stories/States.stories.tsx",
+      "import": "import { Button, EmptyState, ErrorState, LoadingState } from '@studenthub-ux/ui';",
+      "stories": {
+        "components-states--empty": {
+          "id": "components-states--empty",
+          "name": "Empty",
+          "snippet": "const Empty = () => (\n  <EmptyState\n    title=\"No invitations yet\"\n    description=\"When a store sends a made-up invitation, it will appear here.\"\n    action={<Button variant=\"secondary\">Browse stores</Button>}\n  />\n);",
+          "template": [
+            "const Empty = () => (\n  <EmptyState\n    title=\"No invitations yet\"\n    description=\"When a store sends a made-up invitation, it will appear here.\"\n    action={<Button variant=\"secondary\">Browse stores</Button>}\n  />\n);"
+          ]
+        },
+        "components-states--loading": {
+          "id": "components-states--loading",
+          "name": "Loading",
+          "snippet": "const Loading = () => <LoadingState label=\"Loading candidates\" />;",
+          "template": [
+            "const Loading = () => <LoadingState label=\"Loading candidates\" />;"
+          ]
+        },
+        "components-states--error": {
+          "id": "components-states--error",
+          "name": "Error",
+          "snippet": "const Error = () => (\n  <ErrorState\n    title=\"Could not load hours\"\n    description=\"The mock request failed. Nothing was saved.\"\n    onRetry={() => undefined}\n  />\n);",
+          "template": [
+            "const Error = () => (\n  <ErrorState\n    title=\"Could not load hours\"\n    description=\"The mock request failed. Nothing was saved.\"\n    onRetry={() => undefined}\n  />\n);"
+          ]
+        },
+        "components-states--arabic": {
+          "id": "components-states--arabic",
+          "name": "Arabic",
+          "snippet": "const Arabic = () => (\n  <EmptyState title=\"لا توجد دعوات بعد\" description=\"ستظهر هنا الدعوات التجريبية عند إرسالها.\" />\n);",
+          "template": [
+            "const Arabic = () => (\n  <EmptyState title=\"لا توجد دعوات بعد\" description=\"ستظهر هنا الدعوات التجريبية عند إرسالها.\" />\n);"
+          ]
+        },
+        "components-states--dark-phone": {
+          "id": "components-states--dark-phone",
+          "name": "Dark Phone",
+          "snippet": "const DarkPhone = () => <LoadingState label=\"Loading on a 390px phone\" />;",
+          "template": [
+            "const DarkPhone = () => <LoadingState label=\"Loading on a 390px phone\" />;"
+          ]
+        }
+      }
+    }
+  },
+  "nonManifestStories": {}
+}

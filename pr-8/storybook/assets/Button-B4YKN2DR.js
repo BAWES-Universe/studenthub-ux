@@ -1,0 +1,1 @@
+import{j as a,c as o}from"./iframe-Dp4_WZDn.js";function m({variant:t="primary",loading:s=!1,disabled:r,className:n,children:e,type:i="button",...u}){return a.jsxs("button",{type:i,className:o("sh-btn",n),"data-variant":t,disabled:r||s,"aria-busy":s||void 0,...u,children:[s?a.jsx("span",{className:"sh-spinner","aria-hidden":"true"}):null,e]})}export{m as B};

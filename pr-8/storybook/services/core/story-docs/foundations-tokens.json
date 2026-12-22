@@ -1,0 +1,45 @@
+{
+  "components": {
+    "foundations-tokens": {
+      "id": "foundations-tokens",
+      "name": "Tokens",
+      "path": "./src/stories/Foundations.stories.tsx",
+      "import": "import { Amount, Card } from '@studenthub-ux/ui';",
+      "stories": {
+        "foundations-tokens--colour-type-space": {
+          "id": "foundations-tokens--colour-type-space",
+          "name": "Colour Type Space",
+          "snippet": "const ColourTypeSpace = () => (\n  <div style={{ display: 'grid', gap: '1rem' }}>\n    <Card title=\"Semantic colour\">\n      <p style={{ margin: 0 }}>\n        Surfaces, text, accent, danger, success, and warning come from CSS custom properties. Looks may override them.\n      </p>\n    </Card>\n    <Card title=\"Type and mixed lines\">\n      <p style={{ margin: 0 }}>\n        نور سالم · Noor Salem · <Amount value=\"3.250\" suffix=\"/ hour\" />\n      </p>\n      <p className=\"sh-field-hint\">Latin digits and 3-decimal KWD stay consistent in Arabic and English.</p>\n    </Card>\n    <Card title=\"Viewports\">\n      <ul>\n        <li>Phone {viewports.phone}px</li>\n        <li>\n          CoWebsite {viewports.cowebsiteMin}–{viewports.cowebsiteMax}px\n        </li>\n        <li>Desktop {viewports.desktop}px</li>\n      </ul>\n    </Card>\n    <p>\n      Example amount helper: <span className=\"sh-latin-digits\">{formatKwd('45.000')}</span>\n    </p>\n  </div>\n);",
+          "template": [
+            "const ColourTypeSpace = () => (\n  <div style={{ display: 'grid', gap: '1rem' }}>\n    <Card title=\"Semantic colour\">\n      <p style={{ margin: 0 }}>\n        Surfaces, text, accent, danger, success, and warning come from CSS custom properties. Looks may override them.\n      </p>\n    </Card>\n    <Card title=\"Type and mixed lines\">\n      <p style={{ margin: 0 }}>\n        نور سالم · Noor Salem · <Amount value=\"3.250\" suffix=\"/ hour\" />\n      </p>\n      <p className=\"sh-field-hint\">Latin digits and 3-decimal KWD stay consistent in Arabic and English.</p>\n    </Card>\n    <Card title=\"Viewports\">\n      <ul>\n        <li>Phone {viewports.phone}px</li>\n        <li>\n          CoWebsite {viewports.cowebsiteMin}–{viewports.cowebsiteMax}px\n        </li>\n        <li>Desktop {viewports.desktop}px</li>\n      </ul>\n    </Card>\n    <p>\n      Example amount helper: <span className=\"sh-latin-digits\">{formatKwd('45.000')}</span>\n    </p>\n  </div>\n);"
+          ]
+        },
+        "foundations-tokens--arabic-rtl": {
+          "id": "foundations-tokens--arabic-rtl",
+          "name": "Arabic Rtl",
+          "snippet": "const ArabicRtl = () => (\n  <Card title=\"رموز محايدة\">\n    <p style={{ margin: 0 }}>\n      الأجر المعروض: <Amount value=\"3.250\" suffix=\"للساعة\" /> · Store ST-01\n    </p>\n  </Card>\n);",
+          "template": [
+            "const ArabicRtl = () => (\n  <Card title=\"رموز محايدة\">\n    <p style={{ margin: 0 }}>\n      الأجر المعروض: <Amount value=\"3.250\" suffix=\"للساعة\" /> · Store ST-01\n    </p>\n  </Card>\n);"
+          ]
+        },
+        "foundations-tokens--dark": {
+          "id": "foundations-tokens--dark",
+          "name": "Dark",
+          "snippet": "const Dark = () => (\n  <Card title=\"Dark tokens\">\n    <p style={{ margin: 0 }}>Dark mode uses the same roles with inverted surfaces.</p>\n  </Card>\n);",
+          "template": [
+            "const Dark = () => (\n  <Card title=\"Dark tokens\">\n    <p style={{ margin: 0 }}>Dark mode uses the same roles with inverted surfaces.</p>\n  </Card>\n);"
+          ]
+        },
+        "foundations-tokens--phone-390": {
+          "id": "foundations-tokens--phone-390",
+          "name": "Phone 390",
+          "snippet": "const Phone390 = () => (\n  <Card title=\"Phone 390\">\n    <p style={{ margin: 0 }}>This story locks the 390px phone viewport.</p>\n  </Card>\n);",
+          "template": [
+            "const Phone390 = () => (\n  <Card title=\"Phone 390\">\n    <p style={{ margin: 0 }}>This story locks the 390px phone viewport.</p>\n  </Card>\n);"
+          ]
+        }
+      }
+    }
+  },
+  "nonManifestStories": {}
+}

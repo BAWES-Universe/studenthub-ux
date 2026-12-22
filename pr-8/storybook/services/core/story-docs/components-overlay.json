@@ -1,0 +1,53 @@
+{
+  "components": {
+    "components-overlay": {
+      "id": "components-overlay",
+      "name": "Overlay",
+      "path": "./src/stories/Overlay.stories.tsx",
+      "import": "import { Amount, Button, CommandPaletteItem, Dialog, Sheet } from '@studenthub-ux/ui';",
+      "stories": {
+        "components-overlay--dialog-open": {
+          "id": "components-overlay--dialog-open",
+          "name": "Dialog Open",
+          "snippet": "const DialogOpen = () => <DialogDemo />;",
+          "template": [
+            "const DialogOpen = () => <DialogDemo />;"
+          ]
+        },
+        "components-overlay--dialog-arabic": {
+          "id": "components-overlay--dialog-arabic",
+          "name": "Dialog Arabic",
+          "snippet": "const DialogArabic = () => <DialogDemo locale=\"ar\" />;",
+          "template": [
+            "const DialogArabic = () => <DialogDemo locale=\"ar\" />;"
+          ]
+        },
+        "components-overlay--sheet-open": {
+          "id": "components-overlay--sheet-open",
+          "name": "Sheet Open",
+          "snippet": "const SheetOpen = () => <SheetDemo />;",
+          "template": [
+            "const SheetOpen = () => <SheetDemo />;"
+          ]
+        },
+        "components-overlay--command-items": {
+          "id": "components-overlay--command-items",
+          "name": "Command Items",
+          "snippet": "const CommandItems = () => (\n  <div role=\"listbox\" aria-label=\"Commands\" style={{ display: 'grid', gap: '0.25rem' }}>\n    <CommandPaletteItem label=\"Fahaheel hours\" hint=\"ST-05\" shortcut=\"↵\" selected />\n    <CommandPaletteItem label=\"Hire\" hint=\"Start a draft, do not publish\" shortcut=\"H\" />\n    <CommandPaletteItem\n      label=\"نور سالم · Noor Salem\"\n      hint=\"3.250 KWD / hour\"\n      shortcut=\"C\"\n    />\n  </div>\n);",
+          "template": [
+            "const CommandItems = () => (\n  <div role=\"listbox\" aria-label=\"Commands\" style={{ display: 'grid', gap: '0.25rem' }}>\n    <CommandPaletteItem label=\"Fahaheel hours\" hint=\"ST-05\" shortcut=\"↵\" selected />\n    <CommandPaletteItem label=\"Hire\" hint=\"Start a draft, do not publish\" shortcut=\"H\" />\n    <CommandPaletteItem\n      label=\"نور سالم · Noor Salem\"\n      hint=\"3.250 KWD / hour\"\n      shortcut=\"C\"\n    />\n  </div>\n);"
+          ]
+        },
+        "components-overlay--command-empty": {
+          "id": "components-overlay--command-empty",
+          "name": "Command Empty",
+          "snippet": "const CommandEmpty = () => (\n  <div role=\"listbox\" aria-label=\"Commands\">\n    <p className=\"sh-field-hint\">No matching records. Try a store name or a candidate id.</p>\n  </div>\n);",
+          "template": [
+            "const CommandEmpty = () => (\n  <div role=\"listbox\" aria-label=\"Commands\">\n    <p className=\"sh-field-hint\">No matching records. Try a store name or a candidate id.</p>\n  </div>\n);"
+          ]
+        }
+      }
+    }
+  },
+  "nonManifestStories": {}
+}

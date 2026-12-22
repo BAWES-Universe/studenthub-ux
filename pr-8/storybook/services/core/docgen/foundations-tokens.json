@@ -1,0 +1,14 @@
+{
+  "components": {
+    "foundations-tokens": {
+      "id": "foundations-tokens",
+      "path": "./src/stories/Foundations.stories.tsx",
+      "name": "Tokens",
+      "jsDocTags": {},
+      "error": {
+        "name": "No component found",
+        "message": "We could not detect the component from your story file. Specify meta.component.\nsrc/stories/Foundations.stories.tsx: (6:0)\n> 6 | const meta = {\n    | ^\n\n./src/stories/Foundations.stories.tsx:\nimport type { Meta, StoryObj } from '@storybook/react-vite';\nimport { formatKwd, viewports } from '@studenthub-ux/tokens';\nimport { Amount } from '../components/Amount';\nimport { Card } from '../components/Card';\n\nconst meta = {\n  title: 'Foundations/Tokens',\n  parameters: {\n    docs: {\n      description: {\n        component:\n          'Look-neutral tokens. Switch locale, theme, and viewport in the toolbar. MOCK fake data only.',\n      },\n    },\n  },\n} satisfies Meta;\n\nexport default meta;\ntype Story = StoryObj;\n\nexport const ColourTypeSpace: Story = {\n  render: () => (\n    <div style={{ display: 'grid', gap: '1rem' }}>\n      <Card title=\"Semantic colour\">\n        <p style={{ margin: 0 }}>\n          Surfaces, text, accent, danger, success, and warning come from CSS custom properties. Looks may override them.\n        </p>\n      </Card>\n      <Card title=\"Type and mixed lines\">\n        <p style={{ margin: 0 }}>\n          نور سالم · Noor Salem · <Amount value=\"3.250\" suffix=\"/ hour\" />\n        </p>\n        <p className=\"sh-field-hint\">Latin digits and 3-decimal KWD stay consistent in Arabic and English.</p>\n      </Card>\n      <Card title=\"Viewports\">\n        <ul>\n          <li>Phone {viewports.phone}px</li>\n          <li>\n            CoWebsite {viewports.cowebsiteMin}–{viewports.cowebsiteMax}px\n          </li>\n          <li>Desktop {viewports.desktop}px</li>\n        </ul>\n      </Card>\n      <p>\n        Example amount helper: <span className=\"sh-latin-digits\">{formatKwd('45.000')}</span>\n      </p>\n    </div>\n  ),\n};\n\nexport const ArabicRtl: Story = {\n  globals: { locale: 'ar', theme: 'light' },\n  render: () => (\n    <Card title=\"رموز محايدة\">\n      <p style={{ margin: 0 }}>\n        الأجر المعروض: <Amount value=\"3.250\" suffix=\"للساعة\" /> · Store ST-01\n      </p>\n    </Card>\n  ),\n};\n\nexport const Dark: Story = {\n  globals: { theme: 'dark' },\n  render: () => (\n    <Card title=\"Dark tokens\">\n      <p style={{ margin: 0 }}>Dark mode uses the same roles with inverted surfaces.</p>\n    </Card>\n  ),\n};\n\nexport const Phone390: Story = {\n  globals: { viewport: { value: 'phone390', isRotated: false } },\n  render: () => (\n    <Card title=\"Phone 390\">\n      <p style={{ margin: 0 }}>This story locks the 390px phone viewport.</p>\n    </Card>\n  ),\n};\n"
+      }
+    }
+  }
+}
