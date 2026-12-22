@@ -5,7 +5,7 @@ import { Btn, I, Chip, Note } from './ui';
 import { workRequests } from '../../data/mockData';
 import { describe, offices, canVisit } from './routesNext';
 import { useSpace, useScratch } from './space';
-import { focusPerson } from './period';
+import { focusPerson, allocations } from './period';
 import { JobList } from './Career';
 export { Sign, Personal, Profile, PublicJob, Jobs, Invitation } from './Career';
 
@@ -51,6 +51,19 @@ export function Today({ map }: { map: boolean }) {
     { data, t, ar, screen } = h,
     { signed, profile, navigate, roles } = useSpace();
   const guest = !signed;
+  const awaiting = roles.includes('employer')
+    ? data.placements.filter(
+        (p) =>
+          ['submitted', 'corrected'].includes(p.stage) &&
+          data.requests.some((r) => r.id === p.requestId && r.companyId === workRequests[0].companyId),
+      )
+    : [];
+  const currentIssue = data.resolution?.disputes?.['A-001'];
+  const ownMoves = data.resolution?.moves?.filter(
+    (m) =>
+      m.status === 'accepted' &&
+      allocations.some((a) => a.id === m.assignment && a.personId === focusPerson.id),
+  );
   const start = screen === 'welcome';
   const p =
       data.placements.find((v) => v.candidateId === focusPerson.id && v.id === data.current) ||
@@ -327,6 +340,14 @@ export function Today({ map }: { map: boolean }) {
                 : t('Pay status and corrections', 'حالة الأجر والتصحيحات')
             }
           />
+          {!!ownMoves?.length && (
+            <Jump
+              to="worker/transfers"
+              icon="arrow-right"
+              title={t('My scheduled transfers', 'تنقلاتي المجدولة')}
+              badge={String(ownMoves.length)}
+            />
+          )}
           <Jump
             to="worker/history"
             icon="file-check"
@@ -346,9 +367,13 @@ export function Today({ map }: { map: boolean }) {
               icon="shield"
               title={t('Verification', 'التحقق')}
               desc={
-                data.journey?.samples
-                  ? t('Review documents and identity', 'مراجعة المستندات والهوية')
-                  : t('Add a demo document', 'إضافة مستند تجريبي')
+                h.person.idCardStatus === 'Verified'
+                  ? t('Civil ID verified', 'تم التحقق من البطاقة المدنية')
+                  : h.person.idCardStatus === 'Pending review'
+                    ? t('Civil ID under review', 'البطاقة المدنية قيد المراجعة')
+                    : data.journey?.samples
+                      ? t('Review documents and identity', 'مراجعة المستندات والهوية')
+                      : t('Add a demo document', 'إضافة مستند تجريبي')
               }
             />
             <Jump
@@ -366,12 +391,32 @@ export function Today({ map }: { map: boolean }) {
               title={data.business?.company || t('Start hiring', 'ابدأ التوظيف')}
               desc={t('Company setup, team and drafts', 'إعداد الشركة والفريق والمسودات')}
             />
+            {awaiting.map((p) => {
+              const r = data.requests.find((r) => r.id === p.requestId)!;
+              const job = jobInfo(r, h);
+              return (
+                <Jump
+                  key={p.id}
+                  to={'employer/hours/' + p.id}
+                  icon="clock"
+                  title={t('Approve or dispute hours', 'اعتماد الساعات أو الاعتراض')}
+                  desc={job.label + ' · ' + job.store + ' · ' + p.id}
+                  badge={p.hours + ' ' + t('h', 'س')}
+                />
+              );
+            })}
             {roles.includes('staff') && (
               <Jump
                 to="staff/exceptions/A-001"
                 icon="triangle-alert"
                 tone="apricot"
-                title={t('Review disputed hours', 'مراجعة الساعات المتنازع عليها')}
+                title={
+                  currentIssue?.outcome
+                    ? t('Review resolved hours', 'عرض التسوية')
+                    : currentIssue
+                      ? t('Review disputed hours', 'مراجعة الساعات المتنازع عليها')
+                      : t('January hours review', 'مراجعة ساعات يناير')
+                }
                 desc={t('Staff · Dana Coffee · Salmiya', 'الموظفون · قهوة دانة · السالمية')}
               />
             )}
@@ -386,7 +431,7 @@ export function Today({ map }: { map: boolean }) {
   );
 }
 
-export function Access({ target, valid }: { target: string; valid: boolean }) {
+export function Access({ target, valid, leave }: { target: string; valid: boolean; leave?: () => void }) {
   const { data, ar, t } = useHub(),
     { enable, navigate } = useSpace();
   const [r] = target.split('/') as [Role];
@@ -428,7 +473,10 @@ export function Access({ target, valid }: { target: string; valid: boolean }) {
       <Btn onClick={() => enable(target)}>
         {t('Accept demo invite', 'قبول الدعوة التجريبية')} · {t(...roleLabels[r])}
       </Btn>
-      <Btn kind="quiet" onClick={() => navigate('worker/home')}>
+      <Btn
+        kind="quiet"
+        onClick={leave || (() => (history.state?.nextFrom ? history.back() : navigate('worker/home')))}
+      >
         {t('Leave without joining', 'العودة دون الانضمام')}
       </Btn>
     </div>

@@ -73,7 +73,7 @@ export function useScratch<T>(data: State, id: string, fresh: T) {
   const key = 'draft:' + data.epoch + ':' + id;
   const [v, set] = useState<T>(() => {
     try {
-      return JSON.parse(read(key)) ?? fresh;
+      return data.journey ? (JSON.parse(read(key)) ?? fresh) : fresh;
     } catch {
       return fresh;
     }
@@ -82,7 +82,7 @@ export function useScratch<T>(data: State, id: string, fresh: T) {
     v,
     (next: T) => {
       set(next);
-      keep(key, JSON.stringify(next));
+      if (data.journey) keep(key, JSON.stringify(next));
     },
     () => keep(key, ''),
   ] as const;

@@ -10,6 +10,7 @@ import {
   focusPerson,
   forStores,
   inScope,
+  fitsWindows,
   rate,
   seconds,
   stateOf,
@@ -36,30 +37,49 @@ import './resolution.css';
 export type { ResolutionState } from './ResolutionModel';
 
 export function Resolution() {
-  const { screen, role, t, next, data } = useHub();
+  const { screen, role, t, next, data, detail } = useHub();
   const { training } = useSpace();
-  if (!next || !training || (role === 'delegate' && !data.delegate))
+  if (!next || (role !== 'worker' && !training) || (role === 'delegate' && !data.delegate))
     return <Note tone="red">{t('This workspace needs access.', 'يتطلب هذا السجل صلاحية.')}</Note>;
+  const from = history.state?.nextFrom;
+  const branch =
+    inScope(role, data).find(
+      (s) =>
+        s.id === detail || (!detail.startsWith('ST-') && detail && from === role + '/' + screen + '/' + s.id),
+    )?.id || '';
   if (screen === 'reports' && ['finance', 'staff', 'admin'].includes(role)) return <Reports />;
   if (
     (screen === 'exceptions' && role === 'staff') ||
     (screen === 'transfers' && ['staff', 'employer', 'group', 'worker'].includes(role))
   )
-    return <Queue key={screen + role + data.epoch} changes={screen === 'transfers'} />;
+    return (
+      <Queue key={screen + role + data.epoch + branch} origin={branch} changes={screen === 'transfers'} />
+    );
   return <Note tone="red">{t('Outside your scope', 'خارج صلاحيتك')}</Note>;
 }
 const order: Status[] = ['dispute', 'check', 'missing', 'pending', 'resolved', 'approved'];
-function Queue({ changes }: { changes: boolean }) {
+function Queue({ changes, origin }: { changes: boolean; origin: string }) {
   const { role, t, ar, data, person, detail, open, close: back, save, screen } = useHub();
   const { navigate } = useSpace();
   const close = () =>
-    history.state?.nextFrom?.startsWith(role + '/' + screen) ? back() : navigate(role + '/' + screen, true);
+    origin && history.state?.nextFrom === role + '/' + screen + '/' + origin
+      ? history.back()
+      : history.state?.nextFrom?.startsWith(role + '/' + screen)
+        ? back()
+        : navigate(role + '/' + screen, true);
   const sites = inScope(role, data);
-  const rows = role === 'worker' ? allocations.filter((a) => a.personId === person.id) : forStores(sites);
+  const rows =
+    role === 'worker'
+      ? allocations.filter(
+          (a) =>
+            a.personId === person.id &&
+            data.resolution?.moves?.some((m) => m.assignment === a.id && m.status === 'accepted'),
+        )
+      : forStores(sites);
   const active = rows.find((a) => a.id === detail);
   const target = sites.find((s) => s.id === detail);
-  const key = 'sh-next:resolution:' + data.epoch + role + (changes ? 'moves' : 'hours');
-  const [query, setQuery] = useScratch(key, { q: '', filter: '', branch: '' });
+  const key = 'sh-next:resolution:' + data.epoch + role + (changes ? 'moves' : 'hours') + origin;
+  const [query, setQuery] = useScratch(key, { q: '', filter: '', branch: origin });
   const [pos, setPos] = useScratch(key + ':point', { top: 0, row: '', index: 0 });
   const { q, filter, branch } = query;
   const box = useRef<HTMLDivElement>(null);
@@ -141,7 +161,6 @@ function Queue({ changes }: { changes: boolean }) {
     if (box.current) box.current.scrollTop = 0;
   }
   useLayoutEffect(() => {
-    if (target) reset({ branch: target.id, filter: '', q: '' });
     if (selected) {
       if (detailPane.current?.closest('main')) detailPane.current.closest('main')!.scrollTop = 0;
       detailPane.current?.focus({ preventScroll: true });
@@ -451,7 +470,7 @@ function HoursChange({ old, next }: { old: Time; next: Time }) {
   return (
     <div className="rs-flow">
       <div>
-        <small>{t('Approved', 'معتمد')}</small>
+        <small>{t('Original hours', 'الساعات الأصلية')}</small>
         <strong>
           <bdi>{display(total(old))}</bdi> {t('h', 'س')}
         </strong>
@@ -561,6 +580,7 @@ function Review({ a }: { a: Allocation }) {
   const work = (entry: Time) => amounts(a, entry);
   const x = seconds(draft.early),
     y = seconds(draft.late);
+  const invalidTime = x !== null && y !== null && !fitsWindows(x, y);
   const stale = draft.version !== row.version;
   const source = (
     <details className="rs-source">
@@ -648,6 +668,14 @@ function Review({ a }: { a: Allocation }) {
               />
             </Field>
             {warning}
+            {invalidTime && (
+              <Note tone="red">
+                {t(
+                  'Hours exceed the available time. January 8–15 has 192 hours and January 16–31 has 384.',
+                  'الساعات تتجاوز المدة المتاحة. من 8 إلى 15 يناير 192 ساعة ومن 16 إلى 31 يناير 384 ساعة.',
+                )}
+              </Note>
+            )}
             {stale ? (
               <Btn kind="line" onClick={discard}>
                 {t('New version · clear stale draft', 'إصدار أحدث · مسح المسودة القديمة')}
@@ -655,10 +683,15 @@ function Review({ a }: { a: Allocation }) {
             ) : (
               <Btn
                 disabled={
-                  !draft.source.trim() || x === null || y === null || (x === row.early && y === row.late)
+                  invalidTime ||
+                  !draft.source.trim() ||
+                  x === null ||
+                  y === null ||
+                  (x === row.early && y === row.late)
                 }
                 onClick={() => {
                   if (
+                    invalidTime ||
                     !rights ||
                     x === null ||
                     y === null ||
@@ -790,7 +823,7 @@ function Review({ a }: { a: Allocation }) {
             >
               {t('Company record', 'سجل الشركة')}
             </Btn>
-            <Btn small kind="line" icon="receipt-text" onClick={() => switchSeat('finance', 'period')}>
+            <Btn small kind="line" icon="receipt-text" onClick={() => switchSeat('finance', 'period', co)}>
               {t('Finance invoices', 'فواتير المالية')}
             </Btn>
           </div>
@@ -817,6 +850,14 @@ function Review({ a }: { a: Allocation }) {
         </>
       ) : (
         <div className="tight rs-decision">
+          {!keep && (total(issue.target) > 180 * 3600 || total(issue.target) < 3600) && (
+            <Note tone="amber">
+              {t(
+                'Unusual hours. Recheck both periods before confirming.',
+                'ساعات غير معتادة. راجع الفترتين قبل التأكيد.',
+              )}
+            </Note>
+          )}
           <div className="rs-pair">
             <button aria-pressed={!keep} onClick={() => change({ keep: false })}>
               {t('Use store hours', 'اعتماد سجل الفرع')}

@@ -3,13 +3,13 @@ import { useSpace, useScratch, type Profile as Fields } from './space';
 import { named, seed, useHub, when } from './hub';
 import { Btn, Field, KeyValue, Chip, Note, Card, I } from './ui';
 import { SupportForm } from './ToolsNext';
-import { JobRoute } from './Job';
+import { JobRoute, Company } from './Job';
 import { jobInfo, Mark, shiftName } from './JobModel';
 import { focusPerson as me, focusInvitation } from './period';
 import { DocumentReview } from './DocumentReview';
 import { OwnHours } from './PeriodView';
 import { workRequests, stores, type Availability, type WorkRequest } from '../../data/mockData';
-import { normalize } from './filters';
+import { normalize, optionLabel } from './filters';
 import { describe } from './routesNext';
 
 export function Sign({ target }: { target?: string }) {
@@ -140,7 +140,7 @@ export function Sign({ target }: { target?: string }) {
 const empty: Fields = { name: '', area: '', education: '', skill: '', experience: '', availability: [] };
 const shifts: Availability[] = ['Mornings', 'Afternoons', 'Evenings', 'Weekends', 'Full time'];
 export function Profile() {
-  const { data, t, ar, save, notify, detail, close } = useHub(),
+  const { data, t, ar, save, notify, detail } = useHub(),
     { profile, navigate } = useSpace();
   const [v, set, clear] = useScratch(data, 'profile', profile || empty);
   const changed = JSON.stringify(v) !== JSON.stringify(profile || empty);
@@ -149,9 +149,9 @@ export function Profile() {
     set({
       name: named(me, ar),
       area: ar ? me.homeAreaAr : me.homeArea,
-      education: me.university,
-      skill: me.skills.join(', '),
-      experience: me.experience.join(', '),
+      education: ar ? 'الكلية الأسترالية في الكويت' : me.university,
+      skill: me.skills.map((s) => optionLabel(s, ar)).join(ar ? '، ' : ', '),
+      experience: me.experience.map((s) => optionLabel(s, ar)).join(ar ? '، ' : ', '),
       availability: me.availability,
     });
   const fields = [
@@ -192,7 +192,7 @@ export function Profile() {
               clear();
               notify(t('Profile saved', 'حُفظ الملف'));
               if (detail && data.requests.some((r) => r.id === detail)) {
-                if (history.state?.nextFrom?.startsWith('worker/discover/' + detail)) close();
+                if (history.state?.nextFrom?.startsWith('worker/discover/' + detail)) history.back();
                 else navigate('worker/discover/' + detail, true);
               }
             }
@@ -278,6 +278,20 @@ export function Profile() {
               <p className="muted">{t('No details saved yet.', 'لا توجد بيانات محفوظة بعد.')}</p>
             )}
           </div>
+          <div className="nx-list">
+            <h3>{t('Payroll readiness', 'جاهزية الراتب')}</h3>
+            <p>
+              {(data.journey?.samples || data.placements.some((p) => p.candidateId === me.id)) && me.bankName
+                ? t(
+                    'Demo bank on file. Account validation unverified.',
+                    'بنك تجريبي مسجل. لم يتم التحقق من الحساب.',
+                  )
+                : t(
+                    'Bank status unknown. Never enter banking details in this demo.',
+                    'حالة البنك غير معروفة. لا تدخل بيانات مصرفية في هذه التجربة.',
+                  )}
+            </p>
+          </div>
           <Btn icon="file-check" kind="line" onClick={() => navigate('worker/files')}>
             {t('Documents & verification', 'الوثائق والتحقق')}
           </Btn>
@@ -351,6 +365,7 @@ export function Invitation() {
                 ['Left demo workspace', 'مغادرة مساحة تجريبية'],
                 (d) => {
                   d.journey!.roles = roles.filter((x) => x !== r);
+                  if (d.journey?.assistant?.scope.startsWith(r + '/')) delete d.journey.assistant;
                 },
                 r,
               )
@@ -501,6 +516,7 @@ export function PublicJob() {
   const h = useHub(),
     { t, ar, detail } = h,
     { signed, navigate, setIntent } = useSpace();
+  const [company, show] = useState(false);
   const r = workRequests.find((j) => j.id === detail);
   if (!r)
     return (
@@ -523,6 +539,20 @@ export function PublicJob() {
         </Chip>
       </div>
       <h1>{j.title}</h1>
+      <button className="nx-link" onClick={() => show(true)}>
+        {t('Company & stores', 'الشركة والفروع')}
+      </button>
+      {company && (
+        <Company
+          r={r}
+          info={j}
+          back={() => show(false)}
+          guestOpen={(id) => {
+            show(false);
+            navigate('guest/' + id);
+          }}
+        />
+      )}
       <div>
         <h3>{j.label}</h3>
         <p>

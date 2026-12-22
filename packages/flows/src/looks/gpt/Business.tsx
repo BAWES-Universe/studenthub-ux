@@ -31,6 +31,7 @@ export type BusinessState = {
   company?: string;
   sites: Site[];
   pending?: string;
+  membership?: { site: string; status: 'approved' | 'revoked' | 'declined' };
   requests: Request[];
   grants: Grant[];
   files: RecordFile[];
@@ -214,12 +215,66 @@ function Examples() {
   );
 }
 function Pending() {
-  const { b, t, ar, change } = useBusiness();
-  if (!b.pending) return null;
+  const { b, t, ar, change, navigate, owner } = useBusiness();
+  if (!b.pending) {
+    const member = b.membership;
+    if (!member) return null;
+    return (
+      <div className="stack">
+        <strong>{byStore(member.site, ar)}</strong>
+        <Note>
+          {member.status === 'approved'
+            ? t('Joined · store schedule only', 'انضممت · جدول الفرع فقط')
+            : member.status === 'declined'
+              ? t('Request declined · no access', 'رُفض الطلب · لا صلاحية')
+              : t('Access revoked', 'أُلغيت الصلاحية')}
+        </Note>
+        {member.status === 'approved' && (
+          <>
+            <div>
+              {owner} · <bdi>{member.site}</bdi>
+            </div>
+            <p>
+              {t(
+                'Demo proposal · No staff details, files, billing or approvals.',
+                'اقتراح تجريبي · دون بيانات العاملين أو الملفات أو الفواتير أو الموافقات.',
+              )}
+            </p>
+            <details className="nx-appeal">
+              <summary>{t('Store schedule', 'جدول الفرع')}</summary>
+              {workRequests.filter((q) => q.storeId === member.site).length === 0 && (
+                <p>{t('No scheduled work.', 'لا يوجد عمل مجدول.')}</p>
+              )}
+              {workRequests
+                .filter((q) => q.storeId === member.site)
+                .map((q) => (
+                  <p key={q.id}>
+                    {t(q.titleEn, q.titleAr)} · {when(q.startDate, ar)} – {when(q.endDate, ar)}
+                  </p>
+                ))}
+            </details>
+            <Btn
+              kind="line"
+              onClick={() =>
+                change(member.site, pair('Left store team', 'مغادرة فريق الفرع'), (d) => {
+                  delete d.membership;
+                })
+              }
+            >
+              {t('Leave team', 'مغادرة الفريق')}
+            </Btn>
+          </>
+        )}
+      </div>
+    );
+  }
   return (
     <Note tone="amber">
       <strong>{byStore(b.pending, ar)}</strong>
       <p>{t('Request pending. No access to this store.', 'الطلب قيد المراجعة. لا صلاحية على هذا الفرع.')}</p>
+      <Btn small kind="line" onClick={() => navigate('admin/permissions')}>
+        {t('Review as admin', 'مراجعة كمسؤول')}
+      </Btn>
       <button
         className="biz-text"
         onClick={() =>
@@ -241,7 +296,9 @@ function Join() {
   return (
     <div className="stack">
       <h2>{t('Join an existing team', 'الانضمام إلى فريق')}</h2>
-      {b.pending ? (
+      {b.membership?.status === 'approved' ? (
+        <Pending />
+      ) : b.pending ? (
         <>
           <Pending />
           <Btn kind="line" onClick={() => go('setup')}>
@@ -262,6 +319,7 @@ function Join() {
                 id,
                 pair('Requested access · ' + byStore(id, false), 'طلب الانضمام · ' + byStore(id, true)),
                 (d) => {
+                  delete d.membership;
                   d.pending = id;
                 },
               )
@@ -269,6 +327,7 @@ function Join() {
               form.clear();
           }}
         >
+          {b.membership && <Pending />}
           <Field label={t('Find a company and store', 'اختر شركة وفرعاً')}>
             <select
               value={id}

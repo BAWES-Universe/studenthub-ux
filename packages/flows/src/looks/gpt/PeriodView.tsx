@@ -10,6 +10,7 @@ import {
   focusInvitation,
   focusPerson,
   columns,
+  fitsWindows,
   inScope,
   forStores,
   stateOf,
@@ -155,7 +156,7 @@ export function Rates({ site, internal }: { site: Store; internal: boolean }) {
   );
 }
 function ApprovedCorrection({ a, row }: { a: Allocation; row: Cell }) {
-  const { role, t, data, save } = useHub();
+  const { role, t, data, save, next: checkWindow } = useHub();
   const [edit, start] = useState(false),
     [confirm, check] = useState(false);
   const [entry, change] = useState(() => fromRow(row));
@@ -180,7 +181,8 @@ function ApprovedCorrection({ a, row }: { a: Allocation; row: Cell }) {
   const x = seconds(entry.early),
     y = seconds(entry.late);
   const old = amounts(a, row),
-    ok = x !== null && y !== null && (x !== row.early || y !== row.late);
+    ok =
+      x !== null && y !== null && (!checkWindow || fitsWindows(x, y)) && (x !== row.early || y !== row.late);
   const next = ok ? amounts(a, { early: x, late: y }) : null;
   function update(p: Partial<Edit>) {
     check(false);
@@ -333,7 +335,7 @@ export function Period() {
   const list = forStores(all),
     active = list.find((a) => a.id === detail);
   const visible = list.filter((a) => !where || a.site.id === where || a.site.companyId === where);
-  const get = (a: Allocation) => assess(a, ledger, sheet[a.id]);
+  const get = (a: Allocation) => assess(a, ledger, sheet[a.id], currentWorkspace);
   const action = (a: Allocation) => changeable(get(a));
   const matches = (a: Allocation) => {
     const val = get(a);
@@ -372,7 +374,10 @@ export function Period() {
       );
   }
   const details = active ? ledger.cells[active.id] : undefined;
-  const inspect = useMemo(() => ingest(raw, rows, sheet, ledger), [raw, where, q, filter, data, sheet]);
+  const inspect = useMemo(
+    () => ingest(raw, rows, sheet, ledger, currentWorkspace),
+    [raw, where, q, filter, data, sheet],
+  );
   function update(next: Sheet) {
     try {
       sessionStorage.setItem(sheetKey, JSON.stringify(next));
@@ -628,7 +633,13 @@ export function Period() {
           )}
         </Note>
       )}
-      {!delegate && <BatchBills list={visible} companies={companyList} />}
+      {!delegate && (
+        <BatchBills
+          key={currentWorkspace && role === 'finance' ? detail : ''}
+          list={currentWorkspace && role === 'finance' && companyList.includes(detail) ? list : visible}
+          companies={companyList}
+        />
+      )}
       <section className="px-sheet">
         <div className="px-bar tight">
           <div className="px-fields">
@@ -842,6 +853,7 @@ export function Period() {
         </div>
       )}
       {detail &&
+        !(currentWorkspace && role === 'finance' && companyList.includes(detail)) &&
         (!active ? (
           <Modal title={t('Unavailable', 'غير متاح')} close={close}>
             <Note tone="red">

@@ -57,6 +57,25 @@ function Applications() {
               </Btn>
             )}
             <Interview request={r} who={a.candidateId} />
+            {a.profile && (
+              <details className="nx-appeal">
+                <summary>
+                  {t('Submitted profile', 'الملف المقدّم')} · {a.profile.name}
+                </summary>
+                <p>
+                  {a.profile.area} · {a.profile.availability.map((s) => shiftName(s, t)).join(' · ')}
+                </p>
+                <p>
+                  {[a.profile.education, a.profile.skill, a.profile.experience].filter(Boolean).join(' · ')}
+                </p>
+                <small>
+                  {t(
+                    'Profile at submission. The work record keeps its verified identity.',
+                    'الملف وقت التقديم. يحتفظ سجل العمل بهوية مستقلة للتحقق.',
+                  )}
+                </small>
+              </details>
+            )}
             {role === 'staff' && a.note && <p className="small muted">{a.note}</p>}
             {role === 'staff' &&
               !p &&
@@ -398,7 +417,11 @@ function Row({ p }: { p: Placement }) {
           <span className="muted small">{when(r.startDate, ar)}</span>
         )}
       </div>
-      <Chip tone={badge(p)}>{t(...labels[p.stage])}</Chip>
+      <Chip tone={badge(p)}>
+        {p.appeals?.some((a) => a.status !== 'resolved')
+          ? t('Open appeal', 'تظلّم مفتوح')
+          : t(...labels[p.stage])}
+      </Chip>
       <I name="chevron-right" />
     </button>
   );
@@ -413,7 +436,7 @@ function Queue() {
         r = data.requests.find((r) => r.id === p.requestId)!;
       const include =
         selected === 'all' ||
-        (selected === 'review' && ['disputed', 'corrected', 'accepted'].includes(p.stage)) ||
+        (selected === 'review' && ['disputed', 'rejected', 'corrected', 'accepted'].includes(p.stage)) ||
         (selected === 'handoff' &&
           data.contacts.some((l) => l.placementId === p.id && l.action === 'handoff' && l.stage === p.stage));
       return (

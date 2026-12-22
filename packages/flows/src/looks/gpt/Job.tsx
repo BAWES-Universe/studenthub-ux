@@ -1,5 +1,5 @@
 import { useState, type ReactNode } from 'react';
-import { payTerms, stores, type WorkRequest } from '../../data/mockData';
+import { workRequests, payTerms, stores, type WorkRequest } from '../../data/mockData';
 import { useHub, money, digits, fils, when, named, type Placement } from './hub';
 import { Btn, Chip, Field, I, KeyValue, Modal, Note } from './ui';
 import { Mark, jobInfo, branchArea, unitName, type JobInfo } from './JobModel';
@@ -118,13 +118,23 @@ function Calendar({ r, info }: { r: WorkRequest; info: JobInfo }) {
   );
 }
 
-function Company({ r, info, back }: { r: WorkRequest; info: JobInfo; back: () => void }) {
+export function Company({
+  r,
+  info,
+  back,
+  guestOpen,
+}: {
+  r: WorkRequest;
+  info: JobInfo;
+  back: () => void;
+  guestOpen?: (id: string) => void;
+}) {
   const h = useHub(),
     { ar, t, data, open } = h;
   const [site, setSite] = useState(r.storeId);
   const branches = stores.filter((s) => s.companyId === r.companyId);
   const chosen = branches.find((s) => s.id === site) ?? info.branch;
-  const available = data.requests.filter(
+  const available = (guestOpen ? workRequests : data.requests).filter(
     (x) => x.companyId === r.companyId && x.storeId === chosen.id && !jobInfo(x, h).closed,
   );
   const industry = (
@@ -186,7 +196,11 @@ function Company({ r, info, back }: { r: WorkRequest; info: JobInfo; back: () =>
           <h3>{t('Open at this store', 'فرص هذا الفرع')}</h3>
           {available.length ? (
             available.map((x) => (
-              <button className="jb-branch" key={x.id} onClick={() => (x.id === r.id ? back() : open(x.id))}>
+              <button
+                className="jb-branch"
+                key={x.id}
+                onClick={() => (x.id === r.id ? back() : (guestOpen || open)(x.id))}
+              >
                 <I name="briefcase-business" />
                 <b>{ar ? x.titleAr : x.titleEn}</b>
                 <I name="arrow-right" />

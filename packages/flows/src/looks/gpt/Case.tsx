@@ -1,3 +1,4 @@
+import { Appeals } from './Appeals';
 import { CertificatePanel } from './Certificate';
 import { withDocumentStatus } from './documentStatus';
 import { labor, feeFor } from './hub';
@@ -53,6 +54,7 @@ function qty(v: string) {
   return /^\d{1,2}(?:\.\d{1,2})?$/.test(digits(v)) && n > 0 && n <= 24 && Number.isInteger(n * 4) ? n : 0;
 }
 export function payStatus(p: Placement, t: T) {
+  if (p.stage === 'rejected') return t('Rejected · excluded from pay', 'مرفوضة · مستبعدة من الأجر');
   if (p.exportReady) return t('Export prepared · payment pending', 'تم إعداد ملف الرواتب · الدفع معلّق');
   if (p.stage === 'approved') return t('Approved · awaiting payroll', 'معتمد · بانتظار تجهيز الراتب');
   if (p.stage === 'disputed') return t('On hold · check hours', 'معلّق · راجع الساعات');
@@ -140,6 +142,7 @@ export function Timeline({ p }: { p: Placement }) {
   const invitation = workInvitations.find((i) => i.id === p.id);
   const events = data.events.filter((e) => {
     if (e.subject !== p.id) return false;
+    if (e.message[0].startsWith('Appeal') && role !== 'worker' && role !== 'staff') return false;
     if (e.role === 'finance')
       return (
         (role === 'employer' && e.message[0].startsWith('Invoice ')) ||
@@ -236,7 +239,7 @@ function Next({ p }: { p: Placement }) {
   return null;
 }
 export function Case({ p, prepared }: { p: Placement; prepared?: boolean }) {
-  const { t, ar, data, role, save, close, screen, go } = useHub();
+  const { t, ar, data, role, save, close, screen, go, next } = useHub();
   const r = data.requests.find((r) => r.id === p.requestId)!,
     c = candidateById(p.candidateId)!;
   const worker = role === 'worker',
@@ -435,6 +438,7 @@ export function Case({ p, prepared }: { p: Placement; prepared?: boolean }) {
           </div>
           <Chip tone={badge(p)}>{t(...labels[p.stage])}</Chip>
         </div>
+        {next && <Appeals p={p} />}
         {p.stage === 'expired' && (
           <Note tone="amber">
             {t(
@@ -488,7 +492,7 @@ export function Case({ p, prepared }: { p: Placement; prepared?: boolean }) {
               }
             />
           )}
-          {!!p.hours && owner && (
+          {!!p.hours && owner && p.stage !== 'rejected' && (
             <KeyValue
               label={
                 p.invoice === 'draft'
@@ -624,7 +628,7 @@ export function Case({ p, prepared }: { p: Placement; prepared?: boolean }) {
             </Btn>
           </div>
         )}
-        {owner && !!p.hours && screen !== 'statements' && (
+        {owner && p.stage !== 'rejected' && !!p.hours && screen !== 'statements' && (
           <Btn kind="line" icon="receipt-text" onClick={() => go('statements')}>
             {t('Track invoice', 'متابعة الفاتورة')}
           </Btn>
@@ -640,7 +644,7 @@ export function Case({ p, prepared }: { p: Placement; prepared?: boolean }) {
           </Btn>
         )}
         {staff && p.response && <Note>{p.response}</Note>}
-        {owner && feeFor(p) > 0 && (
+        {owner && p.stage !== 'rejected' && feeFor(p) > 0 && (
           <KeyValue
             label={t('Labour + proposed transfer fee', 'قيمة العمل + رسم التحويل المقترح')}
             value={

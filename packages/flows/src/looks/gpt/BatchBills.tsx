@@ -7,12 +7,14 @@ import { parseKwd } from './FinanceBook';
 import { summary, stateOf, allocations, amounts, csv, type Allocation } from './period';
 
 export function BatchBills({ list, companies }: { list: Allocation[]; companies: string[] }) {
-  const { data, t, role, ar, save, next, switchSeat } = useHub();
+  const { data, t, role, ar, save, next, switchSeat, detail, go } = useHub();
   const book = stateOf(data);
-  const [id, inspect] = useState(''),
+  const [localId, inspect] = useState(''),
     [amount, input] = useState(''),
     [checked, check] = useState(false);
   const financial = role === 'finance';
+  const linked = next && financial && companies.includes(detail);
+  const id = linked ? detail : localId;
   const internal = financial || role === 'staff';
   const listFor = (co: string) => allocations.filter((a) => a.site.companyId === co);
   const items = listFor(id),
@@ -30,6 +32,7 @@ export function BatchBills({ list, companies }: { list: Allocation[]; companies:
     });
   const match = parseKwd(amount) === bill?.amount;
   const reset = () => {
+    if (linked) go('period');
     inspect('');
     input('');
     check(false);
@@ -96,7 +99,7 @@ export function BatchBills({ list, companies }: { list: Allocation[]; companies:
         })}
       </div>
       {firms.includes(id) && (
-        <Modal title={named(companyById(id)!, ar)} close={reset}>
+        <Modal key={id} title={named(companyById(id)!, ar)} close={reset}>
           <div className="between">
             <strong>{t('January · all stores', 'يناير · كل الفروع')}</strong>
             <bdi>{id} · 2027-01</bdi>
@@ -142,7 +145,7 @@ export function BatchBills({ list, companies }: { list: Allocation[]; companies:
                   kind="line"
                   small
                   onClick={() => {
-                    reset();
+                    if (!linked) reset();
                     switchSeat('staff', 'exceptions', disputed.id);
                   }}
                 >

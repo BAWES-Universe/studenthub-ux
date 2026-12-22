@@ -143,7 +143,9 @@ export function jobInfo(r: WorkRequest, h: Hub) {
   const canApply = !closed && !applied && !offer;
   const active =
     offer &&
-    ['assigned', 'confirmed', 'submitted', 'disputed', 'corrected', 'approved'].includes(offer.stage);
+    ['assigned', 'confirmed', 'submitted', 'rejected', 'disputed', 'corrected', 'approved'].includes(
+      offer.stage,
+    );
   const status =
     closed && !active
       ? t('Closed', 'مغلقة')
@@ -291,7 +293,12 @@ export function jobInfo(r: WorkRequest, h: Hub) {
       h.save(
         ['Application submitted', 'أُرسل طلب التوظيف'],
         (d) => {
-          d.applications.push({ candidateId: person.id, requestId: r.id, note: note.trim() });
+          d.applications.push({
+            candidateId: person.id,
+            requestId: r.id,
+            note: note.trim(),
+            ...(h.next ? { profile: h.data.journey?.profile } : {}),
+          });
         },
         r.id,
       ),

@@ -25,6 +25,7 @@ export type Placement = {
     | 'assigned'
     | 'confirmed'
     | 'submitted'
+    | 'rejected'
     | 'disputed'
     | 'corrected'
     | 'approved'
@@ -35,6 +36,8 @@ export type Placement = {
   unit: 'hour' | 'project' | 'month';
   hours: number;
   firstHours: number;
+  rejection?: string;
+  appeals?: import('./Appeals').Appeal[];
   reason: string;
   adjustment: number;
   adjustmentReason: string;
@@ -91,6 +94,7 @@ export interface State {
     candidateId: string;
     requestId: string;
     note?: string;
+    profile?: import('./space').Profile;
     status?: 'shortlisted' | 'rejected';
   }[];
 }
@@ -114,7 +118,7 @@ export const fils = (s: string) => Math.round(Number(digits(s)) * 1000);
 export const eligible = (p: Candidate) => p.idCardStatus === 'Verified' && !p.assigned;
 export const remaining = (_d: State, r: WorkRequest) => Math.max(0, r.headcount - r.filled);
 export const hoursPay = (p: Placement) =>
-  Math.round((p.unit === 'hour' ? p.hours : 1) * p.rate) + p.adjustment;
+  p.stage === 'rejected' ? 0 : Math.round((p.unit === 'hour' ? p.hours : 1) * p.rate) + p.adjustment;
 export const labor = (p: Placement) => Math.round((p.unit === 'hour' ? p.hours : 1) * p.bill);
 export const feeFor = (p: Placement) => (p.hours > 0 ? (p.fee ?? 0) : 0);
 export const charge = (p: Placement) => labor(p) + feeFor(p);
@@ -198,6 +202,7 @@ export const labels: Record<Placement['stage'], Pair> = {
   accepted: ['Accepted', 'تم قبول الدعوة'],
   assigned: ['Assigned', 'تم الإسناد'],
   confirmed: ['Confirmed', 'مؤكد'],
+  rejected: ['Hours rejected', 'رُفضت الساعات'],
   submitted: ['Hours submitted', 'أُرسلت الساعات'],
   disputed: ['Hours disputed', 'اعتراض على الساعات'],
   corrected: ['Hours corrected', 'عُدّلت الساعات'],
@@ -206,7 +211,7 @@ export const labels: Record<Placement['stage'], Pair> = {
   declined: ['Declined', 'مرفوضة'],
 };
 export const placed = (p: Placement) =>
-  ['assigned', 'confirmed', 'submitted', 'disputed', 'corrected', 'approved'].includes(p.stage);
+  ['assigned', 'confirmed', 'submitted', 'rejected', 'disputed', 'corrected', 'approved'].includes(p.stage);
 export type T = (en: string, ar: string) => string;
 export interface Hub {
   next?: boolean;

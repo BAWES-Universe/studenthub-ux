@@ -14,6 +14,7 @@ import { Period } from './PeriodView';
 import wordmark from './studenthub.svg';
 import './next.css';
 
+const CoverageView = lazy(() => import('./CoverageView'));
 const People = lazy(() => import('./People'));
 const Oversight = lazy(() => import('./Oversight'));
 const Finance = lazy(() => import('./Finance'));
@@ -36,7 +37,7 @@ function load() {
     return fresh();
   }
 }
-type Tool = 'search' | 'menu' | 'help' | 'reset' | 'workspaces' | '';
+type Tool = 'coverage' | 'search' | 'menu' | 'help' | 'reset' | 'workspaces' | '';
 type Origin = { top: number; label?: string; node?: HTMLElement | null };
 const textOf = (node: HTMLElement) => node.getAttribute('aria-label') || node.innerText?.trim().slice(0, 120);
 export default function NextSpace({ lang }: { lang: 'ar' | 'en' }) {
@@ -106,18 +107,34 @@ export default function NextSpace({ lang }: { lang: 'ar' | 'en' }) {
     const node = document.activeElement instanceof HTMLElement ? document.activeElement : null;
     if (!detail || raw === 'guest' || !origins.current.has(path))
       origins.current.set(path, { top: desk.current?.scrollTop || 0, node, label: node ? textOf(node) : '' });
-    const sibling = !!detail && next.startsWith(raw + '/' + part + '/') && !!part;
+    const sibling = page === 'discover' && !!detail && next.startsWith(raw + '/' + part + '/') && !!part;
     const method = replace || sibling ? 'replaceState' : 'pushState';
     const from = method === 'replaceState' ? history.state?.nextFrom : path;
     history[method]({ nextFrom: from }, '', root + '/' + next);
     setPath(next);
   };
   const close = () => {
-    if (history.state?.nextFrom) {
+    const previous = history.state?.nextFrom as string | undefined;
+    // Closing the record dismisses this scope. Browser Back can still retrace a handoff.
+    if (
+      previous &&
+      (raw === 'guest' ||
+        previous === role + '/' + page ||
+        (previous === 'worker/home' && role === 'worker') ||
+        previous === 'welcome' ||
+        previous === 'map' ||
+        previous === 'run')
+    ) {
       history.back();
       return;
     }
     navigate(raw === 'guest' ? 'worker/discover' : role + '/' + page, true);
+  };
+  const login = () => {
+    if (blocked) setIntent(path);
+    else if (raw === 'guest' && detail) setIntent('worker/discover/' + detail);
+    else if (raw !== 'recover' && raw !== 'signup' && raw !== 'login') setIntent('');
+    navigate('login');
   };
   const auth = (target: string) => {
     setLogged(true);
@@ -224,7 +241,7 @@ export default function NextSpace({ lang }: { lang: 'ar' | 'en' }) {
       )
     )
       return;
-    navigate(target, true);
+    navigate(target, !invite);
   }
   const jump: Hub['switchSeat'] = (r, s = sections[r][0], id) => {
     const target = r + '/' + s + (id ? '/' + id : '');
@@ -313,11 +330,33 @@ export default function NextSpace({ lang }: { lang: 'ar' | 'en' }) {
       resetOverlays();
     };
     const sync = (e: StorageEvent) => {
-      if (e.key === key && JSON.parse(e.newValue || 'null')?.revision !== ref.current.revision) {
-        warn('stale');
-        open('');
-        offer('');
+      if (e.key !== key && e.key !== null) return;
+      const previous = ref.current;
+      const live = load() as State;
+      if (live.epoch !== previous.epoch) {
+        keep('session', '');
+        keep('recent', '');
+        keep('intent', '');
+        location.reload();
+        return;
       }
+      if (live.revision === previous.revision) return;
+      const access = (s: State) =>
+        JSON.stringify([
+          s.delegate,
+          s.journey?.roles,
+          s.journey?.assistant,
+          s.business?.grants,
+          s.business?.membership,
+          s.business?.files?.map((f) => f.versions.map((v) => v.visible)),
+        ]);
+      if (access(previous) !== access(live)) {
+        location.reload();
+        return;
+      }
+      warn('stale');
+      open('');
+      offer('');
     };
     window.addEventListener('hashchange', back);
     window.addEventListener('storage', sync);
@@ -428,7 +467,7 @@ export default function NextSpace({ lang }: { lang: 'ar' | 'en' }) {
   );
   const screens =
     role === 'worker'
-      ? ['discover', 'invites', 'shifts', 'clock', 'pay', 'history', 'files', 'account', 'help']
+      ? ['discover', 'invites', 'shifts', 'clock', 'pay', 'history', 'transfers', 'files', 'account', 'help']
       : sections[role].filter((s) => isBusiness(role, s) === own);
   const names = destinations(t);
   const backTo = history.state?.nextFrom;
@@ -465,6 +504,9 @@ export default function NextSpace({ lang }: { lang: 'ar' | 'en' }) {
           )}
           <div className="sg-port">
             <div className="nx-frame">
+              <button className="nx-skip" onClick={() => desk.current?.focus()}>
+                {t('Skip to content', 'تخطّ إلى المحتوى')}
+              </button>
               <header className="nx-head">
                 <button className="sg-brand" aria-label="StudentHub" onClick={() => navigate(base)}>
                   <img src={wordmark} alt="StudentHub" />
@@ -486,7 +528,7 @@ export default function NextSpace({ lang }: { lang: 'ar' | 'en' }) {
                     {ar ? 'EN' : 'عربي'}
                   </button>
                   {!signed && (
-                    <button className="nx-login" onClick={() => navigate('login')}>
+                    <button className="nx-login" onClick={login}>
                       {t('Sign in', 'دخول')}
                     </button>
                   )}
@@ -532,7 +574,7 @@ export default function NextSpace({ lang }: { lang: 'ar' | 'en' }) {
                   </button>
                 </div>
               )}
-              <main className="sg-desk" ref={desk} tabIndex={-1}>
+              <main id="nx-content" className="sg-desk" ref={desk} tabIndex={-1}>
                 <div
                   className="nx-sheet"
                   key={(allowed && !blocked ? role + '/' + page : 'gate') + (signed ? 'in' : 'out')}
@@ -608,6 +650,9 @@ export default function NextSpace({ lang }: { lang: 'ar' | 'en' }) {
                 <a href="#/gpt/home" className="sg-btn line">
                   {t('Compare baseline', 'التصميم السابق')}
                 </a>
+                <Btn kind="line" icon="list" onClick={() => open('coverage')}>
+                  {t('Coverage & gaps', 'التغطية والنواقص')}
+                </Btn>
               </div>
               <div className="tight">
                 <small>
@@ -647,10 +692,15 @@ export default function NextSpace({ lang }: { lang: 'ar' | 'en' }) {
                     {t('Sign out', 'خروج')}
                   </Btn>
                 ) : (
-                  <Btn onClick={() => navigate('login')}>{t('Sign in', 'دخول')}</Btn>
+                  <Btn onClick={login}>{t('Sign in', 'دخول')}</Btn>
                 )}
               </div>
             </Modal>
+          )}
+          {tool === 'coverage' && (
+            <Suspense fallback={<p role="status">{t('Loading…', 'جارٍ التحميل…')}</p>}>
+              <CoverageView close={() => open('')} />
+            </Suspense>
           )}
           {tool === 'reset' && (
             <Modal
@@ -703,7 +753,7 @@ export default function NextSpace({ lang }: { lang: 'ar' | 'en' }) {
           {tool === 'help' && <Assistance close={() => open('')} />}
           {invite && (
             <Modal title={t('Review access', 'مراجعة الوصول')} close={() => offer('')}>
-              <Access target={invite} valid />
+              <Access target={invite} valid leave={() => offer('')} />
             </Modal>
           )}
           {warning && (

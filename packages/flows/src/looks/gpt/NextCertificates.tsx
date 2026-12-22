@@ -49,7 +49,7 @@ function historyFor(data: State, c: Candidate) {
   for (const p of data.placements) {
     if (
       p.candidateId !== c.id ||
-      !['confirmed', 'submitted', 'disputed', 'corrected', 'approved'].includes(p.stage)
+      !['confirmed', 'submitted', 'rejected', 'disputed', 'corrected', 'approved'].includes(p.stage)
     )
       continue;
     const r = data.requests.find((x) => x.id === p.requestId);
