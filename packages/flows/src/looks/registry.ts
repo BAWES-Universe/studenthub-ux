@@ -36,8 +36,8 @@ export const looks: LookEntry[] = [
     name: 'Look B · Grok Bot',
     seat: 'StudentHub (Grok Bot)',
     folder: 'packages/flows/src/looks/grok-bot/',
-    status: 'Placeholder',
-    summary: 'Slot reserved for the StudentHub (Grok Bot) seat.',
+    status: 'Ready for Khalid',
+    summary: 'Warm Gulf-native StudentHub: Discover, staff search, and a connected cross-role demo on fake data.',
     Component: GrokBotLook,
   },
   {
