@@ -1,0 +1,687 @@
+.sg .day-shell {
+  flex-direction: column;
+  background: var(--canvas);
+}
+.day-top,
+.day-tools,
+.day-nav,
+.day-nav button,
+.day-tools button,
+.day-compare,
+.day-scope,
+.day-agree,
+.day-commit,
+.day-greeting,
+.day-greeting > span,
+.day-where,
+.day-owner,
+.day-terms,
+.day-buttons,
+.day-worker,
+.day-history,
+.day-shortcuts,
+.day-shortcuts button {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.day-top {
+  padding-inline: clamp(20px, 3cqi, 56px);
+  justify-content: space-between;
+  background: var(--paper);
+  border-block-end: 1px solid var(--line);
+  flex: none;
+  min-height: 72px;
+}
+.day-top .sg-brand {
+  padding: 0;
+  height: auto;
+}
+.day-top .sg-brand img {
+  width: 125px;
+}
+.day-nav {
+  gap: 3px;
+}
+.day-nav button,
+.day-compare,
+.day-search,
+.day-account {
+  font-weight: 615;
+  font-size: 13px;
+  padding: 11px 13px;
+  border-radius: 12px;
+  color: var(--muted);
+}
+.day-nav button[aria-current],
+.day-nav button:hover,
+.day-tools button:hover,
+.day-compare:hover,
+.day-shortcuts button:hover {
+  background: var(--pale);
+  color: var(--blue);
+}
+.day-tools {
+  gap: 6px;
+}
+.day-tools .sg-lang {
+  white-space: nowrap;
+  font-size: 13px;
+  font-weight: 650;
+  padding: 8px;
+}
+.day-tools .day-search,
+.day-compare {
+  border: 1px solid var(--line);
+  padding: 8px 11px;
+  min-height: 38px;
+}
+.day-search kbd {
+  font: inherit;
+  font-size: 11px;
+  opacity: 0.86;
+  margin-inline-start: 8px;
+}
+.day-tools .day-options {
+  gap: 4px;
+  border-radius: 26px;
+  padding: 4px;
+}
+.day-options .sg-face {
+  background: #383277;
+  color: #fff;
+}
+.day-account {
+  max-width: 185px;
+}
+.day-compare {
+  font-size: 12px;
+  color: var(--ink);
+}
+.day-shell > .day-nav {
+  display: none;
+}
+.day-personal {
+  color: var(--blue);
+  font-size: 13px;
+  font-weight: 650;
+  width: 100%;
+  display: flex;
+  gap: 6px;
+  align-items: center;
+}
+.day-account small {
+  display: block;
+  color: var(--blue);
+  font-size: 10px;
+}
+.day-menu {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 5px;
+}
+.day-menu button {
+  justify-content: flex-start !important;
+}
+.day-greeting {
+  justify-content: space-between;
+  margin-block: 2px 23px;
+}
+.day-greeting h1 {
+  font-size: clamp(29px, 3.35cqi, 42px);
+  font-weight: 760;
+}
+.day-greeting h1 span {
+  color: #fc7753;
+}
+.day-greeting > span {
+  color: var(--muted);
+  font-size: 13px;
+}
+.day-greeting i {
+  height: 4px;
+  width: 4px;
+  border-radius: 50%;
+  background: currentColor;
+}
+.day-wrap {
+  max-width: 1080px;
+  margin-inline: auto;
+}
+.day-tasks {
+  display: grid;
+  grid-template-columns: 1.28fr 1fr;
+  gap: 20px;
+}
+.day-card {
+  border: 1px solid var(--line);
+  box-shadow:
+    0 6px 22px #34325406,
+    0 1px 4px #34325406;
+  border-radius: 24px;
+  overflow: hidden;
+  background: var(--paper);
+}
+.day-tasks article {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+.day-picture {
+  position: relative;
+  isolation: isolate;
+  overflow: hidden;
+  min-height: 205px;
+  padding: 25px 26px;
+  display: flex;
+  align-items: start;
+  justify-content: center;
+  flex-direction: column;
+}
+.day-offer .day-picture {
+  background: linear-gradient(114deg, #f1efff, #dcd9fd);
+  color: #1c1a44;
+}
+.day-shop .day-picture {
+  background: linear-gradient(118deg, #e6f8f0, #c0eee2);
+  color: #103e39;
+}
+.sg[data-theme='dark'] .day-offer .day-picture {
+  background: linear-gradient(110deg, #302956, #43377a);
+  color: #faf9ff;
+}
+.sg[data-theme='dark'] .day-shop .day-picture,
+.sg[data-theme='dark'] .day-scope {
+  background: linear-gradient(110deg, #123c37, #1b544d);
+  color: #edfffa;
+}
+.day-picture .sg-coast {
+  width: 49%;
+  mask-image: linear-gradient(to right, transparent, #000 20%);
+}
+.day-art {
+  position: absolute;
+  inset-inline-end: 0;
+  bottom: 0;
+  width: 40%;
+  z-index: -1;
+}
+.sg[dir='rtl'] .day-art {
+  transform: scaleX(-1);
+}
+.day-owner {
+  background: #ffffffc9;
+  border-radius: 9px;
+  padding: 5px 9px;
+  font-size: 12px;
+  line-height: 1.4;
+  font-weight: 690;
+  gap: 5px;
+  color: #4036bf;
+}
+.day-shop .day-owner {
+  color: #076152;
+}
+.day-tag {
+  display: flex;
+  flex-direction: column;
+  align-items: start;
+}
+.day-shop h2 span {
+  display: block;
+}
+.day-shop h2 span + span {
+  margin-block-start: 3px;
+}
+.day-message {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 13px;
+  color: var(--blue);
+  margin-block: -9px 10px;
+  padding-block: 3px;
+}
+.day-kind {
+  font-size: 13px;
+  opacity: 0.82;
+  font-weight: 600;
+  margin-block: 19px 5px;
+}
+.sg .day-picture h2 {
+  font-size: clamp(23px, 2.55cqi, 32px);
+  line-height: 1.1;
+  max-width: 62%;
+  letter-spacing: -0.045em;
+  text-wrap: balance;
+}
+.day-shop .day-picture h2 {
+  max-width: 67%;
+}
+.day-where {
+  margin-block-start: 12px;
+  gap: 5px;
+  font-size: 13px;
+  font-weight: 575;
+}
+.day-terms,
+.day-worker {
+  min-height: 75px;
+  padding: 18px 26px;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  font-size: 13px;
+  font-weight: 540;
+}
+.day-terms bdi:first-child,
+.day-worker strong {
+  font-size: 20px;
+  letter-spacing: -0.04em;
+  font-weight: 730;
+}
+.day-terms > div + div {
+  color: var(--muted);
+}
+.day-worker small,
+.day-commit small,
+.day-scope small {
+  display: block;
+  color: var(--muted);
+  font-size: 12px;
+}
+.day-worker b {
+  font-size: 16px;
+}
+.day-inset {
+  padding: 14px 26px 23px;
+  margin-block-start: auto;
+  border-block-start: 1px dashed var(--line);
+}
+.day-note {
+  font-size: 13px;
+  color: var(--muted);
+  margin-block-end: 16px;
+}
+.day-buttons .sg-btn.main {
+  flex: 1;
+}
+.sg .day-inset .sg-btn.day-review.main,
+.sg .day-commit .sg-btn.main {
+  width: 100%;
+  background: #086956;
+}
+.sg .day-commit .sg-btn.main {
+  width: auto;
+}
+.day-inset .sg-btn {
+  min-height: 45px;
+}
+.day-history {
+  padding: 18px 24px;
+  margin-block-start: 20px;
+  gap: 16px;
+  border-radius: 19px;
+}
+.day-history button:not(.sg-btn) {
+  text-align: start;
+  flex: 1;
+}
+.day-history .sg-btn {
+  padding-inline: 16px;
+  min-height: 42px;
+  font-size: 13px;
+}
+.day-history h2 {
+  font-size: 18px;
+  margin-block: 2px;
+}
+.day-history small {
+  font-size: 12px;
+  font-weight: 650;
+  color: var(--blue);
+}
+.day-history p {
+  color: var(--muted);
+  font-size: 13px;
+}
+.day-paper {
+  background: var(--sand);
+  color: var(--amber);
+  width: 52px;
+  height: 60px;
+  border-radius: 15px;
+  display: grid;
+  place-items: center;
+}
+.day-shortcuts {
+  justify-content: center;
+  margin-block: 18px;
+  gap: 6px;
+}
+.day-shortcuts button {
+  padding: 11px 13px;
+  font-size: 13px;
+  color: var(--muted);
+  font-weight: 600;
+  border-radius: 12px;
+}
+.day-scope {
+  padding: 16px;
+  border-radius: 15px;
+  gap: 14px;
+  color: var(--green);
+  background: var(--mint);
+}
+.day-scope small {
+  color: inherit;
+}
+.day-scope bdi {
+  margin-inline-start: auto;
+  font-weight: 650;
+}
+.day-commit {
+  width: 100%;
+  flex-wrap: wrap;
+  justify-content: space-between;
+}
+.day-agree {
+  cursor: pointer;
+  padding-block: 11px;
+  gap: 12px;
+}
+.day-agree input {
+  width: 19px;
+  height: 19px;
+  flex: none;
+  accent-color: var(--green);
+}
+.day-commit strong {
+  font-size: 14px;
+}
+
+@container port (max-width:1190px) {
+  .day-nav button {
+    padding: 10px;
+    gap: 5px;
+  }
+  .day-top .day-search kbd {
+    display: none;
+  }
+  .day-top .sg-brand img {
+    width: 110px;
+  }
+  .day-tools {
+    gap: 3px;
+  }
+}
+@container port (max-width:1060px) {
+  .day-top .day-search span,
+  .day-desktop,
+  .day-top .day-nav svg {
+    display: none;
+  }
+  .day-tools .day-options > svg {
+    display: none;
+  }
+  .day-top .day-nav button {
+    padding: 8px;
+  }
+}
+@container port (max-width:860px) {
+  .day-top .day-nav {
+    display: none;
+  }
+  .day-shell > .day-nav {
+    display: flex;
+    align-items: stretch;
+    justify-content: space-around;
+    padding: 6px 5px max(6px, env(safe-area-inset-bottom));
+    background: var(--paper);
+    border-top: 1px solid var(--line);
+    flex: none;
+    gap: 0;
+  }
+  .day-shell > .day-nav button {
+    font-size: 11px;
+    flex: 1;
+    flex-direction: column;
+    justify-content: center;
+    padding: 6px 1px;
+    gap: 4px;
+    line-height: 1.22;
+  }
+  .day-top {
+    padding-inline: 16px;
+    min-height: 60px;
+  }
+  .day-top .day-search {
+    border: 0;
+    padding: 10px;
+  }
+  .day-top .day-compare {
+    padding: 6px 8px;
+    font-size: 12px;
+    gap: 5px;
+  }
+  .day-top .sg-brand img {
+    width: 105px;
+  }
+  .day-account {
+    font-size: 11px;
+    padding-inline: 2px;
+    max-width: 108px;
+    gap: 3px;
+  }
+  .day-account > svg {
+    display: none;
+  }
+  .sg-subbar:has(.day-compare) {
+    padding-inline: 10px;
+  }
+  .sg-subbar .day-compare {
+    padding: 0;
+    border: none;
+    color: var(--blue);
+  }
+  .sg-subbar:has(.day-compare) button {
+    font-size: 11px;
+  }
+}
+@container desk (max-width:960px) {
+  .day-picture,
+  .day-inset,
+  .day-terms,
+  .day-worker {
+    padding-inline: 18px;
+  }
+  .day-picture .sg-coast {
+    width: 44%;
+  }
+  .day-tasks {
+    gap: 13px;
+  }
+}
+@container desk (max-width:760px) {
+  .day-wrap {
+    max-width: 590px;
+  }
+  .day-greeting {
+    margin-block: 0 15px;
+  }
+  .day-greeting > span {
+    font-size: 11px;
+    gap: 5px;
+  }
+  .day-tasks {
+    grid-template-columns: 1fr;
+    gap: 14px;
+  }
+  .day-card {
+    border-radius: 18px;
+  }
+  .day-picture {
+    min-height: 0;
+    padding: 12px 16px;
+  }
+  .day-tag {
+    flex-direction: row;
+    align-items: center;
+    gap: 9px;
+    margin-block-end: 8px;
+  }
+  .day-message {
+    margin-block: -3px 6px;
+    font-size: 12px;
+  }
+  .day-shop .day-picture {
+    padding-block: 12px;
+  }
+  .day-shop h2 span {
+    display: inline;
+  }
+  .day-shop h2 span + span:before {
+    content: ' · ';
+  }
+  .day-kind {
+    margin: 0;
+    font-size: 12px;
+  }
+  .sg .day-picture h2 {
+    font-size: 22px;
+    max-width: 65%;
+  }
+  .day-where {
+    margin-block-start: 6px;
+    font-size: 12px;
+  }
+  .day-picture .sg-coast {
+    width: 45%;
+    max-width: 244px;
+  }
+  .day-art {
+    width: 35%;
+    max-width: 166px;
+  }
+  .day-terms,
+  .day-worker {
+    min-height: 0;
+    padding: 9px 16px;
+    font-size: 12px;
+    gap: 4px;
+  }
+  .day-terms bdi:first-child,
+  .day-worker strong {
+    font-size: 17px;
+  }
+  .day-worker b {
+    font-size: 14px;
+  }
+  .day-terms > div + div {
+    font-size: 11px;
+  }
+  .day-inset {
+    padding: 8px 16px 12px;
+  }
+  .day-note {
+    font-size: 12px;
+    margin-block-end: 7px;
+  }
+  .day-shop .day-note {
+    margin-block-end: 7px;
+  }
+  .day-shop .day-inset {
+    padding-block-start: 0;
+    border: none;
+  }
+  .day-shop .day-worker small {
+    display: inline;
+    margin-inline-start: 6px;
+    font-size: 0;
+  }
+  .day-shop .day-worker small bdi {
+    font-size: 12px;
+  }
+  .day-owner {
+    font-size: 11px;
+    padding: 4px 7px;
+  }
+  .day-history {
+    padding: 14px 16px;
+    gap: 11px 13px;
+    flex-wrap: wrap;
+    margin-block-start: 14px;
+  }
+  .day-paper {
+    width: 41px;
+    height: 47px;
+    border-radius: 10px;
+  }
+  .day-history h2 {
+    font-size: 16px;
+  }
+  .day-history .sg-btn {
+    padding-inline: 12px;
+  }
+  .day-history p {
+    font-size: 11px;
+  }
+  .day-paper {
+    display: none;
+  }
+  .day-history {
+    padding: 10px 14px;
+  }
+  .day-shortcuts {
+    gap: 0;
+  }
+  .day-shortcuts button {
+    font-size: 12px;
+    padding-inline: 10px;
+  }
+  .day-commit .sg-btn {
+    flex-grow: 1;
+  }
+}
+@container port (max-width:390px) {
+  .day-top {
+    padding-inline: 10px;
+    gap: 3px;
+  }
+  .day-top .sg-brand img {
+    width: 88px;
+  }
+  .day-shell > .day-nav:has([data-nav='statements']) button {
+    font-size: 10px;
+  }
+  .day-top:has(.day-account) .sg-brand img {
+    width: 74px;
+  }
+  .day-top .day-compare svg,
+  .sg-subbar:has(.day-compare) button > svg {
+    display: none;
+  }
+  .day-top .day-search {
+    padding-inline: 8px;
+  }
+  .day-tools .sg-lang {
+    padding-inline: 5px;
+  }
+  .day-tools {
+    gap: 2px;
+  }
+  .day-account {
+    flex-direction: column;
+  }
+}
+@container port (max-width: 354px) {
+  .day-top .sg-brand img {
+    width: 68px;
+  }
+  .day-top .day-compare {
+    font-size: 11px;
+    padding-inline: 5px;
+  }
+  .day-top .day-search {
+    padding-inline: 5px;
+  }
+}

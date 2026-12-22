@@ -1,0 +1,46 @@
+.sg .sg-dreview {
+  padding-block: 10px;
+}
+.sg .sg-dfile {
+  padding: 14px;
+  border-radius: 14px;
+  border: 1px solid var(--line);
+  background: var(--paper);
+}
+.sg .sg-dfile .row {
+  gap: 6px;
+}
+.sg .sg-dlog {
+  font-size: 12.5px;
+}
+.sg .sg-dlog summary {
+  cursor: pointer;
+  color: var(--blue);
+  padding-block: 4px;
+}
+.sg .sg-dlog li {
+  list-style: none;
+  display: flex;
+  justify-content: space-between;
+  gap: 8px;
+  align-items: center;
+  padding-block: 6px;
+  border-top: 1px solid var(--line);
+}
+.sg .sg-proof {
+  cursor: pointer;
+  background: var(--soft);
+  border-radius: 12px;
+  padding: 15px;
+}
+.sg .sg-expiry button.row {
+  padding: 11px 8px;
+  text-align: start;
+  border-radius: 12px;
+}
+.sg .sg-expiry button.row:hover {
+  background: var(--soft);
+}
+.sg .sg-expiry .sg-chip {
+  margin-inline-start: auto;
+}

@@ -1,0 +1,243 @@
+.sg .sg-employer,
+.sg .jb-message {
+  display: inline-flex;
+  text-align: start;
+  align-items: center;
+  gap: 4px;
+}
+.sg .sg-offer h2 button {
+  text-align: start;
+  font: inherit;
+  letter-spacing: inherit;
+}
+.sg .sg-employer:hover,
+.sg .sg-offer h2 button:hover,
+.sg .jb-message:hover {
+  text-decoration: underline;
+  text-underline-offset: 0.13em;
+}
+.sg .jb-message {
+  font-size: 12px;
+  color: var(--blue);
+  margin-top: 3px;
+}
+.sg .jb-price {
+  width: 100%;
+  font-weight: 660;
+  color: var(--blue);
+  font-size: 13px;
+  border-top: 1px solid var(--line);
+  padding-block-start: 12px;
+  margin-block-start: -5px;
+}
+.sg .jb-facets {
+  gap: 7px;
+  margin-block: -8px -5px;
+}
+.jb-facets button {
+  font-size: 12px;
+  font-weight: 570;
+  min-height: 33px;
+  padding: 5px 12px;
+  border-radius: 10px;
+  background: var(--paper);
+  color: var(--muted);
+  border: 1px solid var(--line);
+}
+.jb-facets button[aria-pressed='true'],
+.jb-facets button:hover {
+  color: var(--blue);
+  background: var(--pale);
+  border-color: transparent;
+}
+.sg :is(.jb-detail, .jb-company, .jb-compare) {
+  gap: 14px;
+  font-size: 14px;
+}
+.sg .jb-detail h2,
+.sg .jb-company h2 {
+  font-size: clamp(21px, 4.6cqi, 28px);
+  letter-spacing: -0.045em;
+}
+.jb-company-link,
+.jb-branch,
+.jb-account {
+  display: flex;
+  text-align: start;
+  align-items: center;
+  gap: 13px;
+  border-radius: 14px;
+  padding: 13px 15px;
+  width: 100%;
+  background: var(--pale);
+}
+.jb-company-link > div,
+.jb-branch > :nth-child(2) {
+  flex: 1;
+  min-width: 0;
+}
+.jb-account {
+  padding: 20px 15px;
+}
+.jb-account .sg-mark {
+  width: 58px;
+  height: 58px;
+  border-radius: 18px;
+}
+.sg .jb-company-link .tight {
+  gap: 1px;
+}
+.sg .jb-company-link span:not(.sg-mark) {
+  font-size: 12px;
+  color: var(--muted);
+}
+.jb-company-link > svg,
+.jb-branch > svg {
+  color: var(--blue);
+}
+.sg .jb-branch {
+  background: var(--paper);
+  border: 1px solid var(--line);
+}
+.sg .jb-branch:is(:hover, [aria-pressed='true']),
+.jb-company-link:hover {
+  box-shadow: inset 0 0 0 1px var(--blue);
+}
+.sg .jb-inset,
+.sg .jb-terms {
+  padding: 15px 17px;
+  background: var(--soft);
+  border-radius: 14px;
+}
+.jb-terms > .sg-kv strong {
+  color: var(--green);
+  font-size: 16px;
+}
+.jb-terms .sg-kv,
+.jb-terms .between {
+  column-gap: 12px;
+}
+.jb-schedule {
+  border-block-start: 1px solid var(--line);
+  padding-block-start: 10px;
+}
+.sg .jb-review {
+  cursor: pointer;
+  font-weight: 640;
+  padding: 8px;
+}
+.jb-compare-head,
+.jb-compare-row,
+.sg .jb-choose {
+  display: grid;
+  width: 100%;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 0 16px;
+}
+.jb-compare-row {
+  padding-block: 10px;
+  border-block-end: 1px solid var(--line);
+}
+.jb-compare-row strong {
+  grid-column: 1/-1;
+  color: var(--muted);
+  font-size: 12px;
+  margin-block-end: 4px;
+}
+.jb-compare-row:last-child {
+  padding-block-end: 0;
+  border: none;
+}
+.jb-compare-head {
+  background: var(--soft);
+  border-radius: 14px;
+  padding: 14px;
+}
+.sg .jb-compare-head select {
+  margin-block-start: auto;
+  font-size: 12px;
+  min-height: 35px;
+  padding: 6px 8px;
+}
+.jb-compare-head > div {
+  gap: 7px;
+}
+.sg .jb-compare-row:nth-child(2) {
+  font-weight: 670;
+  color: var(--green);
+}
+@container desk (max-width:630px) {
+  .sg .jb-actions {
+    gap: 2px;
+  }
+  .sg .jb-actions .sg-saved {
+    font-size: 12px;
+    padding-inline: 5px;
+    min-height: 38px;
+    gap: 5px;
+  }
+  .sg .jb-message {
+    font-size: 11.5px;
+  }
+  .sg .jb-facets {
+    margin-block: -3px 0;
+  }
+  .jb-facets button {
+    min-height: 36px;
+  }
+  .sg .jb-compare {
+    font-size: 13px;
+  }
+  .sg .jb-compare-head {
+    padding: 11px;
+  }
+  .sg .jb-compare-head select {
+    font-size: 16px;
+    min-height: 42px;
+  }
+  .sg .jb-compare-head .sg-mark {
+    width: 36px;
+    height: 36px;
+  }
+  .sg .jb-choose {
+    gap: 9px;
+  }
+}
+.sg .jb-editor {
+  display: grid;
+  gap: 5px;
+  width: 100%;
+  font-size: 12px;
+  color: var(--muted);
+}
+.sg .jb-editor > span {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+}
+.sg .jb-editor input {
+  font-size: 14px;
+  min-height: 38px;
+  padding-block: 6px;
+}
+.sg .jb-window {
+  font-size: 12px;
+  color: var(--muted);
+  margin-block-start: 2px;
+}
+@container desk (max-width:630px) {
+  .sg .jb-window {
+    font-size: 11px;
+  }
+  .sg .jb-editor input {
+    font-size: 16px;
+  }
+}
+@media (max-height: 520px) {
+  .sg .sg-sheet:has(.jb-editor) {
+    overflow-y: auto;
+  }
+  .sg .sg-sheet:has(.jb-editor) > .sg-body {
+    min-height: 190px;
+  }
+}

@@ -27,8 +27,8 @@ export const looks: LookEntry[] = [
     name: 'Look A · GPT',
     seat: 'GPT',
     folder: 'packages/flows/src/looks/gpt/',
-    status: 'Placeholder',
-    summary: 'Slot reserved for the GPT seat.',
+    status: 'Ready for Khalid',
+    summary: 'Follow one invitation from the café to hours, payroll and invoicing. EN · عربي',
     Component: GptLook,
   },
   {
