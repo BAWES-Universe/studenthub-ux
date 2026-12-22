@@ -52,7 +52,7 @@ export type Placement = {
 export type Entry = { id: string; role: Role; subject: string; message: Pair };
 export interface State {
   journey?: import('./space').Journey;
-  business?: { company?: string; requests: { id: string; title: string }[] };
+  business?: import('./Business').BusinessState;
   current: string;
   placements: Placement[];
   requests: WorkRequest[];
