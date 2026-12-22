@@ -1,0 +1,65 @@
+name: Finding
+description: Report something you saw in StudentHub or a studenthub-ux preview that is wrong, confusing or missing.
+title: "[Finding] "
+labels: ["finding"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Start your text with `Posted by <seat> via the shared login (not proof of identity)`.
+
+        Everything here is public. Use made-up data only. No real keys, passwords or personal data. Do not describe an unfixed security problem here; report it privately instead ([security advisories](https://github.com/BAWES-Universe/studenthub-ux/security/advisories/new)).
+  - type: dropdown
+    id: area
+    attributes:
+      label: Area
+      options:
+        - Candidate
+        - Employer
+        - Staff recruiting and assignment
+        - Hours and operations
+        - Contracts and pay
+        - Payroll and bank files
+        - Client billing and invoices
+        - Admin
+        - Foundations (fonts, tokens, components, RTL)
+        - How we work (process, CI, previews)
+        - Not sure
+    validations:
+      required: true
+  - type: textarea
+    id: saw
+    attributes:
+      label: What you saw
+      description: Steps, the look or preview link, the device and width, the language, and the commit if you know it.
+    validations:
+      required: true
+  - type: textarea
+    id: expected
+    attributes:
+      label: What you expected
+    validations:
+      required: true
+  - type: dropdown
+    id: evidence
+    attributes:
+      label: Evidence label
+      options:
+        - CAPTURED (dated picture of the real product or staging)
+        - BUILT RENDER
+        - MOCK
+        - None yet
+    validations:
+      required: true
+  - type: input
+    id: evidence_date
+    attributes:
+      label: Evidence date
+      description: The date the picture or observation was made (YYYY-MM-DD).
+  - type: checkboxes
+    id: safe
+    attributes:
+      label: Public boundary
+      options:
+        - label: This contains only made-up data, no real keys or personal data, and no unfixed security details.
+          required: true

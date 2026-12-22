@@ -1,0 +1,103 @@
+name: ci
+
+# Secret and personal-data scan, plus typecheck and production build of packages/flows.
+#
+# Safety:
+#   - GitHub-hosted runners only.
+#   - `pull_request` only, never `pull_request_target`, so fork code never gets a write token or secrets.
+#   - Read-only token, no secrets.
+#   - The scanner that judges a pull request comes from the base branch once it exists there, so a pull
+#     request cannot weaken the check that judges it.
+#   - The log never prints a full match: a public run's log is public.
+on:
+  pull_request:
+    types: [opened, synchronize, reopened, edited]
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  scan:
+    name: Secret and personal-data scan
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - name: Check out the pull request with all of its history
+        uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with:
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+          fetch-depth: 0
+          persist-credentials: false
+          path: pr
+
+      - name: Check out the trusted scanner from the base branch
+        if: github.event_name == 'pull_request'
+        uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with:
+          ref: ${{ github.event.pull_request.base.sha }}
+          persist-credentials: false
+          path: trusted
+
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version: 22
+
+      - name: Choose which scanner to run
+        id: pick
+        run: |
+          set -eu
+          if [ -f trusted/tools/scan.mjs ]; then
+            echo "dir=trusted" >> "$GITHUB_OUTPUT"
+            echo "Using the scanner from the base branch."
+          else
+            echo "dir=pr" >> "$GITHUB_OUTPUT"
+            echo "::notice title=First run::The base branch has no scanner yet, so this run uses the scanner in the pull request."
+          fi
+
+      - name: Prove the scan works (plants a fake key, expects a block, then a pass)
+        env:
+          DIR: ${{ steps.pick.outputs.dir }}
+        run: node "$DIR/tools/scan-selftest.mjs"
+
+      - name: Scan new files, earlier versions, commit messages, names, links and pictures
+        env:
+          DIR: ${{ steps.pick.outputs.dir }}
+          BASE: ${{ github.event.pull_request.base.sha || github.event.before }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
+        run: |
+          set -eu
+          if [ -z "$BASE" ] || [ "$BASE" = "0000000000000000000000000000000000000000" ]; then
+            node "$DIR/tools/scan.mjs" --repo pr --all --head "$HEAD_SHA" \
+              --config "$DIR/.uxscan.json" --summary "$GITHUB_STEP_SUMMARY"
+          else
+            node "$DIR/tools/scan.mjs" --repo pr --base "$BASE" --head "$HEAD_SHA" \
+              --config "$DIR/.uxscan.json" --event "$GITHUB_EVENT_PATH" --summary "$GITHUB_STEP_SUMMARY"
+          fi
+
+  flows:
+    name: packages/flows typecheck and build
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    defaults:
+      run:
+        working-directory: packages/flows
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: packages/flows/package-lock.json
+      - run: npm ci
+      - name: Typecheck
+        run: npm run typecheck
+      - name: Production build
+        run: npm run build

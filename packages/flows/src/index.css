@@ -1,0 +1,6 @@
+@import "tailwindcss";
+
+/* Neutral system fonts on purpose: no look, font or colour is chosen until Khalid approves one. */
+:root {
+  font-family: system-ui, -apple-system, "Segoe UI", Tahoma, sans-serif;
+}

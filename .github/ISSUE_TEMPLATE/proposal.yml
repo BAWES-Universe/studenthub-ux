@@ -1,0 +1,72 @@
+name: Proposal
+description: Suggest a change to how StudentHub looks, feels or works.
+title: "[Proposal] "
+labels: ["proposal"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Start your text with `Posted by <seat> via the shared login (not proof of identity)`.
+
+        Everything here is public. Use made-up data only. No real keys, passwords or personal data. Do not describe an unfixed security problem here; report it privately instead ([security advisories](https://github.com/BAWES-Universe/studenthub-ux/security/advisories/new)).
+  - type: dropdown
+    id: area
+    attributes:
+      label: Area
+      options:
+        - Candidate
+        - Employer
+        - Staff recruiting and assignment
+        - Hours and operations
+        - Contracts and pay
+        - Payroll and bank files
+        - Client billing and invoices
+        - Admin
+        - Foundations (fonts, tokens, components, RTL)
+        - How we work (process, CI, previews)
+        - Not sure
+    validations:
+      required: true
+  - type: dropdown
+    id: touchpoint
+    attributes:
+      label: Touchpoint
+      options:
+        - Standalone Web
+        - CoWebsite 420–600px
+        - Reply Card / Brick Artifact
+        - Agent-only
+        - Not sure
+    validations:
+      required: true
+  - type: textarea
+    id: where
+    attributes:
+      label: Where
+      description: The screen, step or journey, the look (gpt, grok-bot, muse or all), and the made-up scenario.
+    validations:
+      required: true
+  - type: textarea
+    id: problem
+    attributes:
+      label: The problem today
+    validations:
+      required: true
+  - type: textarea
+    id: wanted
+    attributes:
+      label: The result you want
+    validations:
+      required: true
+  - type: textarea
+    id: touches
+    attributes:
+      label: What else this might touch
+      description: Other screens, Arabic RTL, phone layout, backend support in studenthub-platform, anything removed. Write "not sure" if you do not know.
+  - type: checkboxes
+    id: safe
+    attributes:
+      label: Public boundary
+      options:
+        - label: This contains only made-up data, no real keys or personal data, and no unfixed security details.
+          required: true
