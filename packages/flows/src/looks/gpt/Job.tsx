@@ -215,13 +215,19 @@ function Job({ r, pair }: { r: WorkRequest; pair: string }) {
   const [thanks, thanksFor] = useState(false);
   const company = detail.endsWith('~company');
   const route = r.id + (pair ? '~' + pair : '');
-  const back = () => (pair ? open('compare~' + pair) : close());
+  const back = () =>
+    pair
+      ? open('compare~' + pair)
+      : h.next && history.state?.nextFrom?.startsWith('guest/')
+        ? go('discover')
+        : close();
   if (company) return <Company r={r} info={j} back={() => open(route)} />;
 
   const change = p?.previousOffer;
   const offerKey = [p?.id, p?.rate, p?.unit, change?.rate, change?.unit].join('/');
   const checked = offerKey === approval;
   const canRespond = j.invited && !j.closed;
+  const needsProfile = !!h.next && !h.data.journey?.profile && j.canApply;
   const statusAction = p && (
     <Btn
       onClick={() => {
@@ -256,7 +262,10 @@ function Job({ r, pair }: { r: WorkRequest; pair: string }) {
         <Btn
           disabled={!note.trim() || (j.changed && !checked)}
           onClick={() => {
-            if (j.respond(true, note, checked)) close();
+            if (j.respond(true, note, checked)) {
+              if (h.next && p) inspect(p);
+              else close();
+            }
           }}
         >
           {t('Accept invitation', 'قبول الدعوة')}
@@ -265,6 +274,8 @@ function Job({ r, pair }: { r: WorkRequest; pair: string }) {
         <Btn onClick={() => go('profile')}>{t('Check profile', 'مراجعة الملف')}</Btn>
       )}
     </>
+  ) : needsProfile ? (
+    <Btn onClick={() => go('account', r.id)}>{t('Add profile to apply', 'أكمل ملفك للتقديم')}</Btn>
   ) : j.canApply ? (
     <Btn
       disabled={!note.trim()}
@@ -292,13 +303,17 @@ function Job({ r, pair }: { r: WorkRequest; pair: string }) {
       close={back}
       footer={
         <>
-          {h.personalSeat && (canRespond || j.canApply) && (
+          {(h.personalSeat || h.next) && (canRespond || j.canApply) && (
             <div className="day-personal">
               <I name="user" size={15} />
-              {t('Personal', 'شخصي')} · {named(h.person, h.ar)}
+              {t('Personal', 'شخصي')} ·{' '}
+              {canRespond
+                ? named(h.person, h.ar)
+                : h.data.journey?.profile?.name ||
+                  (h.next ? t('Profile required', 'الملف مطلوب') : named(h.person, h.ar))}
             </div>
           )}
-          {!decline && (j.canApply || j.canAccept) && (
+          {!decline && !needsProfile && (j.canApply || j.canAccept) && (
             <label className="jb-editor">
               <span>
                 <I name="pen-line" size={14} />
