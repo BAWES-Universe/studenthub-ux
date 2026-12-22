@@ -1,3 +1,6 @@
+import { CertificatePanel } from './Certificate';
+import { withDocumentStatus } from './documentStatus';
+import { labor, feeFor } from './hub';
 import { useState } from 'react';
 import { candidateById, storeById, workInvitations } from '../../data/mockData';
 import {
@@ -61,8 +64,8 @@ export function Difference({ p }: { p: Placement }) {
   const { t, role } = useHub();
   const value = p.correction ? p.hours : p.proposed;
   if (!value) return null;
-  const delta = value - p.firstHours,
-    amount = Math.round((role === 'employer' ? p.bill : p.rate) * delta);
+  const total = role === 'employer' ? charge : hoursPay;
+  const amount = total({ ...p, hours: value }) - total({ ...p, hours: p.firstHours });
   return (
     <div className="sg-gap tight">
       <div className="between">
@@ -74,7 +77,7 @@ export function Difference({ p }: { p: Placement }) {
         </strong>
       </div>
       <p>{p.reason}</p>
-      {p.correction && (
+      {p.correction && role !== 'delegate' && (
         <p>
           <b>{t('Correction', 'التصحيح')}</b> · {p.correction}
         </p>
@@ -295,9 +298,12 @@ export function Case({ p, prepared }: { p: Placement; prepared?: boolean }) {
       );
     if (correction && valid && !p.correction)
       write(
-        ['Corrected ' + p.hours + ' h → ' + n + ' h', 'عُدلت الساعات من ' + p.hours + ' إلى ' + n],
+        [
+          'Corrected ' + p.hours + ' h → ' + n + ' h' + (staff ? ' · approved' : ' · awaiting employer'),
+          'عُدلت الساعات من ' + p.hours + ' إلى ' + n + (staff ? ' · تم الاعتماد' : ' · بانتظار صاحب العمل'),
+        ],
         (x) => {
-          x.stage = 'corrected';
+          x.stage = staff ? 'approved' : 'corrected';
           x.hours = n;
           x.correction = note.trim();
         },
@@ -309,7 +315,7 @@ export function Case({ p, prepared }: { p: Placement; prepared?: boolean }) {
       });
   }
   const assignable =
-    eligible(c) &&
+    eligible(withDocumentStatus(data, c)) &&
     remaining(data, r) > 0 &&
     r.status !== 'Closed' &&
     p.rate > 0 &&
@@ -517,6 +523,19 @@ export function Case({ p, prepared }: { p: Placement; prepared?: boolean }) {
                 />
               </Field>
             )}
+            {correction && (
+              <Note tone={staff ? 'amber' : 'blue'}>
+                {staff
+                  ? t(
+                      'Saving replaces the work record and approves it immediately. The original hours and your reason stay in history.',
+                      'عند الحفظ يُستبدل سجل الدوام ويُعتمد فورًا. تبقى الساعات الأصلية وسبب التصحيح في السجل.',
+                    )
+                  : t(
+                      'Your employer reviews the corrected hours before approval.',
+                      'يراجع صاحب العمل الساعات المصححة قبل اعتمادها.',
+                    )}
+              </Note>
+            )}
             {correction && prepared && (
               <Chip tone="blue">
                 {t('Brick draft · review before saving', 'مسودة بريك · راجع قبل الحفظ')}
@@ -548,16 +567,35 @@ export function Case({ p, prepared }: { p: Placement; prepared?: boolean }) {
               </span>
             )}
             {!submit && (
-              <Field label={t('Reason · fictional details only', 'السبب · بيانات تجريبية فقط')}>
+              <Field
+                label={
+                  adjustment
+                    ? t('Reason · fictional details only', 'السبب · بيانات تجريبية فقط')
+                    : t(
+                        'Reason shared with worker and employer · fictional only',
+                        'السبب يظهر للعامل وصاحب العمل · بيانات تجريبية فقط',
+                      )
+                }
+              >
                 <input name="reason" value={note} maxLength={180} onChange={(e) => setNote(e.target.value)} />
               </Field>
+            )}
+            {!!n && (dispute || (correction && staff)) && p.unit === 'hour' && (
+              <KeyValue
+                label={t('Labour + transfer fee', 'العمل ورسم التحويل')}
+                value={
+                  <bdi>
+                    {money(charge({ ...p, hours: n }) - (p.fee ?? 0))} + {money(p.fee ?? 0)}
+                  </bdi>
+                }
+              />
             )}
             {!!n && !adjustment && p.unit === 'hour' && (
               <KeyValue
                 label={
                   owner ? t('Revised draft', 'المسودة بعد التعديل') : t('Estimated pay', 'الأجر التقديري')
                 }
-                value={<bdi>{money(n * (owner ? p.bill : p.rate))}</bdi>}
+                value={<bdi>{money(owner ? charge({ ...p, hours: n }) : hoursPay({ ...p, hours: n }))}</bdi>}
               />
             )}
           </div>
@@ -596,6 +634,23 @@ export function Case({ p, prepared }: { p: Placement; prepared?: boolean }) {
             {t('Candidate & contact history', 'سجل المرشح والتواصل')}
           </Btn>
         )}
+        {worker && (
+          <Btn kind="line" onClick={() => go('discover', r.id)}>
+            {t('Job & company', 'الوظيفة والشركة')}
+          </Btn>
+        )}
+        {staff && p.response && <Note>{p.response}</Note>}
+        {owner && feeFor(p) > 0 && (
+          <KeyValue
+            label={t('Labour + proposed transfer fee', 'قيمة العمل + رسم التحويل المقترح')}
+            value={
+              <bdi>
+                {money(labor(p))} + {money(feeFor(p))}
+              </bdi>
+            }
+          />
+        )}
+        {approved && (worker || staff) && <CertificatePanel candidateId={p.candidateId} placementId={p.id} />}
         <Timeline p={p} />
         <div className="between">
           <Btn

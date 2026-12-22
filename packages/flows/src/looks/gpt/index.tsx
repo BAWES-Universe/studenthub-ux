@@ -1,4 +1,16 @@
-import { useState, useRef, useEffect, useLayoutEffect, type RefObject, type ReactNode } from 'react';
+import { withDocumentStatus } from './documentStatus';
+import { Operations } from './Operations';
+import { Period } from './PeriodView';
+import {
+  lazy,
+  Suspense,
+  useState,
+  useRef,
+  useEffect,
+  useLayoutEffect,
+  type RefObject,
+  type ReactNode,
+} from 'react';
 import type { LookProps } from '../registry';
 import { candidateById, candidates, stores } from '../../data/mockData';
 import {
@@ -17,9 +29,9 @@ import {
 import { Avatar, Btn, I, Modal, Note } from './ui';
 import { Discover } from './Discover';
 import People from './People';
-import Finance from './Finance';
+const Finance = lazy(() => import('./Finance'));
 import Work, { Brick } from './Work';
-import Oversight from './Oversight';
+const Oversight = lazy(() => import('./Oversight'));
 import wordmark from './studenthub.svg';
 import './foundation.css';
 import './shell.css';
@@ -27,17 +39,20 @@ if (typeof location !== 'undefined' && location.hash.startsWith('#/gpt') && docu
   void document.fonts.load('500 14px SGInter');
   void document.fonts.load('500 14px SGArabic');
 }
-const employer = ['requests', 'shortlist', 'hours', 'statements'];
+const employer = ['requests', 'shortlist', 'hours', 'statements', 'company', 'period'];
 const routes: Record<Role, string[]> = {
   worker: ['discover', 'today', 'invites', 'shifts', 'pay', 'profile'],
   employer,
-  staff: ['people', 'queue'],
+  staff: ['people', 'queue', 'company', 'period'],
+  group: ['company', 'period'],
   delegate: employer,
-  admin: ['orgs', 'audit'],
+  admin: ['orgs', 'audit', 'company'],
   support: ['cases'],
-  finance: ['salary', 'export', 'billing'],
+  finance: ['salary', 'export', 'billing', 'period', 'company'],
 };
 const names: Record<string, [string, string, string]> = {
+  company: ['Companies', 'الشركات', 'building'],
+  period: ['Roster', 'الدوام', 'file-spreadsheet'],
   discover: ['Discover', 'اكتشف', 'compass'],
   today: ['Today', 'اليوم', 'home'],
   invites: ['Invitations', 'الدعوات', 'mail'],
@@ -99,12 +114,13 @@ export function GptLook({ lang }: LookProps) {
     [armed, arm] = useState(false),
     [failed, fail] = useState(false),
     [toast, notify] = useState('');
+  const [dbError, db] = useState('');
   const [keepPeople, keep] = useState(screen === 'people');
   const root = useRef<HTMLDivElement>(null),
     position = useRef<{ node: HTMLElement | null; top: number; from: string } | null>(null);
   const t = ar ? arabic : en;
   const primary = data.placements.find((p) => p.id === data.current)!,
-    person = candidateById(primary.candidateId)!,
+    person = withDocumentStatus(data, candidateById(primary.candidateId)!),
     request = data.requests.find((r) => r.id === primary.requestId)!;
   const show = role + '/' + screen;
   const focus = () => (document.activeElement instanceof HTMLElement ? document.activeElement : null);
@@ -140,15 +156,53 @@ export function GptLook({ lang }: LookProps) {
     const from = position.current?.from.split('/');
     navigate((from?.[0] as Role) || role, from?.[1] || screen, '', true);
   }
-  function persist(next: State) {
+  // Refuse stale writes, including focus changes and resets. Publish to React only after read-back.
+  function persist(next: State): boolean {
+    try {
+      const raw = localStorage.getItem(key);
+      const prev = raw ? (JSON.parse(raw) as State) : null;
+      if ((prev?.revision ?? '') !== (state.current.revision ?? '')) {
+        db('conflict');
+        return false;
+      }
+      next.revision = crypto.randomUUID();
+      const value = JSON.stringify(next);
+      localStorage.setItem(key, value);
+      if (localStorage.getItem(key) !== value) {
+        db('conflict');
+        return false;
+      }
+    } catch {
+      db('failed');
+      return false;
+    }
     state.current = next;
     setData(next);
-    try {
-      localStorage.setItem(key, JSON.stringify(next));
-    } catch {
-      notify(t('Kept in this tab only', 'حُفظت في هذه الصفحة فقط'));
-    }
+    return true;
   }
+  useEffect(() => {
+    function sync(event: StorageEvent) {
+      if (event.key !== key && event.key !== null) return;
+      const fresh = read();
+      if (fresh.revision === state.current.revision) return;
+      if (role === 'delegate' && !fresh.delegate) {
+        state.current = fresh;
+        setData(fresh);
+        setTool('');
+        palette.current?.(false);
+        return;
+      }
+      // Apply revocation even if a different seat has an unsaved form. A regrant still requires a reload.
+      if (!fresh.delegate && state.current.delegate) {
+        const limited = { ...state.current, delegate: false };
+        state.current = limited;
+        setData(limited);
+      }
+      db('conflict');
+    }
+    window.addEventListener('storage', sync);
+    return () => window.removeEventListener('storage', sync);
+  }, [role]);
   function focusCase(id: string) {
     if (data.placements.some((x) => x.id === id)) persist({ ...state.current, current: id });
   }
@@ -180,8 +234,7 @@ export function GptLook({ lang }: LookProps) {
     }
     if (JSON.stringify(current) === JSON.stringify(next)) return false;
     next.events.unshift({ id: 'E-' + (next.events.length + 1), role, subject, message });
-    persist(next);
-    return true;
+    return persist(next);
   };
   const inspect = (p: Placement) =>
     go(
@@ -191,6 +244,7 @@ export function GptLook({ lang }: LookProps) {
         delegate: 'hours',
         staff: 'queue',
         finance: 'salary',
+        group: 'company',
         support: 'cases',
         admin: 'audit',
       }[role],
@@ -222,7 +276,13 @@ export function GptLook({ lang }: LookProps) {
       position.current = null;
       const pane = canvas();
       if (pane) pane.scrollTop = top;
-      if (node?.isConnected) node.focus({ preventScroll: true });
+      if (node?.isConnected) {
+        node.focus({ preventScroll: true });
+        const r = node.getBoundingClientRect(),
+          frame = pane?.getBoundingClientRect();
+        if (frame && (r.top < frame.top || r.bottom > frame.bottom))
+          node.scrollIntoView({ block: 'nearest' });
+      }
     }
   }, [show, detail]);
   useEffect(() => {
@@ -346,14 +406,28 @@ export function GptLook({ lang }: LookProps) {
           )}
         </Note>
       );
+    else if (s === 'company') child = <Operations />;
+    else if (s === 'period') child = <Period />;
     else if (s === 'discover') child = <Discover />;
     else if (s === 'people') child = <People />;
-    else if (activeRole === 'finance') child = <Finance />;
-    else if (activeRole === 'support' || activeRole === 'admin') child = <Oversight />;
+    else if (activeRole === 'finance')
+      child = (
+        <Suspense fallback={<div role="status">{t('Opening Finance…', 'جارٍ فتح المالية…')}</div>}>
+          <Finance />
+        </Suspense>
+      );
+    else if (activeRole === 'support' || activeRole === 'admin')
+      child = (
+        <Suspense fallback={<div role="status">{t('Opening records…', 'جارٍ فتح السجلات…')}</div>}>
+          <Oversight />
+        </Suspense>
+      );
     else child = <Work />;
     return (
       <main className="sg-desk" key={pathKey} hidden={!live} tabIndex={-1}>
-        <Context.Provider value={live ? h : { ...h, role: activeRole as Role, screen: s, detail: '' }}>
+        <Context.Provider
+          value={live ? h : { ...h, role: activeRole as Role, screen: s, detail: '', active: false }}
+        >
           <div className="sg-limit">{child}</div>
         </Context.Provider>
       </main>
@@ -545,7 +619,7 @@ export function GptLook({ lang }: LookProps) {
             <Btn
               kind="bad"
               onClick={() => {
-                persist(seed());
+                if (!persist({ ...seed(), epoch: crypto.randomUUID() })) return;
                 location.hash = '/gpt';
                 location.reload();
               }}
@@ -555,6 +629,38 @@ export function GptLook({ lang }: LookProps) {
           </Modal>
         )}
         {tool === 'brick' && <Brick dismiss={() => setTool('')} />}
+        {dbError && (
+          <Modal
+            title={
+              dbError === 'conflict'
+                ? t('Another tab changed this workspace', 'تغيّر السجل في نافذة أخرى')
+                : t('Save failed', 'فشل الحفظ')
+            }
+            close={() => db('')}
+            footer={
+              <>
+                <Btn kind="line" onClick={() => db('')}>
+                  {t('Return to edit', 'متابعة التعديل')}
+                </Btn>
+                {dbError === 'conflict' && (
+                  <Btn onClick={() => location.reload()}>{t('Reload latest', 'تحديث البيانات')}</Btn>
+                )}
+              </>
+            }
+          >
+            <Note tone="red">
+              {dbError === 'conflict'
+                ? t(
+                    'Saving is blocked to protect newer changes. Copy unsaved text before reloading. The roster keeps a separate draft for conflict review.',
+                    'توقّف الحفظ لحماية التعديلات الأحدث. انسخ النص غير المحفوظ قبل التحديث. تُحفظ مسودة الدوام بشكل مستقل للمراجعة.',
+                  )
+                : t(
+                    'Browser storage is unavailable. Nothing was confirmed. Keep this tab open, restore storage and retry.',
+                    'التخزين غير متاح. لم يتم تأكيد العملية. أبقِ النافذة مفتوحة وأعد المحاولة بعد إتاحة التخزين.',
+                  )}
+            </Note>
+          </Modal>
+        )}
         {failed && (
           <Modal
             title={t('Couldn’t save', 'تعذّر الحفظ')}
@@ -621,7 +727,7 @@ function Palette({ dismiss }: { dismiss: () => void }) {
         action: () => go('orgs', s.id),
       })),
     );
-  if (role !== 'admin' && (role !== 'delegate' || data.delegate))
+  if (role !== 'admin' && role !== 'group' && (role !== 'delegate' || data.delegate))
     entries.unshift(
       ...data.placements
         .filter((p) =>

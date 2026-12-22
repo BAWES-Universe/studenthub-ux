@@ -1,3 +1,6 @@
+import type { CertificateBook } from './Certificate';
+import type { DocumentBook } from './documentStatus';
+import type { Ledger } from './period';
 import { createContext, useContext } from 'react';
 import {
   candidateById,
@@ -8,7 +11,7 @@ import {
   type Candidate,
 } from '../../data/mockData';
 import type { FinanceState } from './Finance';
-export type Role = 'worker' | 'staff' | 'employer' | 'delegate' | 'support' | 'admin' | 'finance';
+export type Role = 'worker' | 'staff' | 'employer' | 'delegate' | 'support' | 'admin' | 'finance' | 'group';
 export type Screen = string;
 export type Pair = [string, string];
 export type Placement = {
@@ -42,6 +45,9 @@ export type Placement = {
   correction?: string;
   proposed?: number;
   shiftDate?: string;
+  previousOffer?: { rate: number; unit: Placement['unit'] };
+  response?: string;
+  fee?: number;
 };
 export type Entry = { id: string; role: Role; subject: string; message: Pair };
 export interface State {
@@ -60,9 +66,30 @@ export interface State {
   events: Entry[];
   delegate: boolean;
   finance?: FinanceState;
+  revision?: string;
+  epoch?: string;
+  correspondence?: Record<string, { text: string; date: string; assisted: boolean; role: Role }[]>;
+  documents?: DocumentBook;
+  certificates?: CertificateBook;
+  ledger?: Ledger;
+  jobWindows?: Record<string, { start: string; end: string; deadline?: string }>;
+  interviews?: Record<
+    string,
+    {
+      date: string;
+      time: string;
+      by: Role;
+      status: 'scheduled' | 'confirmed' | 'unavailable' | 'cancelled';
+    }[]
+  >;
   saved: string[];
   picked: string[];
-  applications: { candidateId: string; requestId: string }[];
+  applications: {
+    candidateId: string;
+    requestId: string;
+    note?: string;
+    status?: 'shortlisted' | 'rejected';
+  }[];
 }
 export const named = (o: { nameEn: string; nameAr: string }, ar: boolean) => (ar ? o.nameAr : o.nameEn);
 export function when(iso: string, ar: boolean) {
@@ -74,7 +101,7 @@ export function when(iso: string, ar: boolean) {
     timeZone: 'UTC',
   }).format(new Date(iso));
 }
-export const money = (f: number) => (f / 1000).toFixed(3) + ' KWD';
+export const money = (f: number) => (Math.round(f) / 1000).toFixed(3) + ' KWD';
 export const digits = (s: string) =>
   s
     .trim()
@@ -85,7 +112,9 @@ export const eligible = (p: Candidate) => p.idCardStatus === 'Verified' && !p.as
 export const remaining = (_d: State, r: WorkRequest) => Math.max(0, r.headcount - r.filled);
 export const hoursPay = (p: Placement) =>
   Math.round((p.unit === 'hour' ? p.hours : 1) * p.rate) + p.adjustment;
-export const charge = (p: Placement) => Math.round((p.unit === 'hour' ? p.hours : 1) * p.bill);
+export const labor = (p: Placement) => Math.round((p.unit === 'hour' ? p.hours : 1) * p.bill);
+export const feeFor = (p: Placement) => (p.hours > 0 ? (p.fee ?? 0) : 0);
+export const charge = (p: Placement) => labor(p) + feeFor(p);
 export function makePlacement(
   id: string,
   candidateId: string,
@@ -100,6 +129,7 @@ export function makePlacement(
     candidateId,
     requestId,
     rate,
+    fee: unit === 'hour' ? fils(payTerms.find((x) => x.requestId === requestId)?.transferCostKwd ?? '0') : 0,
     bill,
     unit,
     stage,
@@ -156,6 +186,7 @@ export const roleLabels: Record<Role, Pair> = {
   delegate: ['Delegate', 'المندوب'],
   support: ['Support', 'الدعم'],
   admin: ['Admin', 'الإدارة'],
+  group: ['Group office', 'إدارة المجموعة'],
   finance: ['Finance', 'المالية'],
 };
 export const labels: Record<Placement['stage'], Pair> = {
@@ -179,6 +210,7 @@ export interface Hub {
   ar: boolean;
   role: Role;
   screen: Screen;
+  active?: boolean;
   detail: string;
   data: State;
   person: Candidate;

@@ -1,3 +1,4 @@
+import { labor, feeFor } from './hub';
 import {
   candidateById,
   clientInvoices,
@@ -48,7 +49,7 @@ export type Line = {
 export const decimal = (amount: number) => (amount / 1000).toFixed(3);
 export function parseKwd(raw: string) {
   const value = digits(raw).replace('−', '-');
-  if (!/^[+-]?\d{1,7}(\.\d{1,3})?$/.test(value)) return null;
+  if (!/^[+-]?\d{1,10}(\.\d{1,3})?$/.test(value)) return null;
   const [whole, fraction = ''] = value.replace(/^[+-]/, '').split('.');
   return (Number(whole) * 1000 + Number(fraction.padEnd(3, '0'))) * (value.startsWith('-') ? -1 : 1);
 }
@@ -190,8 +191,11 @@ export function bills(data: State): Bill[] {
             sourceIds: [request.id, p.id],
             quantity,
             price: p.bill,
-            amount,
+            amount: labor(p),
           },
+          ...(feeFor(p)
+            ? [{ sourceIds: [p.id, 'FEE'], quantity: 1, price: feeFor(p), amount: feeFor(p) }]
+            : []),
         ],
       };
     });

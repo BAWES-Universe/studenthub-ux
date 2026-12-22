@@ -1,3 +1,6 @@
+import { ReviseOffer } from './Job';
+import { CertificatePanel } from './Certificate';
+import { DocumentReview } from './DocumentReview';
 import { useState } from 'react';
 import { payTerms, storeById, workRequests, type Candidate, type WorkRequest } from '../../data/mockData';
 import {
@@ -44,8 +47,8 @@ function Offer({ person, request, record }: { person: Candidate; request: WorkRe
   const canEdit = !existing && canWork;
   const canAssign = accepted && canWork && !!record.rate && !!record.bill;
   const invitation = () => {
-    if (!canEdit || !rate || !bill) return;
-    const id = record?.id ?? 'INV-W-' + String(data.placements.length + 1).padStart(3, '0');
+    if (!canEdit || !rate || !bill || (!sample && bill < rate)) return;
+    const id = record?.id ?? 'INV-W-' + crypto.randomUUID().slice(0, 12);
     const ok = save(
       ['Invited ' + person.nameEn + ' · ' + request.id, 'دعوة ' + person.nameAr + ' · ' + request.id],
       (draft) => {
@@ -57,6 +60,7 @@ function Offer({ person, request, record }: { person: Candidate; request: WorkRe
           previous.rate = rate;
           previous.bill = bill;
           previous.unit = unit;
+          previous.fee = unit === 'hour' ? Math.round(Number(sample?.transferCostKwd ?? 0) * 1000) : 0;
         } else {
           draft.placements.push(makePlacement(id, person.id, request.id, rate, bill, unit, 'invited'));
         }
@@ -130,6 +134,7 @@ function Offer({ person, request, record }: { person: Candidate; request: WorkRe
           </Chip>
         </div>
       )}
+      {record && pending && <ReviseOffer placement={record} />}
       {(!existing || accepted || pending) && !canWork && (
         <Note tone="amber">
           {person.assigned
@@ -177,6 +182,14 @@ function Offer({ person, request, record }: { person: Candidate; request: WorkRe
               />
             </Field>
           </div>
+          {!sample && rate > bill && (
+            <Note tone="amber">
+              {t(
+                'Manual billing must cover worker pay. Check the client rate.',
+                'تحقق من أن سعر العميل يغطي أجر العامل عند الإدخال اليدوي.',
+              )}
+            </Note>
+          )}
           {!rate || !bill ? (
             <Note tone="amber">
               {t(
@@ -201,7 +214,7 @@ function Offer({ person, request, record }: { person: Candidate; request: WorkRe
             </Note>
           )}
           <div className="row">
-            <Btn disabled={!rate || !bill} icon="check" onClick={invitation}>
+            <Btn disabled={!rate || !bill || (!sample && bill < rate)} icon="check" onClick={invitation}>
               {t('Confirm invitation', 'تأكيد الدعوة')}
             </Btn>
             <Btn kind="quiet" onClick={() => setEditing(false)}>
@@ -248,8 +261,10 @@ function Offer({ person, request, record }: { person: Candidate; request: WorkRe
 
 export function PeopleDetail({ person, toggle }: { person: Candidate; toggle: () => void }) {
   const { data, ar, t, close, save, detail } = useHub();
-  const [page, setPage] = useState('work');
-  const [target, setTarget] = useState(detail.split('~')[1] || workRequests[0].id);
+  const [page, setPage] = useState(detail.endsWith('~docs') ? 'documents' : 'work');
+  const [target, setTarget] = useState(
+    detail.endsWith('~docs') ? workRequests[0].id : detail.split('~')[1] || workRequests[0].id,
+  );
   const [note, setNote] = useState('');
   const request = data.requests.find((r) => r.id === target) ?? data.requests[0];
   const record = data.placements.find((p) => p.candidateId === person.id && p.requestId === request.id);
@@ -363,6 +378,8 @@ export function PeopleDetail({ person, toggle }: { person: Candidate; toggle: ()
               label={t('Certificates', 'الشهادات')}
               value={person.certificates.map((a) => optionLabel(a, ar)).join(' · ') || '—'}
             />
+            <DocumentReview candidateId={person.id} />
+            <CertificatePanel candidateId={person.id} />
             {reviewed ? (
               <Note tone="green">
                 {t(

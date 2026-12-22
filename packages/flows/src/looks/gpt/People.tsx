@@ -1,3 +1,4 @@
+import { withDocumentStatus, withStaffCertificates } from './documentStatus';
 import { useMemo, useState } from 'react';
 import { candidates, storeById, workRequests, staffSearchFilters, type Candidate } from '../../data/mockData';
 import { named, when, placed, remaining, useHub, type Placement } from './hub';
@@ -141,6 +142,7 @@ export default function People() {
   const [facets, setFacets] = useState<Facets>({});
   const [filter, setFilter] = useState<number | null>(null);
   const [shortOnly, setShortOnly] = useState(false);
+  const { active: visible } = useHub();
   const [comparing, compare] = useState(false);
   const [sort, setSort] = useState('match');
   const request = data.requests.find((x) => x.id === listing.id) ?? listing;
@@ -151,7 +153,8 @@ export default function People() {
   );
   const people = useMemo(
     () =>
-      candidates.map((person) => {
+      candidates.map((base) => {
+        const person = withStaffCertificates(data, withDocumentStatus(data, base));
         const assignment = data.placements.find((p) => p.candidateId === person.id && placed(p));
         const job = assignment && data.requests.find((r) => r.id === assignment.requestId);
         return job
@@ -164,7 +167,7 @@ export default function People() {
             }
           : person;
       }),
-    [data.placements, data.requests],
+    [data.placements, data.requests, data.documents, data.certificates],
   );
   const shortlist = people.filter((p) => data.shortlist.includes(p.id));
   const chosen = people.find((p) => p.id === detail.split('~')[0]);
@@ -400,7 +403,7 @@ export default function People() {
           )}
         </section>
       </div>
-      {filter !== null && !detail && (
+      {visible !== false && filter !== null && !detail && (
         <Modal
           title={
             <>
@@ -423,7 +426,9 @@ export default function People() {
           />
         </Modal>
       )}
-      {comparing && !detail && <Compare people={shortlist} close={() => compare(false)} remove={toggle} />}
+      {visible !== false && comparing && !detail && (
+        <Compare people={shortlist} close={() => compare(false)} remove={toggle} />
+      )}
       {detail &&
         (chosen ? (
           <PeopleDetail key={chosen.id} person={chosen} toggle={() => toggle(chosen.id)} />

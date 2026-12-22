@@ -158,6 +158,14 @@ export function PayDetail({ line, next }: { line: Line; next?: Line }) {
               </bdi>
             }
           />
+          {line.unit === 'month' && (
+            <Note>
+              {t(
+                'One payout shown. The fixture has no payout count or override. Confirm the schedule before real payroll.',
+                'دفعة واحدة في المثال. لا تتضمن البيانات عدد الدفعات أو تعديلها. راجع جدول الصرف.',
+              )}
+            </Note>
+          )}
           <KeyValue label={t('Base', 'الأساس')} value={<bdi>{money(line.base)}</bdi>} />
           <div className="between mf-total">
             <strong>

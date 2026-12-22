@@ -54,7 +54,25 @@ function Directory() {
         (s) =>
           s.companyId === company.id &&
           (matches ||
-            has(query, s.id, s.nameEn, s.nameAr, s.area, s.governorate, optionLabel(s.governorate, true))),
+            has(
+              query,
+              s.id,
+              s.nameEn,
+              s.nameAr,
+              s.area,
+              (
+                {
+                  Sharq: 'شرق',
+                  'Al Rai': 'الري',
+                  Salmiya: 'السالمية',
+                  Fahaheel: 'الفحيحيل',
+                  Jahra: 'الجهراء',
+                  'Sabah Al-Salem': 'صباح السالم',
+                } as Record<string, string>
+              )[s.area] ?? '',
+              s.governorate,
+              optionLabel(s.governorate, true),
+            )),
       );
       return { company, children, matches };
     })

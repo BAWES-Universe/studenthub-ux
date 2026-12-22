@@ -1,0 +1,37 @@
+.sg .sg-certificates {
+  padding-block: 10px;
+}
+.sg .sg-award {
+  width: 100%;
+  aspect-ratio: 1680/1188;
+  display: block;
+  border: 1px solid var(--line);
+  border-radius: 11px;
+  background: #fffdf9;
+  box-shadow: var(--shadow);
+}
+.sg .sg-edition {
+  padding: 16px;
+  background: linear-gradient(115deg, var(--paper), var(--pale));
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  gap: 12px;
+}
+.sg .sg-edition .row {
+  gap: 7px;
+}
+.sg .sg-series {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding-block: 8px;
+  border-top: 1px solid var(--line);
+  font-size: 13px;
+}
+.sg .sg-series > bdi {
+  color: var(--blue);
+  font-weight: 680;
+  background: var(--pale);
+  padding: 6px 9px;
+  border-radius: 9px;
+}

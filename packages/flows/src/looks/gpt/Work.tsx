@@ -1,3 +1,8 @@
+import { CertificatePanel } from './Certificate';
+import { DocumentReview, ExpiryQueue } from './DocumentReview';
+import { Interview } from './Interview';
+import { OwnHours } from './PeriodView';
+import { Onboarding } from './Operations';
 import { useState } from 'react';
 import { candidateById, storeById } from '../../data/mockData';
 import { useHub, roleLabels, labels, named, when, hoursPay, money, placed, type Placement } from './hub';
@@ -36,7 +41,52 @@ function Applications() {
                 <bdi>{r.id}</bdi> · {named(storeById(r.storeId)!, ar)}
               </div>
             </div>
-            <Chip tone="blue">{t(...labels[p?.stage || 'applied'])}</Chip>
+            <Chip tone="blue">
+              {p
+                ? t(...labels[p.stage])
+                : a.status === 'shortlisted'
+                  ? t('Shortlisted', 'ضمن القائمة المختصرة')
+                  : a.status === 'rejected'
+                    ? t('Rejected', 'مرفوض')
+                    : t(...labels.applied)}
+            </Chip>
+            {role === 'worker' && (
+              <Btn kind="line" small onClick={() => go('discover', r.id)}>
+                {t('Job details', 'تفاصيل الوظيفة')}
+              </Btn>
+            )}
+            <Interview request={r} who={a.candidateId} />
+            {role === 'staff' && a.note && <p className="small muted">{a.note}</p>}
+            {role === 'staff' &&
+              !p &&
+              (['shortlisted', 'rejected'] as const).map((status) => (
+                <Btn
+                  key={status}
+                  small
+                  kind="line"
+                  disabled={a.status === status}
+                  onClick={() =>
+                    save(
+                      [
+                        status === 'shortlisted' ? 'Application shortlisted' : 'Application rejected',
+                        status === 'shortlisted' ? 'اختير الطلب' : 'رُفض الطلب',
+                      ],
+                      (d) => {
+                        d.applications.find(
+                          (q) => q.candidateId === a.candidateId && q.requestId === r.id,
+                        )!.status = status;
+                        if (r.id === d.requests[0].id) {
+                          d.shortlist = d.shortlist.filter((id) => id !== a.candidateId);
+                          if (status === 'shortlisted') d.shortlist.push(a.candidateId);
+                        }
+                      },
+                      r.id,
+                    )
+                  }
+                >
+                  {status === 'shortlisted' ? t('Shortlist', 'ترشيح') : t('Reject', 'رفض')}
+                </Btn>
+              ))}
             {role === 'staff' ? (
               <Btn
                 kind="line"
@@ -56,6 +106,12 @@ function Applications() {
                     save(
                       ['Application withdrawn', 'تم سحب الطلب'],
                       (d) => {
+                        const key = r.id + '~' + person.id,
+                          log = d.interviews?.[key];
+                        if (log?.length && log[0].status !== 'cancelled')
+                          log.unshift({ ...log[0], status: 'cancelled', by: 'worker' });
+                        if (r.id === d.requests[0].id && a.status === 'shortlisted')
+                          d.shortlist = d.shortlist.filter((x) => x !== person.id);
                         d.applications = d.applications.filter(
                           (x) => x.requestId !== r.id || x.candidateId !== person.id,
                         );
@@ -179,6 +235,9 @@ function Worker() {
             </div>
           </Card>
         </div>
+        <Onboarding />
+        <DocumentReview candidateId={c.id} />
+        <CertificatePanel candidateId={c.id} />
       </Page>
     );
   }
@@ -200,13 +259,19 @@ function Worker() {
             {data.placements
               .filter((x) => x.candidateId === c.id)
               .map((x) => (
-                <Row key={x.id} p={x} />
+                <div key={x.id}>
+                  <Row p={x} />
+                  <Btn small kind="line" onClick={() => go('discover', x.requestId)}>
+                    {t('Job details', 'تفاصيل الوظيفة')}
+                  </Btn>
+                </div>
               ))}
           </Card>
           <Applications />
         </>
       ) : (
         <>
+          {pay && <OwnHours />}
           <div className="sg-work-split">
             <div className="stack">
               <Card className="stack">
@@ -412,6 +477,7 @@ function Queue() {
         {!rows.length && <p className="sg-logrow muted">{t('No matching cases.', 'لا حالات مطابقة.')}</p>}
       </Card>
       <Applications />
+      <ExpiryQueue />
     </Page>
   );
 }

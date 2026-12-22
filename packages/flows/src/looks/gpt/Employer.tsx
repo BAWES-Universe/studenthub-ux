@@ -1,3 +1,4 @@
+import { feeFor, labor } from './hub';
 import { useState, type FormEvent } from 'react';
 import {
   candidateById,
@@ -27,6 +28,7 @@ import { Avatar, Btn, Card, Chip, Field, I, KeyValue, Modal, Note, Page } from '
 import { normalize, optionLabel } from './filters';
 import './employer.css';
 
+import { Interview } from './Interview';
 const home = workRequests[0];
 const org = companyById(home.companyId)!;
 const branches = stores.filter((s) => s.companyId === org.id);
@@ -40,6 +42,9 @@ function choices(data: State, request: WorkRequest) {
   // Staff bookmarks belong to the main request. Acceptance adds a person to that request only.
   const ids = new Set([
     ...accepted.map((p) => p.candidateId),
+    ...data.applications
+      .filter((a) => a.requestId === request.id && a.status === 'shortlisted')
+      .map((a) => a.candidateId),
     ...(request.id === home.id ? data.shortlist : []),
   ]);
   return [...ids]
@@ -54,6 +59,9 @@ function NewRequest({ close }: { close: () => void }) {
   const allowed = branches.filter((x) => !delegate || x.id === home.storeId);
   const [store, setStore] = useState(home.storeId);
   const [job, setJob] = useState(home.role);
+  const [from, startTime] = useState(''),
+    [until, endTime] = useState(''),
+    [deadline, setDeadline] = useState('');
   const [count, setCount] = useState('1');
   const [start, setStart] = useState(home.startDate),
     [end, setEnd] = useState(home.endDate);
@@ -68,18 +76,22 @@ function NewRequest({ close }: { close: () => void }) {
     arab = titleAr.trim() || suggestion(true);
   const issue = !allowed.some((s) => s.id === store)
     ? t('Choose a store you manage.', 'اختر فرعًا تديره.')
-    : !/^[0-9]{1,3}$/.test(digits(count)) || headcount < 1
-      ? t('Enter a whole number between 1 and 999.', 'أدخل عددًا صحيحًا بين 1 و999.')
-      : !start || !end || start < demoToday || end < start
-        ? t(
-            'Choose dates from today, ending on or after the start.',
-            'اختر تاريخ بداية من اليوم وتاريخ نهاية يساويه أو يليه.',
-          )
-        : !selected.length
-          ? t('Choose at least one shift.', 'اختر وردية واحدة على الأقل.')
-          : !/[A-Za-z]/.test(en) || !/[ء-ي]/.test(arab)
-            ? t('Use English and Arabic for the two titles.', 'اكتب العنوانين بالإنجليزية والعربية.')
-            : '';
+    : !!from !== !!until ||
+        (from !== '' && from === until) ||
+        (deadline !== '' && (deadline > start || deadline < demoToday))
+      ? t('Check the shift window or application deadline.', 'راجع وقت الوردية وآخر موعد للتقديم.')
+      : !/^[0-9]{1,3}$/.test(digits(count)) || headcount < 1
+        ? t('Enter a whole number between 1 and 999.', 'أدخل عددًا صحيحًا بين 1 و999.')
+        : !start || !end || start < demoToday || end < start
+          ? t(
+              'Choose dates from today, ending on or after the start.',
+              'اختر تاريخ بداية من اليوم وتاريخ نهاية يساويه أو يليه.',
+            )
+          : !selected.length
+            ? t('Choose at least one shift.', 'اختر وردية واحدة على الأقل.')
+            : !/[A-Za-z]/.test(en) || !/[ء-ي]/.test(arab)
+              ? t('Use English and Arabic for the two titles.', 'اكتب العنوانين بالإنجليزية والعربية.')
+              : '';
   function create(e: FormEvent) {
     e.preventDefault();
     if (issue) {
@@ -101,7 +113,18 @@ function NewRequest({ close }: { close: () => void }) {
       shifts: selected,
       status: 'Open',
     };
-    if (save(['Requested workers · ' + en, 'طلب عمالة · ' + arab], (d) => d.requests.push(next), id)) close();
+    if (
+      save(
+        ['Requested workers · ' + en, 'طلب عمالة · ' + arab],
+        (d) => {
+          d.requests.push(next);
+          if (from || deadline)
+            (d.jobWindows ??= {})[id] = { start: from, end: until, deadline: deadline || undefined };
+        },
+        id,
+      )
+    )
+      close();
   }
   return (
     <Modal
@@ -160,6 +183,23 @@ function NewRequest({ close }: { close: () => void }) {
             />
           </Field>
         </div>
+        <div className="er-fields">
+          <Field label={t('From · optional', 'من · اختياري')}>
+            <input type="time" value={from} onChange={(e) => startTime(e.target.value)} />
+          </Field>
+          <Field label={t('Until · optional', 'إلى · اختياري')}>
+            <input type="time" value={until} onChange={(e) => endTime(e.target.value)} />
+          </Field>
+        </div>
+        <Field label={t('Application deadline · optional', 'آخر موعد للتقديم · اختياري')}>
+          <input
+            type="date"
+            min={demoToday}
+            max={start}
+            value={deadline}
+            onChange={(e) => setDeadline(e.target.value)}
+          />
+        </Field>
         <fieldset className="tight er-shifts">
           <legend>{t('Shifts', 'الورديات')}</legend>
           <div className="er-options">
@@ -245,6 +285,7 @@ function Candidates({ request }: { request: WorkRequest }) {
         };
         return (
           <article key={person.id} className="sg-card stack">
+            {role === 'employer' && <Interview request={request} who={person.id} />}
             <div className="between">
               <div className="row">
                 <Avatar candidate={person} size={42} />
@@ -548,6 +589,16 @@ function Statements({ account }: { account: string }) {
                 <bdi>{money(b.amount)}</bdi>
               </strong>
             </div>
+            {feeFor(p) > 0 && (
+              <KeyValue
+                label={t('Labour + proposed transfer fee', 'قيمة العمل + رسم التحويل المقترح')}
+                value={
+                  <bdi>
+                    {money(labor(p))} + {money(feeFor(p))}
+                  </bdi>
+                }
+              />
+            )}
             {p.stage === 'disputed' && (
               <Note tone="amber">
                 {t('On hold during the hours dispute.', 'متوقفة لحين تسوية الاعتراض على الساعات.')}

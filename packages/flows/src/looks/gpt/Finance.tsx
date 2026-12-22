@@ -504,6 +504,9 @@ function Statement({ bill }: { bill: Bill }) {
         )}
         {bill.lines.map((row) => (
           <section key={row.sourceIds.join(' ')} className="mf-calculation tight">
+            {row.sourceIds.includes('FEE') && (
+              <strong>{t('Proposed transfer fee', 'رسم التحويل المقترح')}</strong>
+            )}
             {row.who && <strong>{named(row.who, ar)}</strong>}
             <span className="muted small">
               <bdi>{row.sourceIds.join(' · ')}</bdi>
