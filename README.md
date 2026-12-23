@@ -6,6 +6,8 @@ It is a design sandbox beside the product. It never holds product code, real dat
 
 ## What is here now
 
+- **[`packages/flows/app/`](packages/flows/app/)**: **the StudentHub design everyone works on together**. Workers, companies and the team, English and Arabic, first day and full swing. Start with [`docs/ROUNDS.md`](docs/ROUNDS.md) (how to help), [`docs/BAR.md`](docs/BAR.md) (what good means) and [`docs/REFERENCES.md`](docs/REFERENCES.md) (what we learn from others).
+- **`tools/ux-check.mjs`** and **`tools/ux-flows.mjs`**: open every page and walk the main journeys in a real browser.
 - **`packages/flows/`**: a small web app (Vite 7, React 19, Tailwind 4) with a start page listing three competing looks: **GPT**, **StudentHub (Grok Bot)** and **Muse**. Each look has its own folder under `packages/flows/src/looks/`.
 - **`packages/flows/src/data/mockData.ts`**: the one shared fake data file (made-up Kuwaiti candidates, companies, stores, work requests, invitations, pay terms, hours and invoices, plus the 28 staff search filters of the legacy staff portal). Every look reads from it, so looks are compared on the same content.
 - **`AGENTS.md`**: the rules for everyone who contributes.
@@ -15,7 +17,7 @@ Shared design tokens, a component library and Storybook come later, after Khalid
 
 ## Open a live preview
 
-- Latest from `main`: <https://bawes-universe.github.io/studenthub-ux/>
+- Latest from `main`: <https://bawes-universe.github.io/studenthub-ux/>, and the design at <https://bawes-universe.github.io/studenthub-ux/app/>
 - Each pull request gets its own preview at `https://bawes-universe.github.io/studenthub-ux/pr-<number>/`. The link is posted as a comment on the pull request, so you can open it on your phone with nothing to install.
 
 ## Run it locally

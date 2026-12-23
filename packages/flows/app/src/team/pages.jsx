@@ -1,0 +1,1322 @@
+import { useEffect } from 'react';
+import { css } from '../css';
+import { AREAS, CO, DAYS, HOURS, ISSUES, P, REQS, ROLES, SKILLS, ST, UNIS, stKeys } from '../data/data';
+import {
+  Fig,
+  JobPic,
+  C,
+  Chip,
+  Dots,
+  Face,
+  Ic,
+  Pane,
+  Roll,
+  S,
+  Week,
+  ar,
+  area,
+  calm,
+  dt,
+  draw,
+  dshort,
+  first,
+  go,
+  kwd,
+  morph,
+  nm,
+  num,
+  patText,
+  span,
+  t,
+  toast,
+  up,
+} from '../ui';
+import { reqMatches, share } from '../company/pages';
+import { open } from '../kit';
+import { FOK, PayNav, PersonLinks, flOn } from './sheets';
+
+/* ---------- the StudentHub team: Requests, People, Hours ---------- */
+export const Requests = () => {
+  const r = REQS.find((x) => x.id === S.req) || REQS[0],
+    ms = reqMatches(r),
+    sent = r.asked || [];
+  const pickP = (id) =>
+    up(() => {
+      r.list = r.list.includes(id) ? r.list.filter((x) => x !== id) : [...r.list, id];
+    });
+  const doShare = () => {
+    morph(() => share(r));
+    toast(
+      r.mine
+        ? t('Shared. Dana Group can choose now.')
+        : t('Shared with {c}', {
+            c: nm(CO[r.co]),
+          }),
+      r.mine ? () => go('staffing') : null,
+      t('See their side'),
+    );
+    if (!r.mine) {
+      const ids = r.list.slice(0, r.n - r.yes.length);
+      ids.forEach((id, i) =>
+        setTimeout(
+          () =>
+            morph(() => {
+              r.yes.push(id);
+              r.list = r.list.filter((x) => x !== id);
+              if (!r.list.length) r.shared = false;
+            }),
+          2600 + i * 1100,
+        ),
+      );
+    }
+  };
+  const need = REQS.filter((x) => x.yes.length < x.n).length;
+  return (
+    <>
+      <div className="head">
+        <h1 className="grow">
+          {need > 1
+            ? t('{n} requests still need people', {
+                n: need,
+              })
+            : need
+              ? t('One request still needs people')
+              : t('Every request is filled')}
+        </h1>
+        <button className="btn pale" onClick={() => open('reqedit', null)}>
+          <Ic n="plus" />
+          {t('A request for a company')}
+        </button>
+      </div>
+      <div className="reqs">
+        <div>
+          {REQS.map((x) => (
+            <button
+              key={x.id}
+              className={'rq' + (x === r ? ' on' : '')}
+              onClick={() =>
+                morph({
+                  req: x.id,
+                })
+              }
+            >
+              <JobPic r={x.role} co={x.co} />
+              <span className="stackv">
+                <b className="big">{ar() ? ROLES[x.role] : x.role}</b>
+                <span className="sub sm">
+                  {nm(CO[x.co])}
+                  {C()}
+                  {area(x.area)}
+                </span>
+                <span
+                  className="row"
+                  style={{
+                    gap: '10px',
+                  }}
+                >
+                  <Dots n={x.n} on={x.yes.length} half={(x.asked || []).length} />
+                  <span className="sm sub">
+                    {x.yes.length === x.n ? t('Filled') : x.shared ? t('With the company') : t('Needs a shortlist')}
+                  </span>
+                </span>
+              </span>
+            </button>
+          ))}
+        </div>
+        <div key={r.id}>
+          <div
+            className="row wrap"
+            style={{
+              marginBottom: '20px',
+              gap: '20px',
+            }}
+          >
+            <div className="grow stackv">
+              <h2>
+                {t('{n} people from {d}', {
+                  n: r.n,
+                  d: dt(r.from),
+                })}
+              </h2>
+              <p className="sub">
+                {patText(r.pat)}
+                {C()}
+                {span(r.pat[0][1], r.pat[0][2])}
+                {C()}
+                {t('{r} KWD an hour', {
+                  r: kwd(r.rate),
+                })}
+              </p>
+            </div>
+            <div style={css('width:170px')}>
+              <Week
+                mini
+                blocks={r.pat.map((p, i) => ({
+                  id: i,
+                  d: p[0],
+                  s: p[1],
+                  e: p[2],
+                  co: r.co,
+                  kind: '',
+                }))}
+                label={patText(r.pat)}
+              />
+            </div>
+          </div>
+          <div
+            className="plan row wrap"
+            style={{
+              padding: '16px 18px',
+              borderRadius: '28px',
+              minHeight: '84px',
+              marginBottom: '14px',
+            }}
+          >
+            {r.list.length || r.yes.length ? (
+              <>
+                <div className="trayf">
+                  {[...r.yes, ...r.list].slice(0, 7).map((id) => (
+                    <Face key={id} p={P[id]} s="50" label={nm(P[id])} />
+                  ))}
+                </div>
+                <p
+                  className="grow"
+                  style={{
+                    paddingInlineStart: '16px',
+                  }}
+                >
+                  <b>
+                    {t('{n} on the shortlist', {
+                      n: r.list.length,
+                    })}
+                  </b>
+                  <br />
+                  <span className="sub sm">
+                    {t('{n} confirmed', {
+                      n: r.yes.length,
+                    })}
+                  </span>
+                </p>
+              </>
+            ) : (
+              <p className="grow sub">{t('Add people below, then share them with the company.')}</p>
+            )}
+            {r.yes.length < r.n && (
+              <button
+                className="btn hot small"
+                disabled={!r.list.length || r.shared || sent.length > 0}
+                onClick={doShare}
+              >
+                {r.shared ? t('Shared') : t('Share shortlist')}
+              </button>
+            )}
+          </div>
+          <button className="link" onClick={() => open('reqmore', r.id)}>
+            {t('Answers, interviews and changes')}
+            <Ic n="arrow" s="18" flip />
+          </button>
+          <h3
+            style={{
+              margin: '14px 0 6px',
+            }}
+          >
+            {t('Best matches')}
+          </h3>
+          {ms.slice(0, 8).map((p) => {
+            const on = r.list.includes(p.id);
+            return (
+              <div className="cand" key={p.id}>
+                <Face p={p} s="50" />
+                <div>
+                  <b>{nm(p)}</b>
+                  <p className="sub sm">
+                    {area(p.area)}
+                    {C()}
+                    {t('{n} shifts done, {o}% on time', {
+                      n: p.done,
+                      o: p.ontime,
+                    })}
+                  </p>
+                </div>
+                {r.shared ? (
+                  on && <span className="state">{t('Added')}</span>
+                ) : (
+                  <button className={'btn small ' + (on ? '' : 'pale')} aria-pressed={on} onClick={() => pickP(p.id)}>
+                    {on ? t('Added') : t('Add')}
+                  </button>
+                )}
+              </div>
+            );
+          })}
+        </div>
+      </div>
+    </>
+  );
+};
+
+/* one box: plain words become filters, anything left is a name */
+export const WORDS = [
+  ...Object.keys(SKILLS).map((k) => ['role', [k.toLowerCase(), SKILLS[k]], (p) => p.skills.includes(k), k, SKILLS[k]]),
+  ...Object.keys(AREAS).map((k) => ['store', [k.toLowerCase(), AREAS[k]], (p) => p.area === k, k, AREAS[k]]),
+  ...[
+    ['Mornings', 'mornings?', 'صباح'],
+    ['Evenings', 'evenings?', 'مساء'],
+    ['Weekends', 'weekends?', 'نهاية الأسبوع'],
+  ].map((k) => ['days', [k[1], k[2]], (p) => p.free.includes(k[0]), k[0], k[2]]),
+  ['from', ['not verified|unverified'], (p) => !p.verified, 'ID not checked', 'الهوية غير مفحوصة'],
+  ['from', ['verified', 'موثق'], (p) => p.verified, 'ID checked', 'الهوية مفحوصة'],
+  ['time', ['not working|unassigned', 'غير معين'], (p) => !p.active, 'Not working now', 'لا يعمل حاليا'],
+  ['time', ['working', 'يعمل'], (p) => p.active, 'Working now', 'يعمل حاليا'],
+  ...Object.keys(UNIS).map((k) => ['rate', [k.toLowerCase(), UNIS[k]], (p) => p.uni === k, k, UNIS[k]]),
+];
+export const search = (q) => {
+  let rest = ' ' + q.toLowerCase() + ' ';
+  const got = [];
+  WORDS.forEach((w) =>
+    w[1].forEach((x) => {
+      const m = new RegExp('(?:^|\\s)(' + x + ')(?=\\s|,)', 'i').exec(rest);
+      if (m) {
+        rest = rest.replace(m[0], ' ');
+        got.push(w);
+      }
+    }),
+  );
+  const over = /(\d+)\+? shifts?/.exec(rest);
+  if (over) {
+    rest = rest.replace(over[0], ' ');
+    got.push(['n', [], (p) => p.done >= +over[1], over[1] + '+ shifts', '+' + over[1]]);
+  }
+  const words = rest
+    .replace(/[,،]| (in|with|and|who|is|are|free|from|في|و) /g, ' ')
+    .split(/\s+/)
+    .filter(Boolean);
+  return {
+    got,
+    res: P.filter(
+      (p) =>
+        FOK(p) &&
+        got.every((g) => g[2](p)) &&
+        words.every((w) => (p.en + ' ' + p.ar + ' ' + p.code).toLowerCase().includes(w)),
+    ),
+  };
+};
+export const PersonMore = ({ p }) => {
+  const free = [];
+  for (let d = 0; d < 7; d++) {
+    if (d > 4 ? p.free.includes('Weekends') : p.free.includes('Mornings'))
+      free.push({
+        id: 'a' + d,
+        d,
+        s: 8,
+        e: 14,
+      });
+    if (d > 4 ? p.free.includes('Weekends') : p.free.includes('Evenings'))
+      free.push({
+        id: 'b' + d,
+        d,
+        s: d > 4 ? 14 : 16,
+        e: 23,
+      });
+  }
+  return (
+    <>
+      <div
+        className="row"
+        style={{
+          gap: '18px',
+          marginBottom: '20px',
+        }}
+      >
+        <Face p={p} s="92" />
+        <div className="stackv">
+          <h2>{nm(p)}</h2>
+          <p className="sub">
+            {p.code}
+            {C()}
+            {area(p.area)}
+          </p>
+          <p className="state">
+            {p.verified ? (
+              <>
+                <Ic n="shield" s="19" />
+                {t('ID checked')}
+              </>
+            ) : (
+              <>
+                <i className="pulse" />
+                {t('ID not checked yet')}
+              </>
+            )}
+          </p>
+        </div>
+      </div>
+      <div className="facts">
+        <div>
+          <span className="sub sm">{t('Shifts')}</span>
+          <b>{p.done}</b>
+        </div>
+        <div>
+          <span className="sub sm">{t('On time')}</span>
+          <b>{p.ontime}%</b>
+        </div>
+        <div>
+          <span className="sub sm">{t('An hour')}</span>
+          <b className="num">{kwd(p.rate)}</b>
+        </div>
+      </div>
+      <h3
+        style={{
+          marginBottom: '9px',
+        }}
+      >
+        {t('Free')}
+      </h3>
+      <Week
+        mini
+        blocks={free.map((f) => ({
+          ...f,
+          co: 'burgan',
+          kind: '',
+        }))}
+        label={p.free.join(', ')}
+      />
+      <div
+        style={{
+          display: 'grid',
+          gridTemplateColumns: 'repeat(7,1fr)',
+          textAlign: 'center',
+          margin: '6px 0 20px',
+        }}
+        className="sm sub"
+      >
+        {DAYS.map((_, d) => (
+          <span key={d}>{dshort(d)}</span>
+        ))}
+      </div>
+      <div
+        className="lines"
+        style={{
+          marginBottom: '20px',
+        }}
+      >
+        <div>
+          <span className="grow sub">{t('Good at')}</span>
+          <b>{p.skills.map((s) => (ar() ? SKILLS[s] : s)).join(ar() ? '، ' : ', ')}</b>
+        </div>
+        <div>
+          <span className="grow sub">{t('Studies at')}</span>
+          <b>{ar() ? UNIS[p.uni] : p.uni}</b>
+        </div>
+        <div>
+          <span className="grow sub">{t('Now')}</span>
+          <b>{p.active ? nm(CO[ST[p.store].co]) + C() + nm(ST[p.store]) : t('Not working now')}</b>
+        </div>
+      </div>
+      <h3
+        style={{
+          marginBottom: '10px',
+        }}
+      >
+        {t('Add to a request')}
+      </h3>
+      <div className="chips">
+        {REQS.filter((r) => r.yes.length < r.n).map((r, at_) => {
+          const on = r.list.includes(p.id) || r.yes.includes(p.id);
+          return (
+            <Chip
+              key={at_}
+              on={on}
+              onClick={() => {
+                if (r.shared || r.yes.includes(p.id)) return toast(t('That shortlist is already with the company'));
+                r.list = on ? r.list.filter((x) => x !== p.id) : [...r.list, p.id];
+                draw();
+                if (!on)
+                  toast(
+                    t('{n} is on the shortlist', {
+                      n: first(p),
+                    }),
+                    () =>
+                      go('requests', {
+                        req: r.id,
+                      }),
+                    t('Open'),
+                  );
+              }}
+            >
+              {ar() ? ROLES[r.role] : r.role}
+              {C()}
+              {nm(CO[r.co])}
+            </Chip>
+          );
+        })}
+      </div>
+      <PersonLinks p={p} />
+    </>
+  );
+};
+export const People = () => {
+  const { got, res } = search(S.q),
+    sel = Math.min(S.sel, res.length - 1),
+    p = res[sel],
+    wide = innerWidth > 1180;
+  const key = (e) => {
+    if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
+      e.preventDefault();
+      up({
+        sel: Math.max(0, Math.min(res.length - 1, sel + (e.key === 'ArrowDown' ? 1 : -1))),
+      });
+      const el = document.querySelector('.pr.on');
+      el &&
+        el.scrollIntoView({
+          block: 'nearest',
+        });
+    }
+    if (e.key === 'Enter' && p && !wide)
+      morph({
+        pane: 'p',
+      });
+  };
+  const tips = ar()
+    ? ['كاشير السالمية مساء', 'مبيعات نهاية الأسبوع', 'غير معين موثق']
+    : ['cashier in Salmiya evenings', 'sales weekends 40 shifts', 'verified not working'];
+  return (
+    <>
+      <h1 className="vh">{t('People')}</h1>
+      <div className="ppl">
+        <div>
+          <label className="find">
+            <Ic n="search" s="24" />
+            <input
+              id="q"
+              placeholder={t('Try “cashier in Salmiya evenings”')}
+              aria-label={t('Search people')}
+              value={S.q}
+              onChange={(e) =>
+                up({
+                  q: e.target.value,
+                  sel: 0,
+                  more: 40,
+                })
+              }
+              onKeyDown={key}
+              autoComplete="off"
+            />
+            {S.q && (
+              <button
+                aria-label={t('Clear')}
+                className="round"
+                onClick={() => {
+                  up({
+                    q: '',
+                    sel: 0,
+                  });
+                  document.getElementById('q').focus();
+                }}
+              >
+                <Ic n="x" />
+              </button>
+            )}
+          </label>
+          <div
+            className="row wrap understood"
+            style={{
+              margin: '16px 0 12px',
+              minHeight: '44px',
+              gap: '8px',
+            }}
+          >
+            <b
+              style={{
+                marginInlineEnd: '6px',
+              }}
+            >
+              {t(res.length === 1 ? '1 person' : '{n} people', {
+                n: res.length,
+              })}
+            </b>
+            {got.length
+              ? got.map((g, at_) => (
+                  <mark key={at_} className={'m-' + g[0]}>
+                    {ar() ? g[4] : g[3]}
+                  </mark>
+                ))
+              : tips.map((x, at_) => (
+                  <Chip
+                    key={at_}
+                    onClick={() =>
+                      up({
+                        q: x,
+                        sel: 0,
+                      })
+                    }
+                  >
+                    {x}
+                  </Chip>
+                ))}
+            <span
+              className="push row"
+              style={{
+                gap: '8px',
+              }}
+            >
+              <Chip
+                on={S.fullt}
+                onClick={() =>
+                  up({
+                    fullt: !S.fullt,
+                    sel: 0,
+                  })
+                }
+              >
+                {t('Full time')}
+              </Chip>
+              <Chip on={flOn() > 0} onClick={() => open('filters')}>
+                {flOn()
+                  ? t('{n} filters', {
+                      n: flOn(),
+                    })
+                  : t('Filters')}
+              </Chip>
+              <Chip onClick={() => open('addperson')}>{t('Add a person')}</Chip>
+            </span>
+          </div>
+          <div id="plist">
+            {res.slice(0, S.more).map((x, i) => (
+              <button
+                key={x.id}
+                className={'pr' + (i === sel && wide ? ' on' : '')}
+                onClick={() =>
+                  wide
+                    ? up({
+                        sel: i,
+                      })
+                    : morph({
+                        sel: i,
+                        pane: 'p',
+                      })
+                }
+              >
+                <Face p={x} s="44" />
+                <span>
+                  <b>{nm(x)}</b>
+                  <br />
+                  <span className="sub sm">{area(x.area)}</span>
+                </span>
+                <span className="c2 sub">{x.skills.map((s) => (ar() ? SKILLS[s] : s)).join(ar() ? '، ' : ', ')}</span>
+                <span className="c3 sub">{x.active ? nm(ST[x.store]) : t('Not working now')}</span>
+                <span className="end num">
+                  {x.ontime}%<br />
+                  <span className="sub sm">{t('on time')}</span>
+                </span>
+              </button>
+            ))}
+            {!res.length && (
+              <div className="win">
+                <h2>{t('Nobody matches all of that')}</h2>
+                <p className="sub">{t('Take one word out and try again.')}</p>
+              </div>
+            )}
+            {res.length > S.more && (
+              <button
+                className="btn pale"
+                style={{
+                  marginTop: '14px',
+                }}
+                onClick={() =>
+                  up({
+                    more: S.more + 60,
+                  })
+                }
+              >
+                {t('Show more')}
+              </button>
+            )}
+          </div>
+        </div>
+        {p && wide && (
+          <div
+            className="sticky"
+            key={p.id}
+            style={{
+              paddingTop: '8px',
+            }}
+          >
+            <PersonMore p={p} />
+          </div>
+        )}
+      </div>
+      {S.pane === 'p' && p && !wide && (
+        <Pane
+          title={nm(p)}
+          close={() =>
+            morph({
+              pane: false,
+            })
+          }
+        >
+          <PersonMore p={p} />
+        </Pane>
+      )}
+    </>
+  );
+};
+
+/* ---------- month end: 225 dots, one per assignment ---------- */
+export const KS = {
+  salmiya: 'light-dark(#34427f,#aab5ec)',
+  avenues: 'light-dark(#4354a5,#8391d8)',
+  sharq: 'light-dark(#8a97d4,#5b6bbf)',
+  city: 'light-dark(#2583ab,#a9dbf0)',
+  shuwaikh: 'light-dark(#7ac2e4,#4c9fc6)',
+};
+export const ORDER = stKeys.flatMap((k) => HOURS.filter((r) => P[r.id].store === k));
+export const openIssues = () => ISSUES.filter((x) => !x.fixed);
+export const load = () => {
+  up({
+    sheet: 'reading',
+  });
+  setTimeout(
+    () =>
+      up({
+        sheet: 'ready',
+      }),
+    calm.matches ? 0 : 2100,
+  );
+};
+export const settle = (x, h, extra, said) => {
+  const r = HOURS[x.row],
+    old = {
+      ...r,
+    };
+  morph(() => {
+    x.fixed = true;
+    Object.assign(
+      r,
+      {
+        h,
+        fixed: true,
+      },
+      extra,
+    );
+  });
+  toast(
+    said,
+    () =>
+      morph(() => {
+        x.fixed = false;
+        Object.keys(r).forEach((k) => delete r[k]);
+        Object.assign(r, old);
+        S.prepared = false;
+      }),
+    t('Undo'),
+  );
+};
+export const Fix = ({ x }) => {
+  const r = HOURS[x.row],
+    p = P[x.row],
+    n = first(p);
+  let title, vs, acts;
+  if (x.kind === 'high') {
+    title = t("{n}'s hours look too high", {
+      n,
+    });
+    vs = [
+      [t('Sheet'), x.sheet],
+      [t('Clock-in log'), x.log],
+    ];
+    acts = [
+      [
+        t('Use the log, {h} hours', {
+          h: num(x.log),
+        }),
+        x.log,
+      ],
+      [
+        t('Keep {h} hours', {
+          h: num(x.sheet),
+        }),
+        x.sheet,
+      ],
+    ];
+  }
+  if (x.kind === 'dup') {
+    title = t('{n} is on the sheet twice', {
+      n,
+    });
+    vs = [
+      [t('Row 1'), x.a],
+      [t('Row 2'), x.b],
+    ];
+    acts = [
+      [
+        t('Add them, {h} hours', {
+          h: num(x.a + x.b),
+        }),
+        x.a + x.b,
+      ],
+      [t('Use the first row only'), x.a],
+    ];
+  }
+  if (x.kind === 'zero') {
+    title = t('{n} has no hours on the sheet', {
+      n,
+    });
+    vs = [
+      [t('Sheet'), '–'],
+      [t('Clock-in log'), x.log],
+    ];
+    acts = [
+      [
+        t('Use the log, {h} hours', {
+          h: num(x.log),
+        }),
+        x.log,
+      ],
+      [t('Leave at zero'), 0],
+    ];
+  }
+  if (x.kind === 'rate') {
+    title = t("{n}'s rate changed on 15 December", {
+      n,
+    });
+    vs = [
+      [t('Until 14 Dec'), kwd(x.old)],
+      [t('From 15 Dec'), kwd(x.now)],
+    ];
+    acts = [
+      [
+        t('Pay each half at its own rate'),
+        r.h,
+        {
+          pay: +((x.old + x.now) / 2).toFixed(4),
+        },
+      ],
+      [t('Old rate all month'), r.h],
+    ];
+  }
+  if (x.kind === 'name') {
+    title = t('Is this the same person?');
+    vs = [
+      [t('Sheet'), ar() ? x.sheetAr : x.sheet],
+      [t('StudentHub'), nm(p)],
+    ];
+    acts = [
+      [t('Yes, match them'), r.h],
+      [t('No, leave this row out'), 0],
+    ];
+  }
+  const doIt = (i) =>
+    settle(
+      x,
+      acts[i][1],
+      acts[i][2],
+      t('{n}: {h} hours', {
+        n: nm(p),
+        h: num(acts[i][1]),
+      }),
+    );
+  useEffect(() => {
+    const k = (e) => {
+      if (/INPUT|TEXTAREA/.test(e.target.tagName) || S.palette) return;
+      if (e.key === '1') doIt(0);
+      if (e.key === '2') doIt(1);
+    };
+    addEventListener('keydown', k);
+    return () => removeEventListener('keydown', k);
+  }, []);
+  return (
+    <section className="fix">
+      <div className="row">
+        <Face p={p} s="60" />
+        <div>
+          <b>{nm(p)}</b>
+          <p
+            style={{
+              opacity: '.7',
+            }}
+            className="sm"
+          >
+            {nm(CO[ST[p.store].co])}
+            {C()}
+            {nm(ST[p.store])}
+          </p>
+        </div>
+      </div>
+      <h2
+        style={{
+          animationDelay: '40ms',
+        }}
+      >
+        {title}
+      </h2>
+      <div
+        className="vs"
+        style={{
+          animationDelay: '80ms',
+        }}
+      >
+        {vs.map((v, at_) => (
+          <div key={at_}>
+            <span
+              className="sm"
+              style={{
+                opacity: '.75',
+              }}
+            >
+              {v[0]}
+            </span>
+            <b className="num" style={css(x.kind === 'name' ? 'font-size:22px;line-height:1.25' : '')}>
+              {typeof v[1] === 'number' ? num(v[1]) : v[1]}
+            </b>
+          </div>
+        ))}
+      </div>
+      <div
+        className="acts"
+        style={{
+          animationDelay: '120ms',
+        }}
+      >
+        {acts.map((a, i) => (
+          <button key={i} onClick={() => doIt(i)}>
+            {a[0]}
+            <kbd className="only-l">{i + 1}</kbd>
+          </button>
+        ))}
+      </div>
+    </section>
+  );
+};
+export const pasteRows = (text) => {
+  const ch = [];
+  text.split(/\r?\n/).forEach((l) => {
+    const c = l.split(/\t|,|;/).map((x) => x.trim()),
+      h = parseFloat(c[c.length - 1]);
+    if (c.length < 2 || !(h >= 0)) return;
+    const p = P.find((p) =>
+      c.some(
+        (x) => x && (x.toLowerCase() === p.code.toLowerCase() || x.toLowerCase() === p.en.toLowerCase() || x === p.ar),
+      ),
+    );
+    if (p) ch.push([p.id, h]);
+  });
+  if (!ch.length)
+    return toast(t('No StudentHub names or IDs in that paste. Copy the name and hours columns together.'));
+  const old = ch.map(([id]) => [
+    id,
+    {
+      ...HOURS[id],
+    },
+  ]);
+  ch.forEach(([id, h]) =>
+    Object.assign(HOURS[id], {
+      h,
+      fixed: true,
+    }),
+  );
+  if (S.sheet === 'none') S.sheet = 'ready';
+  S.prepared = false;
+  draw();
+  toast(
+    t('{n} rows updated from your paste', {
+      n: ch.length,
+    }),
+    () => {
+      old.forEach(([id, o]) =>
+        Object.assign(
+          HOURS[id],
+          {
+            fixed: false,
+          },
+          o,
+        ),
+      );
+      draw();
+    },
+    t('Undo'),
+  );
+};
+export const Hours = () => {
+  const iss = openIssues(),
+    cur = iss[0],
+    ready = S.sheet !== 'none',
+    bad = new Set(iss.map((x) => x.row)),
+    tot = {};
+  useEffect(() => {
+    const f = (e) => {
+      if (/INPUT|TEXTAREA/.test(e.target.tagName) && !/[\n\t]/.test(e.clipboardData.getData('text'))) return;
+      e.preventDefault();
+      pasteRows(e.clipboardData.getData('text'));
+    };
+    addEventListener('paste', f);
+    return () => removeEventListener('paste', f);
+  }, []);
+  HOURS.forEach((r) => {
+    const k = P[r.id].store;
+    tot[k] = tot[k] || {
+      h: 0,
+      p: 0,
+      n: 0,
+    };
+    tot[k].h += r.h;
+    tot[k].p += r.h * r.pay;
+    tot[k].n++;
+  });
+  const rows = HOURS.filter(
+    (r) =>
+      (!S.rowsStore || P[r.id].store === S.rowsStore) &&
+      (!S.rowsQ || (P[r.id].en + P[r.id].ar + P[r.id].code).toLowerCase().includes(S.rowsQ.toLowerCase())),
+  );
+  const set = (r, v) => {
+    const h = parseFloat(v);
+    if (!(h >= 0) || h === r.h) return draw();
+    const o = {
+      ...r,
+    };
+    Object.assign(r, {
+      h,
+      fixed: true,
+    });
+    S.prepared = false;
+    draw();
+    toast(
+      t('{n}: {h} hours', {
+        n: nm(P[r.id]),
+        h: num(h),
+      }),
+      () => {
+        Object.assign(
+          r,
+          {
+            fixed: false,
+          },
+          o,
+        );
+        draw();
+      },
+      t('Undo'),
+    );
+  };
+  const title = !ready
+    ? t('225 people to pay for December')
+    : S.sheet === 'reading'
+      ? t('Matching people')
+      : iss.length
+        ? t('{a} matched, {b} to check', {
+            a: 225 - iss.length,
+            b: iss.length,
+          })
+        : S.prepared
+          ? t('December is ready for finance')
+          : t('All 225 are right');
+  return (
+    <>
+      <PayNav />
+      <div className="head">
+        <h1 className="grow">{title}</h1>
+      </div>
+      <div className="hz">
+        <div>
+          <div className={'field' + (S.sheet === 'ready' ? ' set' : '')}>
+            {ORDER.map((r, i) => (
+              <button
+                key={r.id}
+                style={{
+                  '--i': i,
+                  '--k': KS[P[r.id].store],
+                }}
+                className={
+                  !ready ? '' : bad.has(r.id) ? (cur && cur.row === r.id && S.sheet === 'ready' ? 'cur' : 'bad') : 'ok'
+                }
+                title={nm(P[r.id]) + (ready ? ', ' + num(r.h) : '')}
+                tabIndex={bad.has(r.id) ? 0 : -1}
+                aria-label={nm(P[r.id])}
+                onClick={() => {
+                  up({
+                    rowsQ: P[r.id].en,
+                    rowsStore: '',
+                  });
+                  document.getElementById('rows') &&
+                    document.getElementById('rows').scrollIntoView({
+                      behavior: 'smooth',
+                    });
+                }}
+              >
+                <Fig k={ready && !bad.has(r.id) ? 'on' : ''} />
+              </button>
+            ))}
+          </div>
+          <div className="sumr">
+            {stKeys.map((k, at_) => (
+              <button
+                key={at_}
+                style={{
+                  '--k': KS[k],
+                }}
+                onClick={() => {
+                  up({
+                    rowsStore: k,
+                    rowsQ: '',
+                  });
+                  document.getElementById('rows') &&
+                    document.getElementById('rows').scrollIntoView({
+                      behavior: 'smooth',
+                    });
+                }}
+              >
+                <span className="sm sub">{nm(ST[k])}</span>
+                <b>{ready ? kwd(tot[k].p) : '–'}</b>
+                <span className="sm sub">
+                  {ready
+                    ? t('{n} people, {h} hours', {
+                        n: tot[k].n,
+                        h: num(tot[k].h),
+                      })
+                    : t('{n} people', {
+                        n: tot[k].n,
+                      })}
+                </span>
+              </button>
+            ))}
+          </div>
+        </div>
+        {!ready ? (
+          <section className="drop">
+            <svg className="sheet" viewBox="0 0 300 250" aria-hidden="true">
+              <rect x="10" y="0" width="270" height="240" rx="14" fill="#fff" />
+              <rect x="10" y="0" width="270" height="34" rx="0" fill="#7ac2e4" />
+              {[0, 1, 2, 3, 4, 5].map((i, at_) => (
+                <g key={at_} transform={`translate(26 ${50 + i * 31})`}>
+                  <rect width={[84, 66, 92, 74, 58, 88][i]} height="11" rx="5.500" fill="#231f20" opacity=".8" />
+                  <rect x="120" width="44" height="11" rx="5.500" fill="#231f20" opacity=".25" />
+                  <rect x="196" width="36" height="11" rx="5.500" fill={i === 2 ? '#f2994a' : '#4354a5'} />
+                </g>
+              ))}
+            </svg>
+            <h2
+              style={{
+                fontSize: '30px',
+              }}
+            >
+              {t('Bring your Excel sheet')}
+            </h2>
+            <p>
+              {t('Copy the names and hours from the attendance file and paste them here. Everyone is matched for you.')}
+            </p>
+            <button className="btn hot" onClick={load}>
+              {t('Load the December sample')}
+            </button>
+          </section>
+        ) : cur && S.sheet === 'ready' ? (
+          <Fix x={cur} key={cur.row} />
+        ) : S.sheet === 'reading' ? (
+          <section
+            className="fix"
+            style={{
+              justifyContent: 'center',
+              alignItems: 'center',
+            }}
+          >
+            <i
+              className="pulse"
+              style={{
+                width: '34px',
+                height: '34px',
+              }}
+            />
+          </section>
+        ) : (
+          <section
+            className="fix"
+            style={{
+              background: 'var(--okbg)',
+            }}
+          >
+            <h2
+              style={{
+                fontSize: '34px',
+              }}
+            >
+              {S.prepared ? t('Sent to finance') : t('Nothing left to check')}
+            </h2>
+            <p
+              className="disp num"
+              style={{
+                fontSize: 'clamp(44px,5vw,64px)',
+              }}
+            >
+              <Roll v={Object.values(tot).reduce((a, x) => a + x.p, 0)} />
+            </p>
+            <p>
+              {S.prepared
+                ? t('Finance checks it and makes the bank file. Nobody has been paid yet.')
+                : t('KWD in pay, for 225 people in 5 stores')}
+            </p>
+            <div
+              style={{
+                marginTop: 'auto',
+              }}
+            >
+              {S.prepared ? (
+                <button className="btn pale" onClick={() => go('payout')}>
+                  {t('Go on to pay people')}
+                </button>
+              ) : (
+                <button
+                  className="btn hot"
+                  onClick={() => {
+                    morph({
+                      prepared: true,
+                    });
+                    toast(
+                      t('Sent to finance'),
+                      () =>
+                        morph({
+                          prepared: false,
+                        }),
+                      t('Undo'),
+                    );
+                  }}
+                >
+                  {t('Send to finance')}
+                </button>
+              )}
+            </div>
+          </section>
+        )}
+      </div>
+      {S.sheet === 'ready' && (
+        <section
+          id="rows"
+          style={{
+            marginTop: '56px',
+            scrollMarginTop: '90px',
+          }}
+        >
+          <div
+            className="row wrap"
+            style={{
+              marginBottom: '16px',
+            }}
+          >
+            <h2 className="grow full">{t('Every row')}</h2>
+            <label
+              className="find"
+              style={{
+                minHeight: '48px',
+                width: 'min(320px,100%)',
+              }}
+            >
+              <Ic n="search" />
+              <input
+                id="rowsq"
+                style={{
+                  height: '48px',
+                  fontSize: '16px',
+                }}
+                placeholder={t('Name or ID')}
+                aria-label={t('Name or ID')}
+                value={S.rowsQ}
+                onChange={(e) =>
+                  up({
+                    rowsQ: e.target.value,
+                  })
+                }
+              />
+            </label>
+          </div>
+          <div
+            className="chips"
+            style={{
+              marginBottom: '14px',
+            }}
+          >
+            <Chip
+              on={!S.rowsStore}
+              onClick={() =>
+                up({
+                  rowsStore: '',
+                })
+              }
+            >
+              {t('All stores')}
+            </Chip>
+            {stKeys.map((k, at_) => (
+              <Chip
+                key={at_}
+                on={S.rowsStore === k}
+                onClick={() =>
+                  up({
+                    rowsStore: k,
+                  })
+                }
+              >
+                {nm(ST[k])}
+              </Chip>
+            ))}
+          </div>
+          <table className="tbl">
+            <thead>
+              <tr>
+                <th>{t('Name')}</th>
+                <th className="o">{t('Store')}</th>
+                <th className="r">{t('Hours')}</th>
+                <th className="r o">{t('Rate')}</th>
+                <th className="r">{t('Pay')}</th>
+              </tr>
+            </thead>
+            <tbody>
+              {rows.slice(0, S.more).map((r) => (
+                <tr key={r.id} className={r.fixed ? 'ch' : ''}>
+                  <td>
+                    <span className="row">
+                      <Face p={P[r.id]} s="34" />
+                      {nm(P[r.id])}
+                    </span>
+                  </td>
+                  <td className="o sub">{nm(ST[P[r.id].store])}</td>
+                  <td className="r">
+                    <input
+                      inputMode="decimal"
+                      aria-label={t('Hours') + ' ' + nm(P[r.id])}
+                      key={r.h}
+                      defaultValue={num(r.h)}
+                      onBlur={(e) => set(r, e.target.value)}
+                      onKeyDown={(e) => {
+                        if (e.key === 'Enter' || e.key === 'ArrowDown' || e.key === 'ArrowUp') {
+                          e.preventDefault();
+                          const all = [...document.querySelectorAll('.tbl input')],
+                            n = all[all.indexOf(e.target) + (e.key === 'ArrowUp' ? -1 : 1)];
+                          n ? (n.focus(), n.select()) : e.target.blur();
+                        }
+                      }}
+                    />
+                  </td>
+                  <td className="r o sub">{kwd(r.pay)}</td>
+                  <td className="r">
+                    <b>{kwd(r.h * r.pay)}</b>
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+          {rows.length > S.more && (
+            <button
+              className="btn pale"
+              style={{
+                marginTop: '16px',
+              }}
+              onClick={() =>
+                up({
+                  more: S.more + 80,
+                })
+              }
+            >
+              {t('Show more')}
+            </button>
+          )}
+        </section>
+      )}
+    </>
+  );
+};

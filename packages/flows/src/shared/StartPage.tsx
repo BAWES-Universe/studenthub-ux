@@ -36,6 +36,18 @@ export function StartPage() {
           one. Only Khalid approves a look for production.
         </p>
 
+        <a
+          href="app/"
+          className="mt-6 flex flex-col rounded-lg border-2 border-[#4354a5] bg-[#e9f5fb] p-5 transition hover:bg-[#d3ecf7]"
+        >
+          <span className="text-xl font-semibold">The StudentHub design</span>
+          <span className="mt-1 text-sm">
+            One design every seat works on together: people who work, companies and the StudentHub team, in English and
+            Arabic.
+          </span>
+          <span className="mt-3 text-sm underline underline-offset-4">Open the design →</span>
+        </a>
+
         <section className="mt-6 grid gap-4 md:grid-cols-3">
           {looks.map((look) => (
             <a
