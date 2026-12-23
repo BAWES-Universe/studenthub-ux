@@ -2893,6 +2893,9 @@ kbd {
   height: 84px;
 }
 @media print {
+  body:has(.pane) #app > *:not(.pane) {
+    display: none !important;
+  }
   body * {
     visibility: hidden;
   }
@@ -2902,18 +2905,17 @@ kbd {
   }
   /* the whole sheet, however long, not only the part on screen */
   .pane {
-    position: absolute;
-    inset: 0 0 auto;
-    width: auto;
-    height: auto;
-    max-height: none;
-    overflow: visible;
-    transform: none;
-    animation: none;
+    position: static !important;
+    width: auto !important;
+    height: auto !important;
+    max-height: none !important;
+    overflow: visible !important;
+    transform: none !important;
+    animation: none !important;
     box-shadow: none;
   }
   .pin {
-    overflow: visible;
+    overflow: visible !important;
     max-height: none;
     container-type: normal;
   }
