@@ -60,6 +60,15 @@ const look = () => {
     (el.innerText || el.getAttribute('aria-label') || el.className || el.tagName).toString().trim().slice(0, 40);
   const over = document.documentElement.scrollWidth - innerWidth;
   if (over > 1) out.push(['Q2', `page is ${over}px too wide`]);
+  const bar = [...document.querySelectorAll('.bar .brand, .bar .who, .bar .tabs, .bar > .push')]
+    .filter((e) => e.getBoundingClientRect().width > 0)
+    .map((e) => [e.getBoundingClientRect(), e.className])
+    .sort((a, b) => a[0].left - b[0].left);
+  bar.forEach(([r, k], i) => {
+    if (i && r.left - bar[i - 1][0].right < 6) out.push(['Q2', `top line: "${bar[i - 1][1]}" runs into "${k}"`]);
+  });
+  const big = [...document.querySelectorAll('.field > *')].find((e) => e.getBoundingClientRect().width > 48);
+  if (big) out.push(['Q2', 'the picture of 225 people is not a small grid']);
   const pin = [...document.querySelectorAll('.pane .pin')].pop();
   if (pin && pin.scrollWidth - pin.clientWidth > 1)
     out.push(['Q2', `side pane is ${pin.scrollWidth - pin.clientWidth}px too wide`]);
@@ -124,7 +133,7 @@ let pages = 0,
   features = 0;
 for (const fresh of [false, true])
   for (const lang of ['en', 'ar'])
-    for (const width of [360, 390, 500, 1280, 1440]) {
+    for (const width of [360, 390, 500, 960, 1280, 1440]) {
       if (quick && (width === 360 || width === 1440)) continue;
       let page = await openApp(width, lang, fresh);
       const views = await page.evaluate(() =>
@@ -149,6 +158,12 @@ for (const fresh of [false, true])
             return out;
           }, v),
         );
+        if (v === 'hours' && !fresh) {
+          /* the same page with the sheet in it, which is what the team looks at all day */
+          await page.evaluate(() => sh.up({ sheet: 'ready' }));
+          await page.waitForTimeout(60);
+          report(where + ' with a sheet', await page.evaluate(look));
+        }
         if (shots) {
           mkdirSync(shots, { recursive: true });
           await page.screenshot({ path: join(shots, `${fresh ? 'first-day' : 'full'}-${v}-${width}-${lang}.png`) });

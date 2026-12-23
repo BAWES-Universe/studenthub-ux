@@ -32,11 +32,21 @@ import {
   up,
 } from '../ui';
 import { reqMatches, share } from '../company/pages';
-import { open } from '../kit';
+import { around, setHours, word } from '../data/more';
+import { Empty, open, said } from '../kit';
 import { FOK, PayNav, PersonLinks, flOn } from './sheets';
 
 /* ---------- the StudentHub team: Requests, People, Hours ---------- */
 export const Requests = () => {
+  if (!REQS.length)
+    return (
+      <Empty
+        egg={0}
+        a={t('No open requests')}
+        b={t('When a company asks for people, it lands here. You can also write one for them.')}
+        x={[[t('A request for a company'), () => open('reqedit', null), 'hot']]}
+      />
+    );
   const r = REQS.find((x) => x.id === S.req) || REQS[0],
     ms = reqMatches(r),
     sent = r.asked || [];
@@ -238,8 +248,8 @@ export const Requests = () => {
                     })}
                   </p>
                 </div>
-                {r.shared ? (
-                  on && <span className="state">{t('Added')}</span>
+                {r.shared && on ? (
+                  <span className="state">{t('Added')}</span>
                 ) : (
                   <button className={'btn small ' + (on ? '' : 'pale')} aria-pressed={on} onClick={() => pickP(p.id)}>
                     {on ? t('Added') : t('Add')}
@@ -330,11 +340,7 @@ export const PersonMore = ({ p }) => {
         <Face p={p} s="92" />
         <div className="stackv">
           <h2>{nm(p)}</h2>
-          <p className="sub">
-            {p.code}
-            {C()}
-            {area(p.area)}
-          </p>
+          <p className="sub">{[p.code, area(p.area)].filter(Boolean).join(C())}</p>
           <p className="state">
             {p.verified ? (
               <>
@@ -357,11 +363,11 @@ export const PersonMore = ({ p }) => {
         </div>
         <div>
           <span className="sub sm">{t('On time')}</span>
-          <b>{p.ontime}%</b>
+          <b>{p.done ? p.ontime + '%' : '–'}</b>
         </div>
         <div>
           <span className="sub sm">{t('An hour')}</span>
-          <b className="num">{kwd(p.rate)}</b>
+          <b className="num">{p.rate ? kwd(p.rate) : '–'}</b>
         </div>
       </div>
       <h3
@@ -401,11 +407,11 @@ export const PersonMore = ({ p }) => {
       >
         <div>
           <span className="grow sub">{t('Good at')}</span>
-          <b>{p.skills.map((s) => (ar() ? SKILLS[s] : s)).join(ar() ? '، ' : ', ')}</b>
+          <b>{p.skills.map(word).join(C()) || t('Not added yet')}</b>
         </div>
         <div>
           <span className="grow sub">{t('Studies at')}</span>
-          <b>{ar() ? UNIS[p.uni] : p.uni}</b>
+          <b>{word(p.uni) || t('Not added yet')}</b>
         </div>
         <div>
           <span className="grow sub">{t('Now')}</span>
@@ -427,7 +433,8 @@ export const PersonMore = ({ p }) => {
               key={at_}
               on={on}
               onClick={() => {
-                if (r.shared || r.yes.includes(p.id)) return toast(t('That shortlist is already with the company'));
+                if (r.yes.includes(p.id) || (r.shared && on))
+                  return toast(t('That shortlist is already with the company'));
                 r.list = on ? r.list.filter((x) => x !== p.id) : [...r.list, p.id];
                 draw();
                 if (!on)
@@ -602,11 +609,17 @@ export const People = () => {
                   <br />
                   <span className="sub sm">{area(x.area)}</span>
                 </span>
-                <span className="c2 sub">{x.skills.map((s) => (ar() ? SKILLS[s] : s)).join(ar() ? '، ' : ', ')}</span>
+                <span className="c2 sub">{x.skills.map((s) => word(s)).join(ar() ? '، ' : ', ')}</span>
                 <span className="c3 sub">{x.active ? nm(ST[x.store]) : t('Not working now')}</span>
                 <span className="end num">
-                  {x.ontime}%<br />
-                  <span className="sub sm">{t('on time')}</span>
+                  {x.done ? (
+                    <>
+                      {x.ontime}%<br />
+                      <span className="sub sm">{t('on time')}</span>
+                    </>
+                  ) : (
+                    <span className="sub sm">{t('Just joined')}</span>
+                  )}
                 </span>
               </button>
             ))}
@@ -683,33 +696,37 @@ export const load = () => {
     calm.matches ? 0 : 2100,
   );
 };
-export const settle = (x, h, extra, said) => {
-  const r = HOURS[x.row],
-    old = {
-      ...r,
-    };
+const putBack = (to, was) => {
+  Object.keys(to).forEach((k) => delete to[k]);
+  Object.assign(to, was);
+};
+/* a row and the question about it change together, and come back together */
+const kept = (ids) => {
+  const all = ids.flatMap((id) => [HOURS[id], ...ISSUES.filter((x) => x.row === id)]).map((x) => [x, { ...x }]);
+  return () => {
+    all.forEach(([x, was]) => putBack(x, was));
+    S.prepared = false;
+  };
+};
+export const settle = (x, h, extra, msg) => {
+  const undo = kept([x.row]);
   morph(() => {
     x.fixed = true;
-    Object.assign(
-      r,
-      {
-        h,
-        fixed: true,
-      },
-      extra,
-    );
+    Object.assign(HOURS[x.row], extra);
+    setHours(x.row, h);
   });
-  toast(
-    said,
-    () =>
-      morph(() => {
-        x.fixed = false;
-        Object.keys(r).forEach((k) => delete r[k]);
-        Object.assign(r, old);
-        S.prepared = false;
-      }),
-    t('Undo'),
-  );
+  said(msg, undo);
+};
+/* more than this in a month cannot be right: 7 hours a day, 6 days a week */
+const TOO_MANY = 180;
+/* someone typed or pasted hours. That answers a question about the hours; who it is and which rate are still open. */
+const typed = (id, h) => {
+  setHours(id, h);
+  ISSUES.filter((x) => x.row === id && !x.fixed).forEach((x) => {
+    if (x.kind === 'high' && h > TOO_MANY) x.sheet = h;
+    else if (/high|zero|dup/.test(x.kind)) x.fixed = true;
+  });
+  S.prepared = false;
 };
 export const Fix = ({ x }) => {
   const r = HOURS[x.row],
@@ -779,26 +796,25 @@ export const Fix = ({ x }) => {
     title = t("{n}'s rate changed on 15 December", {
       n,
     });
+    const [before, after] = around(x.row, 15);
     vs = [
-      [t('Until 14 Dec'), kwd(x.old)],
-      [t('From 15 Dec'), kwd(x.now)],
+      [t('Until 14 Dec, {h} hours', { h: num(before) }), kwd(x.old)],
+      [t('From 15 Dec, {h} hours', { h: num(after) }), kwd(x.now)],
     ];
     acts = [
       [
-        t('Pay each half at its own rate'),
+        t('Pay each day at its own rate, {k} KWD', { k: kwd(before * x.old + after * x.now) }),
         r.h,
-        {
-          pay: +((x.old + x.now) / 2).toFixed(4),
-        },
+        { paySplit: [x.old, x.now, 15] },
       ],
-      [t('Old rate all month'), r.h],
+      [t('Old rate all month, {k} KWD', { k: kwd(r.h * x.old) }), r.h],
     ];
   }
   if (x.kind === 'name') {
     title = t('Is this the same person?');
     vs = [
       [t('Sheet'), ar() ? x.sheetAr : x.sheet],
-      [t('StudentHub'), nm(p)],
+      ['StudentHub', nm(p)],
     ];
     acts = [
       [t('Yes, match them'), r.h],
@@ -823,7 +839,7 @@ export const Fix = ({ x }) => {
     };
     addEventListener('keydown', k);
     return () => removeEventListener('keydown', k);
-  }, []);
+  });
   return (
     <section className="fix">
       <div className="row">
@@ -902,39 +918,11 @@ export const pasteRows = (text) => {
   });
   if (!ch.length)
     return toast(t('No StudentHub names or IDs in that paste. Copy the name and hours columns together.'));
-  const old = ch.map(([id]) => [
-    id,
-    {
-      ...HOURS[id],
-    },
-  ]);
-  ch.forEach(([id, h]) =>
-    Object.assign(HOURS[id], {
-      h,
-      fixed: true,
-    }),
-  );
+  const undo = kept([...new Set(ch.map(([id]) => id))]);
+  ch.forEach(([id, h]) => typed(id, h));
   if (S.sheet === 'none') S.sheet = 'ready';
-  S.prepared = false;
   draw();
-  toast(
-    t('{n} rows updated from your paste', {
-      n: ch.length,
-    }),
-    () => {
-      old.forEach(([id, o]) =>
-        Object.assign(
-          HOURS[id],
-          {
-            fixed: false,
-          },
-          o,
-        ),
-      );
-      draw();
-    },
-    t('Undo'),
-  );
+  said(t('{n} rows updated from your paste', { n: ch.length }), undo);
 };
 export const Hours = () => {
   const iss = openIssues(),
@@ -962,6 +950,8 @@ export const Hours = () => {
     tot[k].p += r.h * r.pay;
     tot[k].n++;
   });
+  /* a store that opened this month has nobody to pay yet */
+  const paid = stKeys.filter((k) => tot[k]);
   const rows = HOURS.filter(
     (r) =>
       (!S.rowsStore || P[r.id].store === S.rowsStore) &&
@@ -970,32 +960,10 @@ export const Hours = () => {
   const set = (r, v) => {
     const h = parseFloat(v);
     if (!(h >= 0) || h === r.h) return draw();
-    const o = {
-      ...r,
-    };
-    Object.assign(r, {
-      h,
-      fixed: true,
-    });
-    S.prepared = false;
+    const undo = kept([r.id]);
+    typed(r.id, h);
     draw();
-    toast(
-      t('{n}: {h} hours', {
-        n: nm(P[r.id]),
-        h: num(h),
-      }),
-      () => {
-        Object.assign(
-          r,
-          {
-            fixed: false,
-          },
-          o,
-        );
-        draw();
-      },
-      t('Undo'),
-    );
+    said(t('{n}: {h} hours', { n: nm(P[r.id]), h: num(h) }), undo);
   };
   const title = !ready
     ? t('225 people to pay for December')
@@ -1018,7 +986,7 @@ export const Hours = () => {
       <div className="hz">
         <div>
           {/* a picture of everyone, not 225 tiny buttons: the ones that need you are asked about beside it, everyone is in the list below */}
-          <div className={'field' + (S.sheet === 'ready' ? ' set' : '')} role="img" aria-label={title}>
+          <div className={'field' + (S.sheet === 'ready' ? ' still' : '')} role="img" aria-label={title}>
             {ORDER.map((r, i) => (
               <span
                 key={r.id}
@@ -1033,7 +1001,7 @@ export const Hours = () => {
             ))}
           </div>
           <div className="sumr">
-            {stKeys.map((k, at_) => (
+            {paid.map((k, at_) => (
               <button
                 key={at_}
                 style={{
@@ -1227,7 +1195,7 @@ export const Hours = () => {
             >
               {t('All stores')}
             </Chip>
-            {stKeys.map((k, at_) => (
+            {paid.map((k, at_) => (
               <Chip
                 key={at_}
                 on={S.rowsStore === k}

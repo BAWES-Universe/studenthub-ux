@@ -1,5 +1,5 @@
-import { AREAS, CO, MAHA, P, ROLES, SKILLS, ST, UNIS, rng } from './data';
-import { ar, t } from '../ui';
+import { AREAS, CO, HOURS, MAHA, P, ROLES, SKILLS, ST, UNIS, rng } from './data';
+import { S, ar, t } from '../ui';
 
 /* More made-up records: the depth behind every person, company and payment. */
 export const R2 = rng(7),
@@ -58,6 +58,25 @@ export const word = (w) => {
   }
   return w;
 };
+/* the lists behind every form, edited on the Lists page */
+export const CATS = () => [
+  ['Areas', Object.keys(AREAS)],
+  ['Banks', Object.keys(L10.Bank)],
+  ['Nationalities', Object.keys(L10.Nationality)],
+  ['Universities', Object.keys(UNIS)],
+  ['Degrees', Object.keys(L10.Degree)],
+  ['Subjects', Object.keys(L10.Major)],
+  ['Skills', Object.keys(SKILLS)],
+  ['Tags', Object.keys(L10.Tag)],
+  ['Malls', Object.keys(L10.Mall)],
+  ['Brands', ['Dana Fashion', 'Burgan Books']],
+  ['Currencies', ['KWD']],
+];
+/* the choices a form offers: added ones are in, hidden ones are out, and what the record already says stays */
+export const opts = (n, held) =>
+  [...CATS().find((c) => c[0] === n)[1], ...(S.f['ct_' + n] || [])].filter(
+    (x) => !S.ok['hide' + n + x] || [].concat(held).includes(x),
+  );
 P.forEach((p, n) => {
   const y = R2();
   Object.assign(p, {
@@ -248,6 +267,7 @@ export const CORE = {
     next: '22 Dec',
     every: 'Every 14 days',
     contract: ['Fixed price', '1 Nov 2026', '31 Mar 2027'],
+    price: 2480,
     people: 31,
     state: 'Working with us',
   },
@@ -258,6 +278,7 @@ export const CORE = {
     next: '23 Dec',
     every: 'Every 14 days',
     contract: ['By the month', '1 Jun 2026', '31 May 2027'],
+    each: 152.125,
     people: 6,
     state: 'Working with us',
   },
@@ -354,3 +375,32 @@ export const INV = [
     no: 'DEMO-1111',
   },
 ];
+
+/* a month of someone's hours, day by day, newest first */
+export const byDay = (id) => {
+  const h = HOURS[id].h,
+    n = Math.max(3, Math.min(11, Math.round(h / 6)));
+  let l = h;
+  return Array.from({ length: n }, (_, i) => {
+    const x = i === n - 1 ? +l.toFixed(2) : +(h / n).toFixed(2);
+    l -= x;
+    return [21 - i * 2 > 0 ? 21 - i * 2 : 1, x];
+  });
+};
+/* the hours before a day of the month, and from it on */
+export const around = (id, day) => {
+  const from = byDay(id).reduce((a, [d, h]) => a + (d >= day ? h : 0), 0);
+  return [+(HOURS[id].h - from).toFixed(2), +from.toFixed(2)];
+};
+/* a rate that changed during the month: each day counts at its own rate. Returns what an hour comes to over the month. */
+export const blend = (id, old, now, day) => {
+  const [a, b] = around(id, day);
+  return a + b ? (a * old + b * now) / (a + b) : now;
+};
+/* every change of hours goes through here, so the pay follows */
+export const setHours = (id, h) => {
+  const r = HOURS[id];
+  Object.assign(r, { h, fixed: true });
+  if (r.paySplit) r.pay = blend(id, ...r.paySplit);
+  if (r.billSplit) r.bill = blend(id, ...r.billSplit);
+};

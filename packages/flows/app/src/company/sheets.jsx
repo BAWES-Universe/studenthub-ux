@@ -1,5 +1,5 @@
 import { css } from '../css';
-import { AREAS, BOARD, CO, HOURS, P, ST, TODAY, stKeys } from '../data/data';
+import { BOARD, CO, HOURS, NEWCO, P, ST, TODAY, stKeys } from '../data/data';
 import {
   CoLogo,
   Cover,
@@ -23,8 +23,29 @@ import {
   toast,
   up,
 } from '../ui';
-import { Bars, Facts, Form, Go, H, Li, Note, Pic, SHEETS, Sec, back, doit, mark, open, shut, val } from '../kit';
-import { CANS, CORE, INV, L10, MGR, word } from '../data/more';
+import {
+  Bars,
+  Facts,
+  Form,
+  Go,
+  H,
+  Li,
+  Note,
+  Pic,
+  SHEETS,
+  Sec,
+  back,
+  doit,
+  iso,
+  mark,
+  nextId,
+  open,
+  reads,
+  said,
+  shut,
+  val,
+} from '../kit';
+import { CANS, CORE, INV, MGR, byDay, opts, word } from '../data/more';
 import { dayName } from '../worker/pages';
 import { MEET, dec } from '../worker/sheets';
 import { EX, isGap, mine } from './pages';
@@ -279,18 +300,7 @@ SHEETS.worker = ({ a: id }) => {
 };
 SHEETS.hoursof = ({ a: id }) => {
   const p = P[id],
-    n = Math.max(3, Math.min(11, Math.round(HOURS[id].h / 6)));
-  let l = HOURS[id].h;
-  const xs = Array.from(
-    {
-      length: n,
-    },
-    (_, i) => {
-      const h = i === n - 1 ? +l.toFixed(2) : +(HOURS[id].h / n).toFixed(2);
-      l -= h;
-      return [21 - i * 2 > 0 ? 21 - i * 2 : 1, h];
-    },
-  );
+    xs = byDay(id);
   return (
     <>
       <H a={t('Hours by day')} b={nm(p)} pic={<Face p={p} s="56" />} />
@@ -467,7 +477,15 @@ SHEETS.staffof = ({ a: k }) => {
 };
 
 /* stores, managers, details */
-export const newStores = (c) => (S.f.stores && S.f.stores[c]) || [];
+export const newStores = (c) => stKeys.filter((k) => ST[k].co === c && ST[k].added);
+/* what the form says about a store is what every page shows */
+const keepStore = (k) => {
+  const s = ST[k],
+    was = (s.was = s.was || { en: s.en, ar: s.ar, area: s.area }),
+    name = val('store' + k, 'Name', was.en);
+  Object.assign(s, { en: name, ar: name === was.en ? was.ar : name, area: val('store' + k, 'Area', was.area) });
+};
+const coName = (c) => nm(S.fresh && c === 'dana' ? NEWCO : CO[c]);
 SHEETS.store = ({ a: k }) => {
   const s = ST[k],
     n = P.filter((p) => p.active && storeOf(p) === k).length,
@@ -476,9 +494,9 @@ SHEETS.store = ({ a: k }) => {
     <>
       <div className="banner">
         <Cover co={s.co} />
-        <h2>{val('store' + k, 'Name', nm(s))}</h2>
+        <h2>{nm(s)}</h2>
         <p>
-          {nm(CO[s.co])}
+          {coName(s.co)}
           {C()}
           {area(s.area)}
         </p>
@@ -487,7 +505,7 @@ SHEETS.store = ({ a: k }) => {
         x={[
           [t('People'), n],
           [t('Open shifts'), g.length],
-          [t('Open'), '7 – 12'],
+          [t('Open'), val('store' + k, 'Opens', '07:00') + ' – ' + val('store' + k, 'Closes', '23:59')],
         ]}
       />
       <Sec>
@@ -533,25 +551,32 @@ SHEETS.storeedit = ({ a: k }) => {
       <Form
         rec={!!s}
         id={'store' + (s ? k : 'new')}
-        done={s ? '' : t('Store added')}
+        sync={s ? () => keepStore(k) : undefined}
+        done={s ? undefined : ''}
         fields={[
           ['Name', s ? s.en : '', 'text', 'must'],
-          ['Area', s ? s.area : 'Salmiya', Object.keys(AREAS)],
-          ['Inside a mall', '', Object.keys(L10.Mall)],
+          ['Area', s ? s.area : 'Salmiya', opts('Areas', s && s.area)],
+          ['Inside a mall', '', opts('Malls', s && val('store' + k, 'Inside a mall'))],
           ['Address', s ? 'Block 9, Gulf Street' : '', 'text', 'must'],
           ['Opens', '07:00', 'time'],
           ['Closes', '23:59', 'time'],
           ['People must be here to clock in', false, 'yes'],
         ]}
-        then={(v) => {
-          if (!s) {
-            S.f.stores = {
-              ...S.f.stores,
-              [k.slice(4)]: [...newStores(k.slice(4)), v.Name],
-            };
-            S.f.storenew = undefined;
-          } else toast(t('Saved'));
-        }}
+        then={
+          s
+            ? undefined
+            : (v) => {
+                /* a real store from here on: it has a page, a row on the coverage board, and people can be asked for it */
+                const id = 'st' + nextId();
+                ST[id] = { co: k.slice(4), en: v.Name, ar: v.Name, area: v.Area, added: true };
+                stKeys.push(id);
+                S.f = { ...S.f, storenew: undefined, ['store' + id]: v };
+                said(t('Store added'), () => {
+                  stKeys.splice(stKeys.indexOf(id), 1);
+                  S.stack = S.stack.filter((x) => x.a !== id);
+                });
+              }
+        }
       />
     </>
   );
@@ -722,6 +747,7 @@ export const RATES = (c) =>
       ['Stocker', 2.6, 3.218],
     ],
   })[c];
+export const until = (c) => (S.ok['rn' + c] ? '31 Dec 2027' : reads(val('ct' + c, 'Ends on', CORE[c].contract[2])));
 SHEETS.contract = ({ a: c }) => {
   const k = CORE[c],
     type = val('ct' + c, 'How it is billed', k.contract[0]);
@@ -731,8 +757,8 @@ SHEETS.contract = ({ a: c }) => {
       <Facts
         x={[
           [t('Type'), t(type)],
-          [t('From'), k.contract[1]],
-          [t('Until'), S.ok['rn' + c] ? '31 Dec 2027' : k.contract[2]],
+          [t('From'), reads(val('ct' + c, 'Starts on', k.contract[1]))],
+          [t('Until'), until(c)],
         ]}
       />
       <p className="sub">{t(KIND[type])}</p>
@@ -804,8 +830,8 @@ SHEETS.contractedit = ({ a: c }) => (
       id={'ct' + c}
       fields={[
         ['How it is billed', CORE[c].contract[0], Object.keys(KIND)],
-        ['Starts on', '2026-01-01', 'date', 'must'],
-        ['Ends on', '2026-12-31', 'date', 'must'],
+        ['Starts on', iso(CORE[c].contract[1]), 'date', 'must'],
+        ['Ends on', iso(CORE[c].contract[2]), 'date', 'must'],
         ['Covers', 'All stores', ['All stores', 'One store', 'One person']],
         ['Signed file', '', 'file'],
       ]}
@@ -828,14 +854,16 @@ SHEETS.bill = ({ a: id }) => {
     s = invState(id),
     got = s === 'Paid' ? i.sum : i.got,
     ks = stKeys.filter((k) => ST[k].co === i.co),
-    parts = ks.length
-      ? ks.map((k, n) => [
-          nm(ST[k]),
-          n === ks.length - 1
-            ? i.sum - ks.slice(1).reduce((a) => a + +(i.sum / ks.length).toFixed(3), 0)
-            : +(i.sum / ks.length).toFixed(3),
-        ])
-      : RATES(i.co).map((r, n, a) => [word(r[0]), i.sum / a.length]);
+    parts = i.parts
+      ? i.parts
+      : ks.length
+        ? ks.map((k, n) => [
+            nm(ST[k]),
+            n === ks.length - 1
+              ? i.sum - ks.slice(1).reduce((a) => a + +(i.sum / ks.length).toFixed(3), 0)
+              : +(i.sum / ks.length).toFixed(3),
+          ])
+        : RATES(i.co).map((r, n, a) => [word(r[0]), i.sum / a.length]);
   return (
     <>
       <div className="bill" style={css('margin-bottom:22px')}>
@@ -863,7 +891,7 @@ SHEETS.bill = ({ a: id }) => {
       </div>
       <Sec h={t('What it covers')}>
         {parts.map((p, at_) => (
-          <Li key={at_} a={p[0]} end={kwd(p[1])} />
+          <Li key={at_} a={p[0]} b={p[2]} end={kwd(p[1])} />
         ))}
       </Sec>
       <Sec h={t('Payments')}>
@@ -873,7 +901,7 @@ SHEETS.bill = ({ a: id }) => {
       <Go
         x={[
           [t('Print or save as PDF'), () => print()],
-          [t('Download as Excel'), () => save_(i.no, [['Part', 'KWD'], ...parts])],
+          [t('Download as Excel'), () => save_(i.no, [['Part', 'KWD'], ...parts.map((p) => p.slice(0, 2))])],
           canEdit() &&
             s !== 'Paid' &&
             s !== 'Cancelled' && [t('Money arrived'), () => mark(id, 'paid', t('Marked as paid')), 'hot'],
@@ -1030,12 +1058,16 @@ SHEETS.notes = ({ a: k }) => {
   );
 };
 
+const peopleAt = (k) => {
+  const n = P.filter((p) => p.active && storeOf(p) === k).length;
+  return n ? t('{n} people', { n }) : t('New, nobody works here yet');
+};
 /* the company's own page */
 export const Company = () => (
   <>
     <div className="head">
       <div className="grow stackv">
-        <h1>{t('5 stores, one group')}</h1>
+        <h1>{t('{n} stores, one group', { n: stKeys.length })}</h1>
         <p className="sub">
           {t('{n} people from StudentHub work with you.', {
             n: P.filter((p) => p.active).length,
@@ -1069,18 +1101,13 @@ export const Company = () => (
                   return (
                     <Li
                       key={at_}
-                      a={val('store' + k, 'Name', nm(ST[k]))}
-                      b={t('{n} people', {
-                        n: P.filter((p) => p.active && storeOf(p) === k).length,
-                      })}
+                      a={nm(ST[k])}
+                      b={peopleAt(k)}
                       end={g ? <Dots n={g} /> : <Ic n="check" s="18" />}
                       f={() => open('store', k)}
                     />
                   );
                 })}
-              {newStores(c).map((n, at_) => (
-                <Li key={at_} a={n} b={t('New, nobody works here yet')} />
-              ))}
               <button onClick={() => open('storeedit', 'new:' + c)}>
                 <Ic n="plus" />
                 <b>{t('Add a store')}</b>

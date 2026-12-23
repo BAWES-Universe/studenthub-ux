@@ -2,8 +2,8 @@ import { css } from '../css';
 import { Back, C, Cover, JobPic, Face, Ic, S, ar, clock, ctx, go, kwd, morph, nm, t, toast } from '../ui';
 import { Empty, Facts, Form, Go, H, Li, Note, Pic, SHEETS, Sec, back, mark, open, val } from '../kit';
 import { JobMore, PASTD, dayName, job } from './pages';
-import { AREAS, CO, MAHA, P, ST, UNIS } from '../data/data';
-import { L10, word } from '../data/more';
+import { CO, MAHA, P, ST } from '../data/data';
+import { opts, word } from '../data/more';
 
 /* ---------- the worker: everything behind Today, Find work, Pay and Profile ---------- */
 /* a sample answer, or nothing for someone who has just joined */
@@ -197,9 +197,9 @@ SHEETS.about = () => (
         ['Phone', had('+965 5000 0000'), 'tel', 'must'],
         ['Date of birth', had('2006-05-14'), 'date'],
         ['Gender', had('Woman'), ['Woman', 'Man']],
-        ['Nationality', had('Kuwaiti'), Object.keys(L10.Nationality)],
+        ['Nationality', had('Kuwaiti'), opts('Nationalities', val('about', 'Nationality', had('Kuwaiti')))],
         ['Kuwaiti mother', had(true, false), 'yes'],
-        ['Home area', had('Salmiya'), Object.keys(AREAS)],
+        ['Home area', had('Salmiya'), opts('Areas', val('about', 'Home area', had('Salmiya')))],
         ['Street and block', had('Block 4, Street 12')],
         ['Driving licence', had(true, false), 'yes'],
         ['What you are looking for', had('Evening work near home, in a shop if possible.'), 'area'],
@@ -214,9 +214,13 @@ SHEETS.studies = () => (
       rec
       id="studies"
       fields={[
-        ['Studies at', had('Kuwait University'), Object.keys(UNIS)],
-        ['Degree', had('Bachelor'), Object.keys(L10.Degree)],
-        ['Subject', had('Marketing'), Object.keys(L10.Major)],
+        [
+          'Studies at',
+          had('Kuwait University'),
+          opts('Universities', val('studies', 'Studies at', had('Kuwait University'))),
+        ],
+        ['Degree', had('Bachelor'), opts('Degrees', val('studies', 'Degree', had('Bachelor')))],
+        ['Subject', had('Marketing'), opts('Subjects', val('studies', 'Subject', had('Marketing')))],
         ['Studying now', had(true, false), 'yes'],
         ['Finishes in', had('2028'), 'num'],
         ['Earlier work', had('Volunteer at the university book fair, 2025'), 'area'],
@@ -287,7 +291,7 @@ SHEETS.bank = () => (
       id="bank"
       done={t('Saved. We check it before the next payday.')}
       fields={[
-        ['Bank', had('Kuwait Demo Bank'), Object.keys(L10.Bank)],
+        ['Bank', had('Kuwait Demo Bank'), opts('Banks', val('bank', 'Bank', had('Kuwait Demo Bank')))],
         ['Name on the account', had('Noor Salem'), 'text', 'must'],
         ['IBAN', had('KW00 DEMO 0000 0000 0000 0000 4821'), 'text', 'must'],
       ]}

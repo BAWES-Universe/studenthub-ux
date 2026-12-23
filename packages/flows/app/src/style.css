@@ -296,6 +296,7 @@ button {
   view-transition-name: bar;
 }
 .brand {
+  flex: none;
   display: flex;
   align-items: center;
   gap: 9px;
@@ -1663,13 +1664,8 @@ main {
   animation: beat2 1.6s infinite;
   transform: scale(1.35);
 }
-.field.set > span {
+.field.still > span {
   transition-delay: 0s;
-}
-@media (hover: hover) {
-  .field button:hover {
-    transform: scale(1.5);
-  }
 }
 .sumr {
   display: grid;
@@ -2003,7 +1999,21 @@ kbd {
   z-index: 9;
 }
 
+@media (max-width: 1360px) {
+  .bar {
+    column-gap: 12px;
+  }
+  .tabs {
+    gap: 0;
+  }
+  .tabs button {
+    padding: 0 10px;
+  }
+}
 @media (max-width: 1180px) {
+  .brand .logo {
+    display: none;
+  }
   .ppl {
     grid-template-columns: minmax(0, 1fr);
   }

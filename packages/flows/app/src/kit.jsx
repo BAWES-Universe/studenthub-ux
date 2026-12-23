@@ -66,6 +66,8 @@ export const doit = (fn, undo, msg) => {
   morph(fn);
   toast(msg, () => morph(undo), t('Undo'));
 };
+/* for a change that is already made: say so, with the way back */
+export const said = (msg, undo) => toast(msg, () => morph(undo), t('Undo'));
 export const mark = (k, v, msg) => {
   const o = S.ok[k];
   doit(
@@ -180,18 +182,26 @@ export const reads = (v, type) => {
   return typeof v === 'string' && Array.isArray(type) ? word(v) : v;
 };
 
-/* One form for everything that can be edited.
+/* "5 Jan" or "1 Jan 2026" as a date field wants it. This season runs over a new year, so no year means the next one from July. */
+export const iso = (s) => {
+  const m = /^(\d{1,2}) ([A-Z][a-z]{2})[a-z]*(?: (\d{4}))?$/.exec(s || ''),
+    i = m ? MON.indexOf(m[2]) : -1;
+  return i < 0 ? '' : [m[3] || (i > 6 ? 2026 : 2027), String(i + 1).padStart(2, '0'), m[1].padStart(2, '0')].join('-');
+};
+/* One form for everything that can be edited. check(answers) returns what is wrong in words, or nothing.
    rec: this is something that already exists, so it opens as facts to read, with a Change button. Only a new thing opens as a form. */
 export const val = (id, k, d) => (S.f[id] && S.f[id][k] !== undefined ? S.f[id][k] : d);
-export const Form = ({ id, fields, save, done, then, sync, stay, rec: record }) => {
+export const Form = ({ id, fields, save, done, then, sync, check, stay, rec: record }) => {
   const [rec] = useState(record && !S.stack[S.stack.length - 1]?.edit);
   const [d, setD] = useState({}),
     filled = fields.some((f) => f[2] !== 'yes' && String(val(id, f[0], f[1]) || '').trim()),
     [edit, setEdit] = useState(!rec || !filled),
     [bad, setBad] = useState(false),
+    [wrong, setWrong] = useState(''),
     get = (k, v) => (d[k] !== undefined ? d[k] : val(id, k, v)),
     set = (k, v) => {
       setBad(false);
+      setWrong('');
       setD({
         ...d,
         [k]: v,
@@ -203,6 +213,8 @@ export const Form = ({ id, fields, save, done, then, sync, stay, rec: record }) 
     const o = S.f[id],
       v = {};
     fields.forEach((f) => (v[f[0]] = get(f[0], f[1])));
+    const no = check && check(v);
+    if (no) return setWrong(no);
     morph(() => {
       S.f = {
         ...S.f,
@@ -365,6 +377,11 @@ export const Form = ({ id, fields, save, done, then, sync, stay, rec: record }) 
           </label>
         );
       })}
+      {wrong && (
+        <p className="err" role="alert">
+          {wrong}
+        </p>
+      )}
       <div className="row">
         <button className="btn hot grow" type="submit">
           {save || t('Save')}

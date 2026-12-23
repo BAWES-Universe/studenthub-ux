@@ -6,18 +6,19 @@ import {
   HOURS,
   MAHA,
   ME,
+  MYSHIFTS,
   NEWCO,
   NEAR,
   P,
   REQS,
   ROLES,
-  SKILLS,
   ST,
   TODAY,
   WEEK,
   stKeys,
 } from '../data/data';
-import { Approve, LogBody, inScope, toApprove } from './sheets';
+import { Approve, LogBody, inScope, newStores, toApprove } from './sheets';
+import { word } from '../data/more';
 import { clash, overlap } from '../worker/pages';
 import {
   CoLogo,
@@ -52,21 +53,26 @@ import {
   up,
   useTick,
 } from '../ui';
-import { open } from '../kit';
+import { doit, open } from '../kit';
 
 /* ---------- the company's side: Coverage, Get people, Bills ---------- */
 export const dayRows = (d) => BOARD.filter((b) => b.d === d && inScope(b));
 export const isGap = (b) => b.status === 'open' || b.status === 'asked';
 export const roleOf = (b) => b.role || (ST[b.st].co === 'dana' ? 'Sales assistant' : 'Cashier');
 export const slot = (d, s) => (d > 4 ? 'Weekends' : s < 13 ? 'Mornings' : 'Evenings');
+/* who cannot take this shift: working at that time, or already asked to */
+const taken = (b) =>
+  new Set(
+    BOARD.filter((x) => x.d === b.d && x.id !== b.id && overlap(b.s, b.e, x.s, x.e)).flatMap((x) =>
+      x.p !== null ? [x.p] : x.status === 'asked' ? x.asked : [],
+    ),
+  );
 export const matches = (b) => {
-  const need = roleOf(b) === 'Sales assistant' ? 'Sales' : 'Cashier',
-    busy = new Set(
-      BOARD.filter((x) => x.d === b.d && x.id !== b.id && x.p !== null && overlap(b.s, b.e, x.s, x.e)).map((x) => x.p),
-    );
+  const skill = roleOf(b) === 'Sales assistant' ? 'Sales' : 'Cashier',
+    busy = taken(b);
   return P.filter(
     (p) =>
-      p.skills.includes(need) &&
+      p.skills.includes(skill) &&
       p.verified &&
       !busy.has(p.id) &&
       p.free.includes(slot(b.d, b.s)) &&
@@ -123,6 +129,12 @@ export const ask = (b, p) => {
   setTimeout(
     () => {
       if (b.status !== 'asked' || !b.asked.includes(p.id)) return;
+      /* they may have been given other hours while we waited */
+      if (BOARD.some((x) => x.d === b.d && x.id !== b.id && x.p === p.id && overlap(b.s, b.e, x.s, x.e))) {
+        b.asked = b.asked.filter((x) => x !== p.id);
+        if (!b.asked.length) b.status = 'open';
+        return draw();
+      }
       S.offers = S.offers.filter((o) => o.cover !== b.id);
       morph(() =>
         Object.assign(b, {
@@ -147,7 +159,7 @@ export const GapPane = ({ b }) => {
   const p = b.p !== null && P[b.p],
     next =
       dayRows(S.day).find((x) => x.status === 'open' && x.id !== b.id) ||
-      BOARD.find((x) => x.status === 'open' && x.id !== b.id);
+      BOARD.find((x) => x.status === 'open' && x.id !== b.id && inScope(x));
   const head = (
     <>
       <h2
@@ -236,25 +248,30 @@ export const GapPane = ({ b }) => {
             </button>
           ) : (
             <>
-              <button
-                className="btn pale grow"
-                onClick={() => {
-                  const old = {
-                    ...b,
-                  };
-                  morph(() =>
-                    Object.assign(b, {
-                      p: null,
-                      status: 'open',
-                      asked: [],
-                      my: b.my,
-                    }),
-                  );
-                  toast(t('Shift opened. Pick who to ask.'), () => morph(() => Object.assign(b, old)), t('Undo'));
-                }}
-              >
-                {t('Find someone else')}
-              </button>
+              {b.status !== 'in' && b.status !== 'done' && (
+                <button
+                  className="btn pale grow"
+                  onClick={() => {
+                    /* the same shift is in the worker's own week, so it leaves there too */
+                    const old = { my: undefined, ...b },
+                      at = MYSHIFTS.findIndex((m) => m.id === b.my || m.id === 'm' + b.id),
+                      theirs = at < 0 ? null : MYSHIFTS[at];
+                    doit(
+                      () => {
+                        if (theirs) MYSHIFTS.splice(at, 1);
+                        Object.assign(b, { p: null, status: 'open', asked: [], my: undefined });
+                      },
+                      () => {
+                        if (theirs) MYSHIFTS.splice(at, 0, theirs);
+                        Object.assign(b, old);
+                      },
+                      t('Shift opened. Pick who to ask.'),
+                    );
+                  }}
+                >
+                  {t('Find someone else')}
+                </button>
+              )}
               <button className="btn pale grow" onClick={() => open('worker', p.id)}>
                 {t('Open their page')}
               </button>
@@ -516,7 +533,7 @@ export const Coverage = () => {
     opens = rows.filter((b) => b.status === 'open'),
     asked = rows.filter((b) => b.status === 'asked'),
     late = rows.filter((b) => b.status === 'late'),
-    g = S.gap && BOARD.find((b) => b.id === S.gap);
+    g = S.gap && BOARD.find((b) => b.id === S.gap && inScope(b));
   const wait = toApprove(S.day).length,
     n = opens.length,
     title =
@@ -618,17 +635,32 @@ export const NUMS = {
   أربعة: 4,
   خمسة: 5,
 };
+/* "3 to 9 pm" and "من 3 إلى 9 مساء" both become [15, 21] */
+const hours = (m) => {
+  const f = (h, a) => (+h % 12) + (/pm|م/i.test(a) ? 12 : 0);
+  let e = f(m[4], m[6]) + (+m[5] || 0) / 60,
+    s = f(m[1], m[3] || (+m[1] < +m[4] || +m[4] === 12 ? m[6] : 'am')) + (+m[2] || 0) / 60;
+  if (e <= s) e = 24;
+  return [s, e];
+};
+/* a store is known by its name in either language, new ones too */
+const NAMES = (k) => [ST[k].en.replace(/^The /, ''), ST[k].ar].map((x) => x.toLowerCase());
+const aStore = {
+  exec: (s) => {
+    const low = s.toLowerCase(),
+      hit = stKeys
+        .flatMap((k) => NAMES(k).map((n) => [low.indexOf(n), n, k]))
+        .filter((x) => x[0] > -1 && x[1])
+        .sort((a, b) => b[1].length - a[1].length)[0];
+    return hit && Object.assign([s.substr(hit[0], hit[1].length)], { index: hit[0], k: hit[2] });
+  },
+};
 export const READ = [
+  ['time', /\b(?:from )?(\d{1,2})(?::(\d\d))?\s*(am|pm)?\s*(?:to|-|–)\s*(\d{1,2})(?::(\d\d))?\s*(am|pm)\b/i, hours],
   [
     'time',
-    /\b(?:from )?(\d{1,2})(?::(\d\d))?\s*(am|pm)?\s*(?:to|-|–)\s*(\d{1,2})(?::(\d\d))?\s*(am|pm)\b/i,
-    (m) => {
-      const f = (h, a) => (+h % 12) + (/pm/i.test(a) ? 12 : 0);
-      let e = f(m[4], m[6]) + (+m[5] || 0) / 60,
-        s = f(m[1], m[3] || (+m[1] < +m[4] || +m[4] === 12 ? m[6] : 'am')) + (+m[2] || 0) / 60;
-      if (e <= s) e = 24;
-      return [s, e];
-    },
+    /(?:من )?(\d{1,2})(?::(\d\d))?\s*(?:(صباحا|ص|مساء|م)ً?)?\s*(?:إلى|حتى|-|–)\s*(\d{1,2})(?::(\d\d))?\s*(?:في )?(?:ال)?(صباحا?|ص|مساء|م)ً?(?=[\s،,.]|$)/,
+    hours,
   ],
   ['rate', /(\d+\.\d+)(?:\s*(?:kwd|kd|دينار))?(?:\s*(?:an|per) hour|\s*في الساعة| ?\/ ?h(?:our)?)?/i, (m) => +m[1]],
   [
@@ -678,11 +710,7 @@ export const READ = [
             ? 'Barista'
             : 'Sales assistant'),
   ],
-  [
-    'store',
-    /salmiya|avenues|sharq|kuwait city|shuwaikh|السالمية|الأفنيوز|شرق|مدينة الكويت|الشويخ/i,
-    (m) => stKeys.find((k) => ST[k].en.toLowerCase().includes(m[0].toLowerCase()) || ST[k].ar === m[0]),
-  ],
+  ['store', aStore, (m) => m.k],
   [
     'n',
     /(?:^|\s)(\d{1,2}|one|two|three|four|five|six|eight|ten|an?|ثلاثة|أربعة|خمسة)(?=\s)/i,
@@ -738,7 +766,7 @@ export const EX = () =>
 export const AGAIN = () =>
   ar()
     ? [
-        '4 كاشير في مدينة الكويت، عطلة نهاية الأسبوع مساء، 2.750 في الساعة',
+        '4 كاشير في مدينة الكويت، عطلة نهاية الأسبوع من 3 إلى 9 مساء، 2.750 في الساعة',
         '2 مساعد مبيعات في الأفنيوز، أيام الأسبوع الصباح، 3.000 في الساعة',
       ]
     : [
@@ -747,8 +775,9 @@ export const AGAIN = () =>
         'One supervisor for Sharq, Sunday to Thursday 2 to 8 pm, 4.500 an hour',
       ];
 export const mine = () => REQS.find((r) => r.mine);
-export const reqMatches = (r) => {
-  const need = /Sales|Supervisor/.test(r.role)
+/* wider: the right skill and a checked ID, whatever hours they said they are free */
+export const reqMatches = (r, wider) => {
+  const skill = /Sales|Supervisor/.test(r.role)
       ? 'Sales'
       : /host/i.test(r.role)
         ? 'Events'
@@ -757,24 +786,42 @@ export const reqMatches = (r) => {
           : /Stock/.test(r.role)
             ? 'Stock'
             : 'Cashier',
-    w = r.pat.some((x) => x[0] > 4),
-    e = r.pat.some((x) => x[1] > 13);
+    free = new Set(
+      r.pat.flatMap(([d, s, e]) =>
+        d > 4 ? ['Weekends'] : [s < 13 && 'Mornings', (e > 17 || s >= 13) && 'Evenings'].filter(Boolean),
+      ),
+    );
   return P.filter(
     (p) =>
       p.id !== ME &&
       p.verified &&
-      p.skills.includes(need) &&
-      (!w || p.free.includes('Weekends')) &&
-      (!e || p.free.includes('Evenings')) &&
+      p.skills.includes(skill) &&
+      (wider || [...free].every((x) => p.free.includes(x))) &&
       !r.yes.includes(p.id),
   ).sort((a, b) => (b.area === r.area) - (a.area === r.area) || b.ontime - a.ontime);
 };
+/* how many places are still empty, and who on the shortlist can still be asked */
+export const need = (r) => r.n - r.yes.length;
+export const canAsk = (r) => r.list.filter((id) => !r.yes.includes(id) && !(r.asked || []).includes(id));
+/* enough people to fill every place, and two more to choose from */
+const add = (r, wider) => {
+  const more = reqMatches(r, wider)
+    .filter((p) => !r.list.includes(p.id))
+    .slice(0, Math.max(0, need(r) + 2 - canAsk(r).length))
+    .map((p) => p.id);
+  r.list = [...r.list, ...more];
+  return more.length;
+};
 export const share = (r) => {
-  if (!r.list.length)
-    r.list = reqMatches(r)
-      .slice(0, 4)
-      .map((p) => p.id);
+  if (!r.list.length) add(r);
   r.shared = true;
+};
+const moreFor = (r) => {
+  let n = 0;
+  morph(() => {
+    n = add(r) || add(r, true);
+  });
+  toast(n ? t('Maha added {n} more', { n }) : t('Nobody else has the right skill yet. Maha keeps looking.'));
 };
 export const sendBrief = (b) => {
   const r = {
@@ -821,6 +868,7 @@ export const invite = (r) => {
         morph(() => {
           r.yes.push(id);
           r.asked = r.asked.filter((x) => x !== id);
+          if (!r.asked.length) r.chosen = [];
         });
         if (r.yes.length === r.n)
           toast(
@@ -849,7 +897,7 @@ export const Staffing = () => {
     const ADD = {
       n: ['2 ', '4 '],
       role: ar() ? [' مساعد مبيعات', ' كاشير'] : [' sales assistants', ' cashiers'],
-      store: stKeys.map((k) => ' ' + nm(ST[k])),
+      store: stKeys.filter((k) => !S.fresh || !newStores('dana').length || ST[k].added).map((k) => ' ' + nm(ST[k])),
       days: ar() ? [' عطلة نهاية الأسبوع', ' أيام الأسبوع'] : [' weekends', ' weekdays'],
       time: ar() ? [' مساء', ' الصباح'] : [' evenings', ' mornings'],
       rate: [' 3.250', ' 2.750'],
@@ -1045,12 +1093,13 @@ export const Staffing = () => {
       </div>
     );
   }
-  const stage = r.yes.length === r.n ? 4 : r.yes.length || r.asked.length ? 3 : r.shared ? 2 : 1;
+  const left = need(r),
+    stage = left < 1 ? 4 : r.asked.length ? 3 : r.shared ? 2 : 1;
   const titles = {
     1: t('Maha is matching people'),
-    2: t('Pick {n} people', {
-      n: r.n,
-    }),
+    2: r.yes.length
+      ? t('{a} said yes, pick {n} more', { a: r.yes.length, n: left })
+      : t('Pick {n} people', { n: left }),
     3: t('Waiting for answers'),
     4: t('All {n} said yes', {
       n: r.n,
@@ -1109,12 +1158,12 @@ export const Staffing = () => {
                     animationDelay: `${i * 90}ms`,
                   }}
                   aria-pressed={on}
-                  disabled={stage > 2}
+                  disabled={stage > 2 || y}
                   onClick={() =>
                     up(() => {
                       r.chosen = on
                         ? r.chosen.filter((x) => x !== id)
-                        : r.chosen.length < r.n
+                        : r.chosen.length < left
                           ? [...r.chosen, id]
                           : r.chosen;
                     })
@@ -1133,9 +1182,7 @@ export const Staffing = () => {
                   </span>
                   <span className="stackv">
                     <b className="big">{nm(p)}</b>
-                    <span className="sub sm">
-                      {p.skills.map((s) => (ar() ? SKILLS[s] : s)).join(ar() ? '، ' : ', ')}
-                    </span>
+                    <span className="sub sm">{p.skills.map((s) => word(s)).join(ar() ? '، ' : ', ')}</span>
                     <span className="sm">
                       {t('{n} shifts done, {o}% on time', {
                         n: p.done,
@@ -1174,6 +1221,11 @@ export const Staffing = () => {
                       n: list(r.chosen.map((i) => first(P[i]))),
                     })
                   : t('Choose who to invite')}
+              </button>
+            )}
+            {stage === 2 && canAsk(r).length < left && (
+              <button className="btn pale" onClick={() => moreFor(r)}>
+                {t('Ask Maha for more people')}
               </button>
             )}
             {stage === 4 && (
@@ -1236,7 +1288,7 @@ export const Bills = () => {
         }}
       >
         {['dana', 'burgan'].map((c, at_) => {
-          const ks = stKeys.filter((k) => ST[k].co === c);
+          const ks = stKeys.filter((k) => ST[k].co === c && tot[k]);
           return (
             <section key={at_} className="bill">
               <CoLogo co={c} s={56} />

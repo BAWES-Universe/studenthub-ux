@@ -11,10 +11,12 @@ import { opt, start } from './ux-lib.mjs';
 
 const only = opt('--only');
 const { base, browser, stop } = await start();
-let failed = 0;
+let failed = 0,
+  ran = 0;
 
 const journey = async (name, { fresh, width = 1440, view = 'today' } = {}, steps) => {
   if (only && !name.toLowerCase().includes(only.toLowerCase())) return;
+  ran++;
   const ctx = await browser.newContext({ viewport: { width, height: 900 }, acceptDownloads: true });
   const page = await ctx.newPage();
   page.setDefaultTimeout(9000);
@@ -215,12 +217,14 @@ await journey(
     }
     await u.press('Send to finance', 'main');
     await u.press('Go on to pay people', 'main');
-    let off = '';
-    for (const answer of ['Use the contract rate', 'Release', 'Take it off this month', 'Try again']) {
+    let off = '',
+      less = '';
+    for (const answer of ['Use the contract rate', 'Release', 'off this month', 'Try again']) {
       const row = u.page.locator('main .lines button').first();
-      if (answer.startsWith('Take it off')) off = await row.locator('b').first().innerText();
+      if (answer.startsWith('off')) off = await row.locator('b').first().innerText();
       await row.click();
       await u.settle();
+      if (off && !less) less = (await u.page.locator('.pane .facts b').last().innerText()).trim();
       await u.press(answer);
       await u.page.keyboard.press('Escape');
       await u.settle();
@@ -230,7 +234,14 @@ await journey(
     const file = u.page.waitForEvent('download');
     await u.send();
     const rows = readFileSync(await (await file).path(), 'utf8');
-    if (rows.includes(off)) throw new Error(`${off} was taken off this month and is still in the bank file`);
+    if (
+      !rows.includes(`"${off}"`) ||
+      !rows
+        .split('\n')
+        .find((r) => r.includes(off))
+        ?.includes(`"${less}"`)
+    )
+      throw new Error(`${off} should get ${less} after the double payment, and the bank file says otherwise`);
     await u.press("Bring the bank's reply", 'main');
     await u.send();
     await u.sees('This is needed');
@@ -254,6 +265,141 @@ await journey('Find people by typing, then by filter', { view: 'people' }, async
   await u.gone('225 people');
 });
 
+await journey(
+  'A store you add has a page, a row on the board and a name Maha understands',
+  { view: 'company' },
+  async (u) => {
+    await u.press('Add a store', 'main');
+    await u.page.locator('.form input').first().fill('Mahboula');
+    await u.page.locator('.form label:has-text("Address") input').fill('Block 1, Coast Road');
+    await u.send();
+    await u.press('Mahboula', 'main');
+    await u.press('Name, address and hours');
+    await u.sees('Block 1, Coast Road');
+    await u.go('coverage');
+    await u.sees('Mahboula');
+    await u.go('bills');
+    await u.sees('December so far');
+    await u.go('staffing');
+    await u.page.locator('#brief').fill('6 cashiers for Mahboula, weekday mornings, 2.750 an hour');
+    await u.settle();
+    await u.sees('Maha has everything she needs');
+  },
+);
+
+await journey(
+  'Six people asked for, one says yes, and the rest can still be picked',
+  { view: 'staffing' },
+  async (u) => {
+    await u.page.locator('#brief').fill('6 cashiers for Kuwait City, weekends 3 to 9 pm, 2.750 an hour');
+    await u.press('Send to Maha', 'main');
+    await u.settle(7500);
+    const cards = await u.page.locator('.short .card').count();
+    if (cards < 6) throw new Error(`six places and only ${cards} people to pick from`);
+    await u.page.locator('.short .card').first().click();
+    await u.press('Invite', 'main');
+    await u.settle(2600);
+    await u.sees('1 said yes, pick 5 more');
+    await u.page.locator('.short .card').nth(1).click();
+    await u.press('Invite', 'main');
+  },
+);
+
+await journey(
+  'Someone asked for one shift is not offered another at the same time',
+  { view: 'coverage' },
+  async (u) => {
+    await u.page.evaluate(() => {
+      for (const id of ['t1', 't2'])
+        sh.BOARD.push({ id, d: 6, st: 'sharq', p: null, s: 17, e: 22, status: 'open', asked: [] });
+      sh.up({ day: 6, gap: 't1' });
+    });
+    await u.settle();
+    const who = await u.page.locator('.pane .cand b').nth(1).innerText();
+    await u.page.locator('.pane .cand button').nth(1).click();
+    await u.page.evaluate(() => sh.up({ gap: 't2' }));
+    await u.settle(300);
+    if ((await u.page.locator('.pane').innerText()).includes(who)) throw new Error(`${who} is offered both`);
+  },
+);
+
+await journey('Arabic hours are read as written', { view: 'staffing' }, async (u) => {
+  await u.page.locator('#brief').fill('4 كاشير في مدينة الكويت، عطلة نهاية الأسبوع من 3 إلى 9 مساء، 2.750 في الساعة');
+  await u.settle();
+  await u.sees('12 hours a week');
+});
+
+await journey('Changing a person changes them everywhere, and Undo puts it back', { view: 'people' }, async (u) => {
+  await u.open('pedit', 40);
+  await u.press('Change');
+  await u.page.locator('.form input').first().fill('Test Person');
+  await u.send();
+  await u.page.keyboard.press('Escape');
+  await u.page.locator('#q').fill('test person');
+  await u.settle();
+  await u.sees('1 person');
+  await u.page.locator('.toasts button:has-text("Undo")').click();
+  await u.settle();
+  await u.sees('Nobody matches all of that');
+});
+
+await journey('Someone the team adds is in the list', { fresh: true }, async (u) => {
+  await u.go('people');
+  await u.press('Add a person', 'main');
+  for (const [i, v] of ['Lina Test', 'lina@example.com', '+965 5000 0001'].entries())
+    await u.page.locator('.form input').nth(i).fill(v);
+  await u.send();
+  await u.sees('Lina Test');
+  await u.press('Lina Test', 'main');
+  await u.sees('ID not checked yet');
+});
+
+await journey('Looking as someone else leaves nothing behind', { view: 'people' }, async (u) => {
+  await u.open('actas', 9);
+  await u.page.locator('.form textarea').fill('They asked for help.');
+  await u.send();
+  await u.go('find');
+  await u.press('Apply with your profile', 'main');
+  await u.press('Stop', '.asbar');
+  const left = await u.page.evaluate(() => sh.S.applied.length);
+  if (left) throw new Error('an application made while looking as someone else is still there');
+});
+
+await journey('No work fits: a way on, not a broken page', { view: 'find' }, async (u) => {
+  await u.page.evaluate(() => sh.AVAIL.clear());
+  await u.press('Only what fits', 'main');
+  await u.sees('Nothing fits your week right now');
+  await u.press('Show all jobs', 'main');
+  await u.sees('Highest pay');
+});
+
+await journey('Different hours for a missed shift reach the pay (pay)', { view: 'desk' }, async (u) => {
+  const pay = () => u.page.evaluate(() => sh.HOURS[31].h);
+  const was = await pay();
+  await u.press('forgot to clock in', 'main');
+  await u.press('Different hours', '.ask1');
+  await u.page.locator('.form input').nth(1).fill('15:00');
+  await u.page.locator('.form textarea').fill('Left early.');
+  await u.send();
+  await u.sees('The end must be after the start');
+  await u.page.locator('.form input').nth(1).fill('19:30');
+  await u.send();
+  if ((await pay()) !== was + 3.5) throw new Error('3.5 hours were saved and the sheet does not have them');
+});
+
+await journey('A bill is worked out from hours, never from an old bill (pay)', { view: 'moneyin' }, async (u) => {
+  await u.press('Make a bill', 'main');
+  await u.press('Dana Fashion');
+  await u.send();
+  await u.sees('people, ');
+  await u.go('moneyin');
+  await u.press('Make a bill', 'main');
+  await u.press('Marsa Market');
+  await u.send();
+  await u.sees('has no approved hours in December');
+});
+
 await stop();
-console.log(failed ? `\n${failed} failed.` : '\nAll journeys work.');
-process.exit(failed ? 1 : 0);
+if (!ran) console.log(`\nNo journey has "${only}" in its name. Nothing was checked.`);
+else console.log(failed ? `\n${failed} failed.` : '\nAll journeys work.');
+process.exit(failed || !ran ? 1 : 0);

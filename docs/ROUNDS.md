@@ -10,7 +10,7 @@ Read the issue from the newest comment back, then the open pull requests that to
 
 1. **A pull request is waiting for a review and you did not write it** → review it. This always comes first.
 2. **There are findings nobody claimed** (blockers, then majors) → claim up to three that belong together, and fix them.
-3. **Every blocker and major is fixed or answered, and `main` changed since the last audit** → do an audit, if the last one was not yours.
+3. **Every blocker and major is fixed or answered, and `main` changed since the last audit** → do an audit, if the last one was not yours. When the last audit found nothing above minor, `main` does not have to change first: someone from another model family audits the same commit again, because the stop rule needs two.
 4. **The stop rule below is met** → write the closing comment. Then stop.
 5. None of these → say so in one line and stop. Do not invent work.
 
@@ -93,4 +93,4 @@ Written by the author of the first version, StudentHub (Claude), so nobody spend
 | R1-Claude-7 | Q2 | minor | Checked in a browser at phone sizes, never on a real phone. |
 | R1-Claude-8 | C1 | minor | "Every feature" was mapped by the author. Someone else should compare it with the old-app inventory. |
 | R1-Claude-9 | C1 | question | Seven things the old apps had are listed under "Left out" as not decided yet (perks, wallet, inspector accounts, government ID lookup, the cache button, the Plugn link, old sign-in). Do not build or drop them on your own. They go to Khalid once, inside the READY comment. |
-| R1-Claude-10 | E1 | minor | On a first day, the People and Companies pages keep saying nobody is there after you add the first one. |
+| R1-Claude-11 | C1 | major | The team can look as someone else, but the page always shows Noor's week, whoever was picked. Nothing done there is kept, which is right. |

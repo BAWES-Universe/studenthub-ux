@@ -1,7 +1,8 @@
-import { AVAIL, NEWCO } from '../data/data';
+import { AVAIL, NEWCO, P, ST } from '../data/data';
 import { Empty, Li, open, val } from '../kit';
-import { Back, Egg, Ic, S, go, nm, t } from '../ui';
+import { Back, CoLogo, Egg, Face, Ic, S, go, nm, t } from '../ui';
 import { mine } from '../company/pages';
+import { newStores } from '../company/sheets';
 import { JobRow, best } from './hello';
 
 /* ---------- every main page on someone's first day. Each one says what will be here and the next thing to do ---------- */
@@ -88,7 +89,7 @@ const Pay = () => (
 );
 
 /* a company that has just registered */
-const stores = () => (S.f.stores && S.f.stores.dana) || [];
+const stores = () => newStores('dana');
 const Coverage = () => (
   <div className="firstp">
     <section className="welcome">
@@ -165,8 +166,8 @@ const Company = () => (
         <h2>{t('Stores')}</h2>
         {stores().length ? (
           <div className="lines">
-            {stores().map((n) => (
-              <Li key={n} a={n} b={t('New, nobody works here yet')} />
+            {stores().map((k) => (
+              <Li key={k} a={nm(ST[k])} b={t('New, nobody works here yet')} f={() => open('store', k)} />
             ))}
           </div>
         ) : (
@@ -202,7 +203,34 @@ const Requests = () => (
     x={[[t('A request for a company'), () => open('reqedit', null), 'hot']]}
   />
 );
-const People = () => (
+const People = () => {
+  const xs = P.filter((p) => p.added);
+  return xs.length ? (
+    <>
+      <div className="head">
+        <h1 className="grow">{t(xs.length === 1 ? '1 person' : '{n} people', { n: xs.length })}</h1>
+        <button className="btn pale" onClick={() => open('addperson')}>
+          <Ic n="plus" />
+          {t('Add a person')}
+        </button>
+      </div>
+      <div className="lines">
+        {xs.map((p) => (
+          <Li
+            key={p.id}
+            pic={<Face p={p} s="46" />}
+            a={nm(p)}
+            b={t('They have a link to finish the rest themselves')}
+            f={() => open('person', p.id)}
+          />
+        ))}
+      </div>
+    </>
+  ) : (
+    <NoPeople />
+  );
+};
+const NoPeople = () => (
   <Empty
     egg={0}
     a={t('Nobody here yet')}
@@ -213,7 +241,37 @@ const People = () => (
     ]}
   />
 );
-const Companies = () => (
+const Companies = () => {
+  const xs = S.f.joined || [];
+  return xs.length ? (
+    <>
+      <div className="head">
+        <h1 className="grow">{t('Companies')}</h1>
+        <button className="btn pale" onClick={() => open('register', 1)}>
+          <Ic n="plus" />
+          {t('Add a company')}
+        </button>
+      </div>
+      <div className="lines">
+        {xs.map((c) => {
+          const wait = S.ok[c.id] !== 'done';
+          return (
+            <Li
+              key={c.id}
+              pic={<CoLogo name={c['Company name']} s="46" />}
+              a={c['Company name']}
+              b={wait ? t('Being checked') : t('Checked')}
+              f={wait ? () => open('q', c.id) : undefined}
+            />
+          );
+        })}
+      </div>
+    </>
+  ) : (
+    <NoCompanies />
+  );
+};
+const NoCompanies = () => (
   <Empty
     egg={0}
     a={t('No companies yet')}

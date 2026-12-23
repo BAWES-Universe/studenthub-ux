@@ -146,7 +146,7 @@ export const t = (s, v) => {
 export const C = () => (ar() ? '، ' : ', ');
 export const nm = (o) => (ar() ? o.ar : o.en);
 export const first = (p) => (ar() ? p.fa || p.ar : p.fe || p.en);
-export const area = (a) => (ar() ? AREAS[a] : a);
+export const area = (a) => (ar() ? AREAS[a] || t(a) : a);
 export const kwd = (n) =>
   (+n).toLocaleString('en', {
     minimumFractionDigits: 3,

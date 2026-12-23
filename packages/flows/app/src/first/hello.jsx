@@ -1,6 +1,6 @@
 import { useEffect, useRef } from 'react';
-import { AREAS, AVAIL, CO, JOBS, P } from '../data/data';
-import { word } from '../data/more';
+import { AVAIL, CO, JOBS, P } from '../data/data';
+import { opts, word } from '../data/more';
 import { open } from '../kit';
 import { C, Chip, Egg, JobPic, RoleIc, S, area, go, kwd, morph, nm, t, up } from '../ui';
 import { Fit, fits } from '../worker/pages';
@@ -38,7 +38,7 @@ const Name = () => {
 };
 const Where = () => (
   <div className="chips">
-    {Object.keys(AREAS).map((x) => (
+    {opts('Areas', S.areas).map((x) => (
       <Chip
         key={x}
         on={S.areas.includes(x)}

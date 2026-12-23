@@ -39,7 +39,7 @@ import {
   useTick,
 } from '../ui';
 import { MeetCard, PASTM, STATE, dayHours, dayState, dec } from './sheets';
-import { Li, open } from '../kit';
+import { Empty, Li, open } from '../kit';
 
 /* ---------- the worker's side: Today, Find work, Pay, Profile ---------- */
 export const job = (id) => JOBS.find((j) => j.id === id);
@@ -111,10 +111,12 @@ export const Fit = ({ j }) => {
     </span>
   );
 };
+/* the store's copy of today's shift */
+const onBoard = () => BOARD.find((b) => b.d === TODAY && b.p === ME);
 export const clockIn = () => {
   morph(() => {
     S.clockIn = now();
-    const b = BOARD.find((b) => b.my === 'n2');
+    const b = onBoard();
     b.status = 'in';
     b.inAt = nowH();
   });
@@ -122,14 +124,14 @@ export const clockIn = () => {
 export const clockOut = () => {
   morph(() => {
     S.clockOut = now();
-    BOARD.find((b) => b.my === 'n2').status = 'done';
+    onBoard().status = 'done';
   });
   toast(
     t('Shift sent to Dana Fashion for approval'),
     () =>
       morph(() => {
         S.clockOut = null;
-        BOARD.find((b) => b.my === 'n2').status = 'in';
+        onBoard().status = 'in';
       }),
     t('Undo'),
   );
@@ -703,6 +705,13 @@ export const Find = () => {
               </button>
             ))}
           </div>
+          {!js.length && (
+            <Empty
+              a={t('Nothing fits your week right now')}
+              b={t('Show everything, or add more free time.')}
+              x={[[t('Show all jobs'), () => up({ fitOnly: false }), 'hot']]}
+            />
+          )}
           <button
             className="link"
             style={{
@@ -714,13 +723,13 @@ export const Find = () => {
             <Ic n="arrow" s="18" flip />
           </button>
         </div>
-        {!phone && (
+        {!phone && cur && (
           <div className="sticky" key={cur.id}>
             <JobMore j={cur} />
           </div>
         )}
       </div>
-      {S.jobPane && (
+      {S.jobPane && cur && (
         <Pane
           title={cur.role}
           close={() =>

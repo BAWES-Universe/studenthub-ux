@@ -1,6 +1,7 @@
 import { css } from '../css';
-import { AREAS, CO, HOURS, JOBS, MAHA, NEWCO, P, SKILLS, ST, UNIS } from '../data/data';
-import { INV, L10, TEAM, word } from '../data/more';
+import { AR } from '../words/ar';
+import { CO, HOURS, JOBS, MAHA, NEWCO, P, ST } from '../data/data';
+import { CATS, INV, TEAM, word } from '../data/more';
 import { Bars, Facts, Form, Go, H, Li, Note, SHEETS, Sec, doit, mark, open, nextId, val } from '../kit';
 import { flip, startFresh } from '../first/reset';
 import {
@@ -34,19 +35,6 @@ import { job } from '../worker/pages';
 import { Sq } from '../app';
 
 /* ---------- rare things: one settings page, reports, the front door, and pages that go wrong ---------- */
-export const CATS = () => [
-  ['Areas', Object.keys(AREAS)],
-  ['Banks', Object.keys(L10.Bank)],
-  ['Nationalities', Object.keys(L10.Nationality)],
-  ['Universities', Object.keys(UNIS)],
-  ['Degrees', Object.keys(L10.Degree)],
-  ['Subjects', Object.keys(L10.Major)],
-  ['Skills', Object.keys(SKILLS)],
-  ['Tags', Object.keys(L10.Tag)],
-  ['Malls', Object.keys(L10.Mall)],
-  ['Brands', ['Dana Fashion', 'Burgan Books']],
-  ['Currencies', ['KWD']],
-];
 export const SET = () => [
   [
     'The team',
@@ -337,9 +325,25 @@ SHEETS.links_ = () => (
         [t('University fair'), 64],
         [t('Instagram'), 41],
         [t('Poster in Salmiya'), 12],
-        ...(S.f.utms || []).map((n) => [n, 0]),
+        ...(S.f.utms || []).map((x) => [x.n, 0]),
       ]}
     />
+    {S.f.utms && (
+      <Sec h={t('Links you made')}>
+        {S.f.utms.map((x) => (
+          <Li
+            key={x.url}
+            a={x.n}
+            b={<bdi dir="ltr">{x.url}</bdi>}
+            end={t('Copy')}
+            f={() => {
+              navigator.clipboard?.writeText(x.url).catch(() => {});
+              toast(t('Link copied'));
+            }}
+          />
+        ))}
+      </Sec>
+    )}
     <Form
       id="utm"
       stay
@@ -348,7 +352,14 @@ SHEETS.links_ = () => (
       done={t('Link made')}
       fields={[['Name of the link', '', 'text', 'must']]}
       then={(v) => {
-        S.f.utms = [...(S.f.utms || []), v['Name of the link']];
+        const xs = S.f.utms || [],
+          n = v['Name of the link'].trim(),
+          slug = n
+            .toLowerCase()
+            .replace(/[^a-z0-9]+/g, '-')
+            .replace(/^-|-$/g, ''),
+          tag = slug && !xs.some((x) => x.tag === slug) ? slug : (slug || 'link') + '-' + (xs.length + 1);
+        S.f.utms = [...xs, { n, tag, url: 'https://studenthub.example/join?from=' + tag }];
         S.f.utm = undefined;
       }}
     />
@@ -401,7 +412,11 @@ SHEETS.cat = ({ a: n }) => {
           ['In Arabic', '', 'text', 'must'],
         ]}
         then={(v) => {
-          S.f['ct_' + n] = [...add, ar() ? v['In Arabic'] : v['In English']];
+          const x = v['In English'].trim();
+          if (!xs.includes(x)) {
+            AR[x] = AR[x] || v['In Arabic'].trim();
+            S.f['ct_' + n] = [...add, x];
+          }
           S.f['cf' + n] = undefined;
         }}
       />
@@ -918,7 +933,7 @@ SHEETS.register = ({ a: team_ }) => (
         ['Who do you need?', '', 'area'],
       ]}
       then={(v) => {
-        S.f.joined = [v, ...(S.f.joined || [])];
+        S.f.joined = [{ ...v, id: 'jn' + nextId() }, ...(S.f.joined || [])];
         S.f.rg = undefined;
         if (team_) toast(t('Added. Approve it in Today.'));
         else

@@ -24,14 +24,35 @@ import {
   toast,
   up,
 } from '../ui';
-import { Bars, Facts, Form, Go, H, Li, Note, Pic, SHEETS, Sec, back, doit, mark, open, shut, val } from '../kit';
-import { AREAS, CO, HOURS, MAHA, NEWCO, P, REQS, ROLES, SKILLS, ST, UNIS, stKeys } from '../data/data';
+import {
+  Bars,
+  Facts,
+  Form,
+  Go,
+  H,
+  Li,
+  Note,
+  Pic,
+  SHEETS,
+  Sec,
+  back,
+  doit,
+  iso,
+  mark,
+  nextId,
+  open,
+  reads,
+  said,
+  shut,
+  val,
+} from '../kit';
+import { AVAIL, BOARD, CO, HOURS, MAHA, MYSHIFTS, NEWCO, P, REQS, ROLES, ST, stKeys } from '../data/data';
 import { MEET, dec } from '../worker/sheets';
-import { CORE, FILTERS, INV, L10, TEAM, fval, word } from '../data/more';
+import { CORE, FILTERS, INV, TEAM, around, blend, fval, opts, setHours, word } from '../data/more';
 import { PASTD, dayName } from '../worker/pages';
 import { PersonMore, search } from './pages';
 import { mine, parse, sendBrief } from '../company/pages';
-import { invState, newStores, save_, storeOf, team } from '../company/sheets';
+import { RATES, invState, newStores, save_, storeOf, team, until } from '../company/sheets';
 
 /* ---------- the StudentHub team: Today, Companies, Pay, and everything about a person ---------- */
 export const act = (id, v, msg, more) => {
@@ -64,6 +85,27 @@ const hourOf = (s) => {
   const [h, m] = String(s).split(':');
   return +h + (+m || 0) / 60;
 };
+/* hours between two times on one day; midnight counts as its end */
+const between = (a, b) => Math.round(((hourOf(b) || 24) - hourOf(a)) * 100) / 100;
+/* one place decides that an ID is good: search, matching, cards and pay all read it from the person */
+const idChecked = (p) => {
+  const was = { verified: p.verified, idState: p.idState };
+  return (on) => Object.assign(p, on ? { verified: true, idState: 'Valid' } : was);
+};
+/* hours added by a decision go on the month's sheet, with the reason */
+const addHours = (id, h, why) => {
+  const r = HOURS[id],
+    was = { ...r };
+  setHours(id, r.h + h);
+  r.why = [...(was.why || []), [h, why]];
+  S.prepared = false;
+  return () => {
+    Object.keys(r).forEach((k) => delete r[k]);
+    Object.assign(r, was);
+    S.prepared = false;
+  };
+};
+let takeBack = () => {};
 /* what someone sent from this preview; on a first day there is nothing else to decide */
 export const QUEUE = () =>
   (S.fresh ? [...sentNow(), !S.approved && newCo()] : everyday()).filter((x) => x && S.ok[x.id] !== 'done');
@@ -113,6 +155,24 @@ const sentNow = () => [
       ],
     };
   }),
+  ...(S.f.joined || []).map((c) => ({
+    id: c.id,
+    kind: 'Companies',
+    nu: c['Company name'],
+    a: t('{n} wants to join', {
+      n: c['Company name'],
+    }),
+    b: t('Registered just now'),
+    facts: [
+      [t('Contact'), c['Your name']],
+      [t('Licence'), c['Licence number']],
+      [t('File'), c['Licence file'] || t('Missing')],
+    ],
+    acts: [
+      [t('Approve'), 'done', t('Approved. They can ask for people now.')],
+      [t('Ask for more'), 'done', t('Asked')],
+    ],
+  })),
 ];
 /* the company of a first day, while it is being checked */
 const newCo = () => ({
@@ -123,7 +183,7 @@ const newCo = () => ({
   b: t('Registered just now'),
   facts: [
     [t('Licence'), 'DEMO-7790'],
-    [t('Stores'), ((S.f.stores && S.f.stores.dana) || []).length],
+    [t('Stores'), newStores('dana').length],
   ],
   say: S.f.waiting || '',
   acts: [
@@ -209,24 +269,6 @@ const everyday = () =>
         [t('Refuse'), 'done', t('Refused. They are told.')],
       ],
     })),
-    ...(S.f.joined || []).map((c, i) => ({
-      id: 'jn' + i,
-      kind: 'Companies',
-      nu: c['Company name'],
-      a: t('{n} wants to join', {
-        n: c['Company name'],
-      }),
-      b: t('Registered just now'),
-      facts: [
-        [t('Contact'), c['Your name']],
-        [t('Licence'), c['Licence number']],
-        [t('File'), c['Licence file'] || t('Missing')],
-      ],
-      acts: [
-        [t('Approve'), 'done', t('Approved. They can ask for people now.')],
-        [t('Ask for more'), 'done', t('Asked')],
-      ],
-    })),
     {
       id: 'q1',
       kind: 'Companies',
@@ -268,10 +310,7 @@ const everyday = () =>
           t('{n} can work now', {
             n: first(noCiv),
           }),
-          (on) => {
-            noCiv.verified = on;
-            noCiv.idState = on ? 'Valid' : 'Missing';
-          },
+          idChecked(noCiv),
         ],
         [t('Ask for a new photo'), 'done', t('Asked')],
       ],
@@ -290,7 +329,15 @@ const everyday = () =>
         [t('Hours'), 5],
       ],
       acts: [
-        [t('Add 5 hours'), 'done', t('5 hours added')],
+        [
+          t('Add 5 hours'),
+          'done',
+          t('5 hours added'),
+          (on) => {
+            if (on) takeBack = addHours(late1.id, 5, t('Forgot to clock in'));
+            else takeBack();
+          },
+        ],
         [t('Different hours'), 'open'],
         [t('Refuse'), 'done', t('Refused. They are told.')],
       ],
@@ -498,16 +545,21 @@ SHEETS.fixhours = ({ a: q }) => (
     <Form
       id={'fx' + q.id}
       save={t('Save and tell them')}
+      done=""
       fields={[
         ['From', '16:00', 'time', 'must'],
         ['To', '20:00', 'time', 'must'],
         ['Why?', '', 'area', 'must'],
       ]}
-      then={() => {
-        S.ok = {
-          ...S.ok,
-          [q.id]: 'done',
-        };
+      check={(v) => !(between(v.From, v.To) > 0) && t('The end must be after the start')}
+      then={(v) => {
+        const h = between(v.From, v.To),
+          undo = addHours(q.p.id, h, v['Why?']);
+        S.ok = { ...S.ok, [q.id]: 'done' };
+        said(t('{n}: {h} hours added', { n: nm(q.p), h: num(h) }), () => {
+          undo();
+          S.ok = { ...S.ok, [q.id]: undefined };
+        });
       }}
     />
   </>
@@ -813,7 +865,11 @@ export const PersonLinks = ({ p }) => {
     warn = S.f['wn' + id] || [];
   return (
     <Sec h={t('Everything else')}>
-      <Li a={t('Details and studies')} b={[p.age, word(p.nat), word(p.major)].join(C())} f={() => open('pedit', id)} />
+      <Li
+        a={t('Details and studies')}
+        b={[p.age, word(p.nat), word(p.major)].filter(Boolean).join(C()) || t('Not added yet')}
+        f={() => open('pedit', id)}
+      />
       <Li
         a={t('Papers and ID')}
         b={t('ID') + ' ' + word(p.idState) + C() + (p.cv ? 'CV' : t('no CV'))}
@@ -855,6 +911,29 @@ export const PersonLinks = ({ p }) => {
     </Sec>
   );
 };
+/* the form and the record are one thing: what is saved here is what lists, search and matching use */
+const PERSON = {
+  'Name in English': 'en',
+  'Name in Arabic': 'ar',
+  'Home area': 'area',
+  Nationality: 'nat',
+  'Kuwaiti mother': 'momK',
+  'Driving licence': 'licence',
+  'Studies at': 'uni',
+  Degree: 'degree',
+  Subject: 'major',
+  'Good at': 'skills',
+  Committed: 'committed',
+  'Works full time': 'full',
+};
+const keepPerson = (p) => {
+  p.was = p.was || { ...p };
+  Object.entries(PERSON).forEach(([k, f]) => (p[f] = val('pe' + p.id, k, p.was[f])));
+  if (p.en !== p.was.en) p.fe = p.en.split(' ')[0];
+  else p.fe = p.was.fe;
+  if (p.ar !== p.was.ar) p.fa = p.ar.split(' ')[0];
+  else p.fa = p.was.fa;
+};
 SHEETS.pedit = ({ a: id }) => {
   const p = P[id];
   return (
@@ -863,19 +942,20 @@ SHEETS.pedit = ({ a: id }) => {
       <Form
         rec
         id={'pe' + id}
+        sync={() => keepPerson(p)}
         fields={[
           ['Name in English', p.en, 'text', 'must'],
           ['Name in Arabic', p.ar, 'text', 'must'],
-          ['Email', p.code.toLowerCase() + '@example.com', 'email', 'must'],
-          ['Phone', '+965 5000 ' + (1000 + id), 'tel'],
-          ['Home area', p.area, Object.keys(AREAS)],
-          ['Nationality', p.nat, Object.keys(L10.Nationality)],
+          ['Email', p.mail || p.code.toLowerCase() + '@example.com', 'email', 'must'],
+          ['Phone', p.tel || '+965 5000 ' + (1000 + id), 'tel'],
+          ['Home area', p.area, opts('Areas', p.area)],
+          ['Nationality', p.nat, opts('Nationalities', p.nat)],
           ['Kuwaiti mother', p.momK, 'yes'],
           ['Driving licence', p.licence, 'yes'],
-          ['Studies at', p.uni, Object.keys(UNIS)],
-          ['Degree', p.degree, Object.keys(L10.Degree)],
-          ['Subject', p.major, Object.keys(L10.Major)],
-          ['Good at', p.skills, Object.keys(SKILLS)],
+          ['Studies at', p.uni, opts('Universities', p.uni)],
+          ['Degree', p.degree, opts('Degrees', p.degree)],
+          ['Subject', p.major, opts('Subjects', p.major)],
+          ['Good at', p.skills, opts('Skills', p.skills)],
           ['Looking for work', !p.active, 'yes'],
           ['Committed', p.committed, 'yes'],
           ['Works full time', p.full, 'yes'],
@@ -886,7 +966,8 @@ SHEETS.pedit = ({ a: id }) => {
 };
 SHEETS.papersof = ({ a: id }) => {
   const p = P[id],
-    st = S.ok['id' + id] || p.idState;
+    st = p.idState,
+    check = idChecked(p);
   return (
     <>
       <H a={t('Papers and ID')} b={nm(p)} pic={<Face p={p} s="60" />} />
@@ -901,7 +982,16 @@ SHEETS.papersof = ({ a: id }) => {
       </div>
       <Go
         x={[
-          st !== 'Valid' && [t('Mark ID as checked'), () => mark('id' + id, 'Valid', t('Checked')), 'hot'],
+          st !== 'Valid' && [
+            t('Mark ID as checked'),
+            () =>
+              doit(
+                () => check(true),
+                () => check(false),
+                t('Checked'),
+              ),
+            'hot',
+          ],
           [t('Ask for a new ID'), () => toast(t('Asked'))],
           [t('StudentHub card'), () => open('card', id)],
           [
@@ -1009,6 +1099,27 @@ SHEETS.jobsof = ({ a: id }) => {
     </>
   );
 };
+/* a new rate or a new place: the month's pay, the bill and the person's page all follow, from the day it starts */
+const keepWork = (p) => {
+  const f = 'as' + p.id,
+    r = HOURS[p.id],
+    w = (p.job = p.job || { rate: p.rate, active: p.active, mv: S.ok['mv' + p.id], r: r && { ...r } }),
+    saved = !!S.f[f],
+    from = val(f, 'Starts on', ''),
+    day = from < '2026-12' ? 0 : from > '2026-12-31' ? 99 : +from.slice(8),
+    at = stKeys.find((k) => ST[k].en === val(f, 'Store'));
+  p.active = saved || w.active;
+  p.rate = saved ? +val(f, 'Pay an hour, KWD') : w.rate;
+  S.ok = { ...S.ok, ['mv' + p.id]: saved && at !== p.store ? at : w.mv };
+  if (r) {
+    r.paySplit = saved ? [w.r.pay, p.rate, day] : w.r.paySplit;
+    r.billSplit = saved ? [w.r.bill, +val(f, 'Bill an hour, KWD'), day] : w.r.billSplit;
+    r.pay = r.paySplit ? blend(p.id, ...r.paySplit) : w.r.pay;
+    r.bill = r.billSplit ? blend(p.id, ...r.billSplit) : w.r.bill;
+    S.prepared = false;
+  }
+  if (!saved) p.job = undefined;
+};
 SHEETS.assign = ({ a: id }) => {
   const p = P[id];
   return (
@@ -1027,30 +1138,38 @@ SHEETS.assign = ({ a: id }) => {
       )}
       <Form
         id={'as' + id}
+        sync={() => keepWork(p)}
+        check={(v) =>
+          !(+v['Pay an hour, KWD'] > 0 && +v['Bill an hour, KWD'] > 0) && t('Pay and bill are amounts in KWD')
+        }
         fields={[
           ['Store', ST[storeOf(p)].en, stKeys.map((k) => ST[k].en)],
           ['Contract', 'Contract 2026', ['Contract 2026', 'Another contract']],
           ['Pay an hour, KWD', p.rate, 'num', 'must'],
-          ['Bill an hour, KWD', HOURS[id].bill, 'num', 'must'],
+          ['Bill an hour, KWD', hoursFor(id).bill || '', 'num', 'must'],
           ['Starts on', '2026-12-27', 'date', 'must'],
           ['Ends on', '2026-12-31', 'date'],
         ]}
       />
+      {HOURS[id] && <Note>{t('A new rate starts on the date you pick. Hours before it keep the old one.')}</Note>}
     </>
   );
 };
 SHEETS.payof = ({ a: id }) => {
   const p = P[id],
-    h = HOURS[id];
+    h = hoursFor(id);
   return (
     <>
       <H a={t('Pay')} b={nm(p)} pic={<Face p={p} s="60" />} />
       <div className="lines">
         <Li a={t('December')} b={num(h.h) + ' ' + t('hours')} end={kwd(h.h * h.pay)} f={() => open('pay1', id)} />
-        {[
-          ['November', 0.9],
-          ['October', 0.8],
-        ].map(([m, k], at_) => (
+        {(h.h
+          ? [
+              ['November', 0.9],
+              ['October', 0.8],
+            ]
+          : []
+        ).map(([m, k], at_) => (
           <Li key={at_} a={t(m)} b={t('Paid')} end={kwd(h.h * k * h.pay)} />
         ))}
       </div>
@@ -1084,7 +1203,7 @@ SHEETS.bankof = ({ a: id }) => (
       rec
       id={'bk' + id}
       fields={[
-        ['Bank', P[id].bank || 'Gulf Demo Bank', Object.keys(L10.Bank)],
+        ['Bank', P[id].bank || 'Gulf Demo Bank', opts('Banks', P[id].bank)],
         ['Name on the account', P[id].en, 'text', 'must'],
         ['IBAN', 'KW00 DEMO 0000 0000 0000 ' + P[id].acct, 'text', 'must'],
       ]}
@@ -1100,7 +1219,7 @@ SHEETS.tags = ({ a: id }) => (
     <Form
       rec
       id={'tg' + id}
-      fields={[['Tags', P[id].tags, Object.keys(L10.Tag)]]}
+      fields={[['Tags', P[id].tags, opts('Tags', val('tg' + id, 'Tags', P[id].tags))]]}
       then={(v) => {
         P[id].tags = v.Tags;
       }}
@@ -1248,6 +1367,31 @@ SHEETS.merge = ({ a: id }) => {
     </>
   );
 };
+/* Looking as someone else changes nothing: everything is remembered on the way in and put back on the way out. */
+const copy = (x) => {
+  const c = Object.assign(Array.isArray(x) ? [] : {}, x);
+  for (const k in c) if (Array.isArray(c[k])) c[k] = [...c[k]];
+  return c;
+};
+const putAll = (x, was) => {
+  Object.keys(x).forEach((k) => k in was || delete x[k]);
+  Object.assign(x, was);
+};
+const keepAll = () => {
+  const lists = [BOARD, MYSHIFTS, PASTD, REQS, P, HOURS].map((l) => [l, l.map((x) => [x, copy(x)])]),
+    free = [...AVAIL],
+    was = { ...S, f: { ...S.f }, ok: { ...S.ok } };
+  return () => {
+    lists.forEach(([l, xs]) => {
+      xs.forEach(([x, c]) => putAll(x, c));
+      l.splice(0, l.length, ...xs.map(([x]) => x));
+    });
+    AVAIL.clear();
+    free.forEach((k) => AVAIL.add(k));
+    putAll(S, { ...was, lang: S.lang, dark: S.dark, skew: S.skew, toasts: [] });
+  };
+};
+let stopLooking = () => {};
 SHEETS.actas = ({ a: id }) => (
   <>
     <H
@@ -1265,6 +1409,7 @@ SHEETS.actas = ({ a: id }) => (
       fields={[['Why?', '', 'area', 'must']]}
       then={() => {
         S.stack = [];
+        stopLooking = keepAll();
         S.as = id;
         S.view = 'today';
         history.pushState(null, '', '#today');
@@ -1284,6 +1429,7 @@ export const AsBar = () =>
       <button
         onClick={() => {
           const id = S.as;
+          stopLooking();
           go('people', {
             as: null,
             q: P[id].en,
@@ -1378,21 +1524,73 @@ SHEETS.filters = () => {
     </>
   );
 };
+/* someone the team adds: a page of their own at once, and everything they have not said yet reads as not added */
+const addPerson = (v) => {
+  const id = P.length,
+    [fe] = v.Name.trim().split(' '),
+    p = {
+      id,
+      code: 'C-' + (1001 + id),
+      en: v.Name.trim(),
+      ar: v.Name.trim(),
+      fe,
+      fa: fe,
+      mail: v.Email,
+      tel: v.Phone,
+      full: v['Works full time'],
+      added: true,
+      photo: false,
+      store: 'salmiya',
+      area: '',
+      uni: '',
+      nat: '',
+      degree: '',
+      major: '',
+      exp: 'None yet',
+      grad: '',
+      cur: 'KWD',
+      since: '2026',
+      created: '2026',
+      updated: 'This week',
+      idState: 'Missing',
+      skills: [],
+      free: [],
+      certs: [],
+      tags: [],
+      done: 0,
+      ontime: 0,
+      rate: 0,
+      bank: null,
+      acct: '',
+      active: false,
+      verified: false,
+    };
+  P.push(p);
+  return p;
+};
 SHEETS.addperson = () => (
   <>
     <H a={t('Add a person')} b={t('They get a link to finish the rest themselves.')} />
     <Form
       id="addp"
       save={t('Add and send the link')}
-      done={t('Added, link sent')}
+      done=""
       fields={[
         ['Name', '', 'text', 'must'],
         ['Email', '', 'email', 'must'],
         ['Phone', '', 'tel', 'must'],
         ['Works full time', false, 'yes'],
       ]}
-      then={() => {
+      then={(v) => {
+        const p = addPerson(v);
         S.f.addp = undefined;
+        S.q = p.en;
+        S.sel = 0;
+        said(t('Added, link sent'), () => {
+          P.splice(P.indexOf(p), 1);
+          S.q = '';
+          S.stack = [];
+        });
       }}
     />
   </>
@@ -1570,14 +1768,20 @@ SHEETS.jobpost = ({ a: id }) => {
             })}
             end={S.ok['ap' + id + i] ? t('Added') : t('Add')}
             f={() => {
-              mark(
-                'ap' + id + i,
-                1,
-                t('{n} is on the shortlist', {
-                  n: first(P[i]),
-                }),
+              const key = 'ap' + id + i,
+                had = r.list;
+              if (S.ok[key]) return;
+              doit(
+                () => {
+                  S.ok = { ...S.ok, [key]: 1 };
+                  r.list = had.includes(i) || r.yes.includes(i) ? had : [...had, i];
+                },
+                () => {
+                  S.ok = { ...S.ok, [key]: undefined };
+                  if (!had.includes(i)) r.list = r.list.filter((x) => x !== i);
+                },
+                t('{n} is on the shortlist', { n: first(P[i]) }),
               );
-              r.list.includes(i) || r.list.push(i);
             }}
           />
         ))}
@@ -1585,6 +1789,7 @@ SHEETS.jobpost = ({ a: id }) => {
     </>
   );
 };
+const starts = (v) => (v['Starts on'] ? reads(v['Starts on'], 'date') : '');
 SHEETS.reqedit = ({ a: id }) => {
   const r = id && REQS.find((x) => x.id === id);
   return (
@@ -1599,7 +1804,7 @@ SHEETS.reqedit = ({ a: id }) => {
           ['Job', r ? r.role : 'Cashier', Object.keys(ROLES)],
           ['How many people?', r ? r.n : 2, 'num', 'must'],
           ['Pay an hour, KWD', r ? r.rate : 2.5, 'num', 'must'],
-          ['Starts on', '2027-01-05', 'date', 'must'],
+          ['Starts on', r ? iso(r.from) : '2027-01-05', 'date', r && !iso(r.from) ? '' : 'must'],
           ['Anything else', '', 'area'],
         ].filter(Boolean)}
         then={(v) => {
@@ -1609,11 +1814,12 @@ SHEETS.reqedit = ({ a: id }) => {
               role: v.Job,
               n: Math.max(r.yes.length, +v['How many people?'] || r.n),
               rate: +v['Pay an hour, KWD'] || r.rate,
+              from: starts(v) || r.from,
             });
             toast(t('Saved'));
           } else {
             const x = {
-              id: 'rn' + REQS.length,
+              id: 'rn' + nextId(),
               co: c,
               role: v.Job,
               area: CORE[c].city,
@@ -1623,7 +1829,7 @@ SHEETS.reqedit = ({ a: id }) => {
                 [0, 16, 21],
                 [2, 16, 21],
               ],
-              from: '5 Jan',
+              from: starts(v),
               list: [],
               shared: false,
               yes: [],
@@ -1688,7 +1894,7 @@ export const CoBody = ({ c }) => {
             t(k.contract[0]) +
             C() +
             t('until {d}', {
-              d: S.ok['rn' + c] ? '31 Dec 2027' : k.contract[2],
+              d: until(c),
             })
           }
           f={() => open('contract', c)}
@@ -1750,9 +1956,6 @@ SHEETS.stores = ({ a: c }) => (
         .map((k, at_) => (
           <Li key={at_} a={nm(ST[k])} b={area(ST[k].area)} f={() => open('store', k)} />
         ))}
-      {newStores(c).map((n, at_) => (
-        <Li key={at_} a={n} />
-      ))}
     </div>
     <Go x={[[t('Add a store'), () => open('storeedit', 'new:' + c)]]} />
   </>
@@ -1949,6 +2152,7 @@ export const HOLD = [
     id: 'h3',
     p: 120,
     why: 'Paid twice in November',
+    extra: 40,
   },
   {
     id: 'h4',
@@ -1957,6 +2161,8 @@ export const HOLD = [
     back: 1,
   },
 ];
+/* the hold is about this rate, so it is the one on the sheet until someone decides */
+HOURS[34].pay = 3.75;
 export const SUBN = [
   ['hours', 'Check hours'],
   ['payout', 'Pay people'],
@@ -1973,18 +2179,24 @@ export const PayNav = () => (
   </nav>
 );
 export const holds = () => HOLD.filter((h) => S.ok[h.id] !== 'done');
-/* someone taken off this month is not on hold, and not in the file either */
+/* someone added this month has no hours yet */
+const hoursFor = (id) => HOURS[id] || { h: 0, pay: 0, bill: 0 };
+/* what someone gets this month: hours at their rate, less anything taken off */
+export const amt = (i) => Math.max(0, hoursFor(i).h * hoursFor(i).pay - (hoursFor(i).less || 0));
+/* who is paid by the next file. Once a file is made it is what it is: later changes to hours do not rewrite it. */
 export const inFile = () => {
   const out = new Set(holds().map((h) => h.p));
-  return HOURS.filter((r) => !out.has(r.id) && !S.ok['off' + r.id]);
+  return HOURS.filter((r) => !out.has(r.id)).map((r) => ({ id: r.id, sum: amt(r.id) }));
 };
-export const amt = (i) => HOURS[i].h * HOURS[i].pay;
+export const theFile = () => (S.ok.file ? S.file : null);
+const total = (rows) => rows.reduce((a, r) => a + r.sum, 0);
 export const Payout = () => {
   const hs = holds(),
-    rows = inFile(),
-    sum = rows.reduce((a, r) => a + r.h * r.pay, 0),
+    rows = theFile() || inFile(),
+    sum = total(rows),
     st = S.ok.file,
-    banks = Object.keys(L10.Bank).map((b) => [b, rows.filter((r) => P[r.id].bank === b)]);
+    moved = st === 'made' && Math.abs(total(inFile()) - sum) > 0.0005,
+    banks = [...new Set(P.map((p) => p.bank).filter(Boolean))].map((b) => [b, rows.filter((r) => P[r.id].bank === b)]);
   return (
     <>
       <PayNav />
@@ -2068,6 +2280,11 @@ export const Payout = () => {
               st === 'paid' && [t('Next month'), () => toast(t('January opens on 1 January'))],
             ]}
           />
+          {moved && (
+            <Note>
+              {t('Hours or holds changed after this file was made. Undo the file and make a new one to include them.')}
+            </Note>
+          )}
           {!S.prepared && !st && <Note>{t('Finish checking the hours first. The button takes you there.')}</Note>}
         </section>
       </div>
@@ -2089,11 +2306,17 @@ SHEETS.hold = ({ a: id }) => {
                 [t('Contract'), kwd(h.b)],
                 [t('Hours'), num(HOURS[h.p].h)],
               ]
-            : [
-                [t('Amount'), kwd(amt(h.p))],
-                [t('Hours'), num(HOURS[h.p].h)],
-                [t('Bank'), p.bank ? '•••• ' + p.acct : '–'],
-              ]
+            : h.extra
+              ? [
+                  [t('December'), kwd(HOURS[h.p].h * HOURS[h.p].pay)],
+                  [t('Paid twice'), kwd(h.extra)],
+                  [t('Left to pay'), kwd(Math.max(0, HOURS[h.p].h * HOURS[h.p].pay - h.extra))],
+                ]
+              : [
+                  [t('Amount'), kwd(amt(h.p))],
+                  [t('Hours'), num(HOURS[h.p].h)],
+                  [t('Bank'), p.bank ? '•••• ' + p.acct : '–'],
+                ]
         }
       />
       <Go
@@ -2102,10 +2325,10 @@ SHEETS.hold = ({ a: id }) => {
             ? [
                 [
                   t('Use the contract rate'),
-                  () => {
-                    HOURS[h.p].pay = h.b;
-                    fin(t('Rate fixed, payment released'));
-                  },
+                  () =>
+                    fin(t('Rate fixed, payment released'), (on) => {
+                      HOURS[h.p].pay = on ? h.b : h.a;
+                    }),
                   'hot',
                 ],
                 [t('The new rate is right'), () => fin(t('Payment released'))],
@@ -2119,15 +2342,14 @@ SHEETS.hold = ({ a: id }) => {
               : id === 'h3'
                 ? [
                     [
-                      t('Take it off this month'),
-                      () => {
+                      t('Take {k} off this month', { k: kwd(h.extra) }),
+                      () =>
                         fin(t('Taken off'), (on) => {
-                          S.ok = { ...S.ok, ['off' + h.p]: on };
-                        });
-                      },
+                          HOURS[h.p].less = on ? h.extra : 0;
+                        }),
                       'hot',
                     ],
-                    [t('It was right'), () => fin(t('Payment released'))],
+                    [t('It was not paid twice'), () => fin(t('Payment released'))],
                   ]
                 : [
                     [t('Fix the account'), () => open('bankof', h.p, true), 'hot'],
@@ -2167,21 +2389,18 @@ SHEETS.mkfile = () => (
       save={t('Make the file')}
       done=""
       fields={[
-        ['Pay from', 'Kuwait Demo Bank', Object.keys(L10.Bank)],
+        ['Pay from', 'Kuwait Demo Bank', opts('Banks', 'Kuwait Demo Bank')],
         ['Pay on', '2027-01-03', 'date', 'must'],
         ['Add the payment advice', true, 'yes'],
       ]}
       then={() => {
+        S.file = inFile();
         S.ok = {
           ...S.ok,
           file: 'made',
         };
-        setTimeout(() =>
-          save_('bank-file', [
-            ['Name', 'Account', 'KWD'],
-            ...inFile().map((r) => [P[r.id].en, 'DEMO ' + P[r.id].acct, kwd(r.h * r.pay)]),
-          ]),
-        );
+        const rows = S.file.map((r) => [P[r.id].en, 'DEMO ' + P[r.id].acct, kwd(r.sum)]);
+        setTimeout(() => save_('bank-file', [['Name', 'Account', 'KWD'], ...rows]));
       }}
     />
   </>
@@ -2209,13 +2428,34 @@ SHEETS.reply = () => (
 );
 SHEETS.pay1 = ({ a: id }) => {
   const p = P[id],
-    s = S.ok['pd' + id] !== undefined ? S.ok['pd' + id] : S.ok.file === 'paid' && inFile().some((r) => r.id === id);
+    row = (theFile() || []).find((r) => r.id === id),
+    h = hoursFor(id),
+    s = S.ok['pd' + id] !== undefined ? S.ok['pd' + id] : S.ok.file === 'paid' && !!row;
   return (
     <>
-      <H a={kwd(amt(id)) + ' ' + t('KWD')} b={nm(p) + C() + t('December')} pic={<Face p={p} s="60" />} />
+      <H
+        a={kwd(row ? row.sum : amt(id)) + ' ' + t('KWD')}
+        b={nm(p) + C() + t('December')}
+        pic={<Face p={p} s="60" />}
+      />
       <div className="lines">
-        <Li a={t('Hours')} end={num(HOURS[id].h)} />
-        <Li a={t('Rate')} end={kwd(HOURS[id].pay)} />
+        <Li a={t('Hours')} end={num(h.h)} />
+        {h.paySplit ? (
+          around(id, h.paySplit[2]).map((x, i) => (
+            <Li
+              key={i}
+              a={t('{h} hours', { h: num(x) })}
+              b={i ? t('New rate') : t('Old rate')}
+              end={kwd(h.paySplit[i])}
+            />
+          ))
+        ) : (
+          <Li a={t('Rate')} end={kwd(h.pay)} />
+        )}
+        {h.less > 0 && <Li a={t('Paid twice in November')} end={'−' + kwd(h.less)} />}
+        {(h.why || []).map(([n, why], i) => (
+          <Li key={'w' + i} a={t('{h} hours added', { h: num(n) })} b={why} />
+        ))}
         <Li a={t('To')} end={p.bank ? '•••• ' + p.acct : '–'} />
         <Li a={t('Bank reference')} end={val('pr' + id, 'Bank reference', '–')} />
         <Li a={t('State')} end={s ? t('Paid') : t('Not paid yet')} />
@@ -2249,7 +2489,7 @@ SHEETS.handpaid = ({ a: id }) => (
 );
 SHEETS.findpay = () => {
   const q = (S.f.pq || '').toLowerCase(),
-    xs = P.filter((p) => (p.en + p.ar + p.code + p.acct).toLowerCase().includes(q));
+    xs = P.filter((p) => HOURS[p.id] && (p.en + p.ar + p.code + p.acct).toLowerCase().includes(q));
   return (
     <>
       <H a={t('Find any payment')} />
@@ -2473,9 +2713,58 @@ SHEETS.stmt = () => (
     />
   </>
 );
+/* What a draft is worked out from. No basis, no draft: a bill is never copied from an older one. */
+const HOW = ['As in the contract', 'From approved hours', 'Fixed price', 'By the month', 'From an Excel sheet'];
+const draftOf = (v) => {
+  const c = Object.keys(CO).find((k) => CO[k].en === v.Company),
+    k = CORE[c],
+    agreed = val('ct' + c, 'How it is billed', k.contract[0]),
+    how = v['How it is billed'] === HOW[0] ? agreed : v['How it is billed'],
+    off = +v['Discount, KWD'] || 0,
+    none = { no: t('{c} has no approved hours in {m}. Pick another way to bill.', { c: nm(CO[c]), m: t(v.Month) }) };
+  let parts;
+  if (how === 'Fixed price') {
+    if (!k.price) return { no: t('There is no fixed price in this contract.') };
+    parts = [[t('Fixed price'), k.price, t('From the contract')]];
+  } else if (how === 'By the month') {
+    if (!k.each) return { no: t('There is no monthly price in this contract.') };
+    parts = [
+      [
+        t('{n} people', { n: k.people }),
+        k.people * k.each,
+        t('{k} KWD a month each, from the contract', { k: kwd(k.each) }),
+      ],
+    ];
+  } else if (how === 'From an Excel sheet') {
+    if (!v['Excel sheet']) return { no: t('Choose the Excel sheet first') };
+    const [job, , rate] = RATES(c)[0];
+    parts = [[word(job), 120 * rate, t('{h} hours at {k}, sample rows', { h: 120, k: kwd(rate) })]];
+  } else {
+    if (v.Month !== 'December') return none;
+    parts = stKeys
+      .filter((s) => ST[s].co === c)
+      .map((s) => {
+        const rows = HOURS.filter((r) => P[r.id].store === s);
+        return [
+          nm(ST[s]),
+          rows.reduce((a, r) => a + r.h * r.bill, 0),
+          t('{n} people, {h} hours', { n: rows.length, h: num(rows.reduce((a, r) => a + r.h, 0)) }),
+        ];
+      })
+      .filter((x) => x[1] > 0);
+    if (!parts.length) return none;
+  }
+  const sum = parts.reduce((a, x) => a + x[1], 0);
+  if (off < 0 || off > sum) return { no: t('The discount is more than the bill') };
+  if (off) parts.push([t('Discount'), -off]);
+  return { c, sum: sum - off, parts };
+};
 SHEETS.newbill = () => (
   <>
-    <H a={t('Make a bill')} b={t('Hours fill themselves from the month you pick.')} />
+    <H
+      a={t('Make a bill')}
+      b={t('Worked out from the contract and the month you pick. You see how before it is sent.')}
+    />
     <Form
       id="nb"
       save={t('Make the draft')}
@@ -2483,24 +2772,17 @@ SHEETS.newbill = () => (
       fields={[
         ['Company', CO.seef.en, Object.values(CO).map((c) => c.en)],
         ['Month', 'December', ['December', 'January']],
-        [
-          'How it is billed',
-          'From approved hours',
-          ['From approved hours', 'Fixed price', 'By the month', 'From an Excel sheet'],
-        ],
+        ['How it is billed', HOW[0], HOW],
         ['Excel sheet', '', 'file'],
         ['Discount, KWD', '0', 'num'],
       ]}
+      check={(v) => draftOf(v).no}
       then={(v) => {
-        const c = Object.keys(CO).find((k) => CO[k].en === v.Company);
-        INV.unshift({
-          id: 'n' + INV.length,
-          co: c,
-          m: v.Month,
-          sum: Math.max(0, INV.find((i) => i.co === c).sum - (+v['Discount, KWD'] || 0)),
-          got: 0,
-          no: 'DEMO-' + (1112 + INV.length),
-        });
+        const { c, sum, parts } = draftOf(v),
+          id = 'n' + INV.length;
+        INV.unshift({ id, co: c, m: v.Month, sum, parts, got: 0, no: 'DEMO-' + (1112 + INV.length) });
+        S.f.nb = undefined;
+        S.stack = [{ n: 'bill', a: id, k: nextId() }];
       }}
     />
   </>
@@ -2509,6 +2791,11 @@ export const COST = [
   ['e1', 'Office rent', 650, 'Paid'],
   ['e2', 'Uniforms for Seef Events', 184.5, 'Waiting'],
 ];
+const SALARY = [850, 820, 900];
+const salary = (i) =>
+  +val('sl' + i, 'Salary a month, KWD', SALARY[i]) +
+  +val('sl' + i, 'Extra this month, KWD', 0) -
+  +val('sl' + i, 'Taken off, KWD', 0);
 export const Costs = () => (
   <>
     <PayNav />
@@ -2535,7 +2822,7 @@ export const Costs = () => (
               pic={<Face p={m} s="46" />}
               a={nm(m)}
               b={S.ok.sal ? t('In the bank file') : t('Ready')}
-              end={kwd([850, 820, 900][i])}
+              end={kwd(salary(i))}
               f={() => open('salary', i)}
             />
           ))}
@@ -2559,7 +2846,13 @@ export const Costs = () => (
         </h2>
         <div className="lines">
           {COST.map((e, at_) => (
-            <Li key={at_} a={t(e[1])} b={t(S.ok[e[0]] || e[3])} end={kwd(e[2])} f={() => open('cost', e)} />
+            <Li
+              key={at_}
+              a={t(e[1])}
+              b={t(S.ok[e[0]] || e[3])}
+              end={kwd(val('co' + e[0], 'Amount, KWD', e[2]))}
+              f={() => open('cost', e)}
+            />
           ))}
           {S.ok.q7 === 'done' && (
             <Li
@@ -2585,7 +2878,7 @@ SHEETS.salary = ({ a: i }) => (
       rec
       id={'sl' + i}
       fields={[
-        ['Salary a month, KWD', [850, 820, 900][i], 'num', 'must'],
+        ['Salary a month, KWD', SALARY[i], 'num', 'must'],
         ['Extra this month, KWD', '0', 'num'],
         ['Taken off, KWD', '0', 'num'],
         ['Why?', '', 'area'],
@@ -2593,7 +2886,7 @@ SHEETS.salary = ({ a: i }) => (
     />
     <Sec h={t('Before')}>
       {['November', 'October'].map((m, at_) => (
-        <Li key={at_} a={t(m)} b={t('Paid')} end={kwd([850, 820, 900][i])} />
+        <Li key={at_} a={t(m)} b={t('Paid')} end={kwd(SALARY[i])} />
       ))}
     </Sec>
   </>

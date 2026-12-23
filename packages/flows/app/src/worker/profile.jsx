@@ -1,6 +1,6 @@
 import { useState } from 'react';
-import { AREAS, AVAIL, CLASSES, CO, JOBS, P, SKILLS } from '../data/data';
-import { word } from '../data/more';
+import { AVAIL, CLASSES, CO, JOBS, P } from '../data/data';
+import { opts, word } from '../data/more';
 import { Facts, Go, H, Li, Pic, SHEETS, Tags, back, open, reads, val } from '../kit';
 import { C, Chip, Face, Ic, S, Week, area, draw, innerPhone, nm, t, toast, up } from '../ui';
 import { fits } from './pages';
@@ -125,8 +125,8 @@ const Pick = ({ k, all, title, sub }) => {
     </>
   );
 };
-SHEETS.skills = () => <Pick k="skills" all={Object.keys(SKILLS)} title={t('Good at')} />;
-SHEETS.areas = () => <Pick k="areas" all={Object.keys(AREAS)} title={t('Can work in')} />;
+SHEETS.skills = () => <Pick k="skills" all={opts('Skills', S.skills)} title={t('Good at')} />;
+SHEETS.areas = () => <Pick k="areas" all={opts('Areas', S.areas)} title={t('Can work in')} />;
 
 const Part = ({ h, to, add, children }) => (
   <section className="psec">
