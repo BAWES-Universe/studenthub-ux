@@ -796,14 +796,15 @@ main {
   background: color-mix(in oklab, currentColor 22%, transparent);
   border: 0;
 }
-.paint .wb {
-  height: 470px;
-  touch-action: none;
+.week.paint .wb {
+  /* 16 hours, each at least 40px to press */
+  height: 674px;
   user-select: none;
   -webkit-user-select: none;
   cursor: crosshair;
 }
 .paint .col {
+  touch-action: none;
   display: grid;
   gap: 2px;
 }
@@ -1631,7 +1632,7 @@ main {
   grid-template-columns: repeat(25, minmax(0, 1fr));
   gap: clamp(4px, 0.55vw, 8px);
 }
-.field button {
+.field > span {
   aspect-ratio: 0.86;
   display: grid;
   place-items: center;
@@ -1662,7 +1663,7 @@ main {
   animation: beat2 1.6s infinite;
   transform: scale(1.35);
 }
-.field.set button {
+.field.set > span {
   transition-delay: 0s;
 }
 @media (hover: hover) {
@@ -2899,11 +2900,22 @@ kbd {
   .pane * {
     visibility: visible;
   }
+  /* the whole sheet, however long, not only the part on screen */
   .pane {
     position: absolute;
-    inset: 0;
+    inset: 0 0 auto;
     width: auto;
+    height: auto;
+    max-height: none;
+    overflow: visible;
+    transform: none;
+    animation: none;
     box-shadow: none;
+  }
+  .pin {
+    overflow: visible;
+    max-height: none;
+    container-type: normal;
   }
   .acts2,
   .shut,

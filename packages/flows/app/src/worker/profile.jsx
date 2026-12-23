@@ -71,13 +71,29 @@ export const FreeTime = () => {
     </>
   );
 };
-SHEETS.free = () => (
-  <>
-    <H a={t('When are you free?')} b={t('Tap one, or draw on the week. Offers and jobs follow it straight away.')} />
-    <FreeTime />
-    <Go x={[[t('Done'), back, 'hot']]} />
-  </>
-);
+SHEETS.free = () => <Free />;
+const Free = () => {
+  const [was] = useState(() => [...AVAIL]);
+  return (
+    <>
+      <H a={t('When are you free?')} b={t('Tap one, or draw on the week. Offers and jobs follow it straight away.')} />
+      <FreeTime />
+      <Go
+        x={[
+          [t('Done'), back, 'hot'],
+          [
+            t('Cancel'),
+            () => {
+              AVAIL.clear();
+              was.forEach((k) => AVAIL.add(k));
+              back();
+            },
+          ],
+        ]}
+      />
+    </>
+  );
+};
 const Pick = ({ k, all, title, sub }) => {
   const [had] = useState(S[k]);
   return (
@@ -250,7 +266,7 @@ export const Profile = () => {
                 b={
                   missing.length === 0
                     ? t('All added')
-                    : missing.length > 1
+                    : missing.length > 1 || missing[0] !== 'Intro video'
                       ? t('Needed before your first shift')
                       : t('An intro video is the only thing missing')
                 }

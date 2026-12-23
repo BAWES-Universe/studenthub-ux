@@ -25,11 +25,12 @@ import {
   up,
 } from '../ui';
 import { Bars, Facts, Form, Go, H, Li, Note, Pic, SHEETS, Sec, back, doit, mark, open, shut, val } from '../kit';
-import { AREAS, CO, HOURS, MAHA, P, REQS, ROLES, SKILLS, ST, UNIS, stKeys } from '../data/data';
+import { AREAS, CO, HOURS, MAHA, NEWCO, P, REQS, ROLES, SKILLS, ST, UNIS, stKeys } from '../data/data';
 import { MEET, dec } from '../worker/sheets';
 import { CORE, FILTERS, INV, L10, TEAM, fval, word } from '../data/more';
-import { dayName } from '../worker/pages';
+import { PASTD, dayName } from '../worker/pages';
 import { PersonMore, search } from './pages';
+import { mine, parse, sendBrief } from '../company/pages';
 import { invState, newStores, save_, storeOf, team } from '../company/sheets';
 
 /* ---------- the StudentHub team: Today, Companies, Pay, and everything about a person ---------- */
@@ -58,8 +59,89 @@ export const act = (id, v, msg, more) => {
 export const noCiv = P.filter((p) => p.id > 0 && !p.verified && p.active)[0],
   expd = P.filter((p) => p.active && p.idState === 'Expired'),
   late1 = P[31];
+/* "16:30" to 16.5 */
+const hourOf = (s) => {
+  const [h, m] = String(s).split(':');
+  return +h + (+m || 0) / 60;
+};
+/* what someone sent from this preview; on a first day there is nothing else to decide */
 export const QUEUE = () =>
+  (S.fresh ? [...sentNow(), !S.approved && newCo()] : everyday()).filter((x) => x && S.ok[x.id] !== 'done');
+const sentNow = () => [
+  ...(S.f.missed || []).map((m, i) => {
+    const s = hourOf(m.From),
+      e = hourOf(m.To),
+      h = Math.round((e > s ? e - s : e + 24 - s) * 100) / 100,
+      [y, mo, d] = m['Which day?'].split('-').map(Number),
+      row = [d, h];
+    return {
+      id: 'ms' + i,
+      kind: 'Hours',
+      p: P[0],
+      a: t('{n} forgot to clock in', { n: first(P[0]) }),
+      b: nm(CO.dana) + C() + m['Which day?'],
+      facts: [
+        [t('Says'), m.From + ' – ' + m.To],
+        [t('Hours'), num(h)],
+      ],
+      say: m['Why was it missed?'],
+      acts: [
+        [
+          t('Add the hours'),
+          'done',
+          t('Hours added'),
+          (on) => {
+            S.ok = { ...S.ok, ['ms' + i + 'a']: on ? 'yes' : undefined };
+            /* counted in this month's pay if the day has no shift yet */
+            const at = PASTD.findIndex((x) => x.missed === i);
+            if (!on && at >= 0) PASTD.splice(at, 1);
+            if (on && y === 2026 && mo === 12 && d < 22 && !PASTD.some((x) => x[0] === d)) {
+              row.missed = i;
+              PASTD.push(row);
+              PASTD.sort((a, b) => a[0] - b[0]);
+            }
+          },
+        ],
+        [
+          t('Refuse'),
+          'done',
+          t('Refused. They are told.'),
+          (on) => {
+            S.ok = { ...S.ok, ['ms' + i + 'a']: on ? 'no' : undefined };
+          },
+        ],
+      ],
+    };
+  }),
+];
+/* the company of a first day, while it is being checked */
+const newCo = () => ({
+  id: 'jnew',
+  kind: 'Companies',
+  nu: nm(NEWCO),
+  a: t('{n} wants to join', { n: nm(NEWCO) }),
+  b: t('Registered just now'),
+  facts: [
+    [t('Licence'), 'DEMO-7790'],
+    [t('Stores'), ((S.f.stores && S.f.stores.dana) || []).length],
+  ],
+  say: S.f.waiting || '',
+  acts: [
+    [
+      t('Approve'),
+      'done',
+      S.f.waiting ? t('Approved. What they wrote is now a request.') : t('Approved. They can ask for people now.'),
+      (on) => {
+        S.approved = on;
+        if (on && S.f.waiting) sendBrief(parse(S.f.waiting));
+        if (!on && mine()) REQS.splice(REQS.indexOf(mine()), 1);
+      },
+    ],
+  ],
+});
+const everyday = () =>
   [
+    ...sentNow(),
     S.ok.d15 === 'asked' && {
       id: 'q9',
       kind: 'Hours',
@@ -518,39 +600,41 @@ export const Desk = () => {
           </div>
         )}
       </div>
-      <div
-        className="two"
-        style={{
-          marginTop: '48px',
-        }}
-      >
-        <Sec h={t('Interviews')}>
-          <Li
-            pic={<Face p={P[0]} s="44" />}
-            a={nm(P[0])}
-            b={nm(CO.failaka) + C() + MEET().when}
-            f={() => open('meet', 'co')}
-          />
-          <Li a={t('All interviews')} f={() => open('meets')} />
-        </Sec>
-        <Sec h={t('Who is doing what')}>
-          {TEAM.map((m, i) => (
+      {!S.fresh && (
+        <div
+          className="two"
+          style={{
+            marginTop: '48px',
+          }}
+        >
+          <Sec h={t('Interviews')}>
             <Li
-              key={i}
-              pic={<Face p={m} s="44" />}
-              a={nm(m)}
-              b={
-                m.filled
-                  ? t('{n} places filled this month', {
-                      n: m.filled,
-                    })
-                  : t(m.job)
-              }
-              f={() => open('staffer', i)}
+              pic={<Face p={P[0]} s="44" />}
+              a={nm(P[0])}
+              b={nm(CO.failaka) + C() + MEET().when}
+              f={() => open('meet', 'co')}
             />
-          ))}
-        </Sec>
-      </div>
+            <Li a={t('All interviews')} f={() => open('meets')} />
+          </Sec>
+          <Sec h={t('Who is doing what')}>
+            {TEAM.map((m, i) => (
+              <Li
+                key={i}
+                pic={<Face p={m} s="44" />}
+                a={nm(m)}
+                b={
+                  m.filled
+                    ? t('{n} places filled this month', {
+                        n: m.filled,
+                      })
+                    : t(m.job)
+                }
+                f={() => open('staffer', i)}
+              />
+            ))}
+          </Sec>
+        </div>
+      )}
     </>
   );
 };
@@ -1889,11 +1973,15 @@ export const PayNav = () => (
   </nav>
 );
 export const holds = () => HOLD.filter((h) => S.ok[h.id] !== 'done');
+/* someone taken off this month is not on hold, and not in the file either */
+export const inFile = () => {
+  const out = new Set(holds().map((h) => h.p));
+  return HOURS.filter((r) => !out.has(r.id) && !S.ok['off' + r.id]);
+};
 export const amt = (i) => HOURS[i].h * HOURS[i].pay;
 export const Payout = () => {
   const hs = holds(),
-    out = new Set(hs.map((h) => h.p)),
-    rows = HOURS.filter((r) => !out.has(r.id)),
+    rows = inFile(),
     sum = rows.reduce((a, r) => a + r.h * r.pay, 0),
     st = S.ok.file,
     banks = Object.keys(L10.Bank).map((b) => [b, rows.filter((r) => P[r.id].bank === b)]);
@@ -1989,7 +2077,7 @@ export const Payout = () => {
 SHEETS.hold = ({ a: id }) => {
   const h = HOLD.find((x) => x.id === id),
     p = P[h.p],
-    fin = (m) => act(id, 'done', m);
+    fin = (m, more) => act(id, 'done', m, more);
   return (
     <>
       <H a={nm(p)} b={t(h.why)} pic={<Face p={p} s="64" />} />
@@ -2033,7 +2121,9 @@ SHEETS.hold = ({ a: id }) => {
                     [
                       t('Take it off this month'),
                       () => {
-                        fin(t('Taken off'));
+                        fin(t('Taken off'), (on) => {
+                          S.ok = { ...S.ok, ['off' + h.p]: on };
+                        });
                       },
                       'hot',
                     ],
@@ -2086,11 +2176,10 @@ SHEETS.mkfile = () => (
           ...S.ok,
           file: 'made',
         };
-        const out = new Set(holds().map((h) => h.p));
         setTimeout(() =>
           save_('bank-file', [
             ['Name', 'Account', 'KWD'],
-            ...HOURS.filter((r) => !out.has(r.id)).map((r) => [P[r.id].en, 'DEMO ' + P[r.id].acct, kwd(r.h * r.pay)]),
+            ...inFile().map((r) => [P[r.id].en, 'DEMO ' + P[r.id].acct, kwd(r.h * r.pay)]),
           ]),
         );
       }}
@@ -2099,13 +2188,13 @@ SHEETS.mkfile = () => (
 );
 SHEETS.reply = () => (
   <>
-    <H a={t("Bring the bank's reply")} b={t('Everyone in it is matched for you.')} />
+    <H a={t("Bring the bank's reply")} b={t('Nobody shows as paid until the bank says so.')} />
     <Form
       id="rp"
       save={t('Match it')}
       done={t('Everyone in the file is marked as paid')}
       fields={[
-        ["The bank's file", '', 'file'],
+        ["The bank's file", '', 'file', 'must'],
         ['Paid on', '2027-01-03', 'date', 'must'],
       ]}
       then={() => {
@@ -2115,11 +2204,12 @@ SHEETS.reply = () => (
         };
       }}
     />
+    <Note>{t('In this preview any file stands in for the reply, and everyone in it was paid.')}</Note>
   </>
 );
 SHEETS.pay1 = ({ a: id }) => {
   const p = P[id],
-    s = S.ok['pd' + id] !== undefined ? S.ok['pd' + id] : S.ok.file === 'paid';
+    s = S.ok['pd' + id] !== undefined ? S.ok['pd' + id] : S.ok.file === 'paid' && inFile().some((r) => r.id === id);
   return (
     <>
       <H a={kwd(amt(id)) + ' ' + t('KWD')} b={nm(p) + C() + t('December')} pic={<Face p={p} s="60" />} />

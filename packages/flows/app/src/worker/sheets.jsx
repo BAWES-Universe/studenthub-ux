@@ -103,21 +103,28 @@ SHEETS.addhours = () => (
     <Form
       id="addhours"
       save={t('Send for approval')}
-      done={t('Sent to Dana Fashion for approval')}
+      done={t('Sent to StudentHub, who asks the store')}
       fields={[
         ['Which day?', '2026-12-21', 'date', 'must'],
         ['From', '16:00', 'time', 'must'],
         ['To', '21:00', 'time', 'must'],
         ['Why was it missed?', '', 'area', 'must'],
       ]}
+      then={(v) => {
+        S.f.missed = [...(S.f.missed || []), v];
+        S.f.addhours = undefined;
+      }}
     />
-    {val('addhours', 'Which day?') && (
+    {(S.f.missed || []).length > 0 && (
       <Sec h={t('Sent')}>
-        <Li
-          a={val('addhours', 'Which day?')}
-          b={t('Waiting for approval')}
-          end={val('addhours', 'From') + ' – ' + val('addhours', 'To')}
-        />
+        {S.f.missed.map((m, i) => (
+          <Li
+            key={i}
+            a={m['Which day?']}
+            b={t({ yes: 'Approved', no: 'Not approved' }[S.ok['ms' + i + 'a']] || 'Waiting for approval')}
+            end={m.From + ' – ' + m.To}
+          />
+        ))}
       </Sec>
     )}
   </>
@@ -165,11 +172,24 @@ export const DONE = () => [
   ['papers', !!val('papers', 'Intro video')],
   ['bank', 1],
 ];
+/* the name on the profile is the one saved here */
+const ME = { en: P[0].en, ar: P[0].ar, fe: P[0].fe, fa: P[0].fa };
+const named = () => {
+  const en = val('about', 'Name in English', ME.en),
+    arabic = val('about', 'Name in Arabic', ME.ar);
+  Object.assign(P[0], {
+    en,
+    ar: arabic,
+    fe: en === ME.en ? ME.fe : en.split(' ')[0],
+    fa: arabic === ME.ar ? ME.fa : arabic.split(' ')[0],
+  });
+};
 SHEETS.about = () => (
   <>
     <H a={t('About you')} />
     <Form
       rec
+      sync={named}
       id="about"
       fields={[
         ['Name in English', (S.f.hello || {}).name || had('Noor Salem'), 'text', 'must'],
@@ -220,10 +240,13 @@ SHEETS.papers = () => (
           v = val('papers', k);
         return (
           <div key={k}>
-            <span className="flab">{t(k)}</span>
+            <span className="flab" id={'pp' + k.replace(/\W/g, '')}>
+              {t(k)}
+            </span>
             <label className="up">
               <input
                 type="file"
+                aria-labelledby={'pp' + k.replace(/\W/g, '')}
                 accept={k === 'CV' ? '.pdf,.doc,.docx' : k === 'Intro video' ? 'video/*' : 'image/*'}
                 onChange={(e) => {
                   const f = e.target.files[0];
@@ -520,7 +543,7 @@ SHEETS.news = () => (
           t('Mark all as seen'),
           () => {
             morph(() => {
-              S.read = Object.fromEntries(NEWS().map((n) => [n[0], 1]));
+              S.read = { ...S.read, ...Object.fromEntries(NEWS().map((n) => [n[0], 1])) };
             });
           },
         ],
@@ -545,7 +568,7 @@ SHEETS.newsset = () => (
   </>
 );
 export const MEET = () => ({
-  when: val('meet', 'When', t('Thursday, 11:00 AM')),
+  when: t(val('meet', 'When', 'Thursday, 11:00 AM')),
   how: t('Video call, 20 minutes'),
 });
 SHEETS.meet = ({ a: who }) => {

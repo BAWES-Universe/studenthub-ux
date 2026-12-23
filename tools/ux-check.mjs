@@ -108,8 +108,8 @@ const look = () => {
         out.push(['L5', `contrast ${ratio.toFixed(1)}: "${s.slice(0, 30)}" (${st.color})`]);
     }
   }
-  for (const el of document.querySelectorAll('button,a[href],select')) {
-    if (!seen(el) || el.disabled || el.closest('.field,.lane,.paint,.daysc')) continue;
+  for (const el of document.querySelectorAll('button,a[href],select,[role=checkbox]')) {
+    if (!seen(el) || el.disabled || el.closest('.lane')) continue;
     const r = el.getBoundingClientRect();
     if (r.height < 39.5) out.push(['L6', `only ${Math.round(r.height)}px tall to press: "${name(el)}"`]);
     if (!el.textContent.trim() && !el.getAttribute('aria-label') && !el.title)
@@ -126,9 +126,9 @@ for (const fresh of [false, true])
   for (const lang of ['en', 'ar'])
     for (const width of [360, 390, 500, 1280, 1440]) {
       if (quick && (width === 360 || width === 1440)) continue;
-      const page = await openApp(width, lang, fresh);
+      let page = await openApp(width, lang, fresh);
       const views = await page.evaluate(() =>
-        Object.keys(sh.VIEWS).filter((v) => !(sh.S.fresh && ['every', 'lost', 'setup'].includes(v))),
+        Object.keys(sh.VIEWS).filter((v) => !(sh.S.fresh && ['lost', 'setup'].includes(v))),
       );
       for (const v of views) {
         const where = `${v} ${width} ${lang}${fresh ? ' first day' : ''}`;
@@ -292,6 +292,11 @@ for (const fresh of [false, true])
             [i, j, look.toString()],
           );
           for (const [rule, what, more] of found) fault(rule, `${label}${more} ${width} ${lang}`, what);
+          /* one button turns the preview into someone's first day, which takes the sample records away: start over */
+          if (await page.evaluate(() => sh.S.fresh)) {
+            await page.context().close();
+            page = await openApp(width, lang, false);
+          }
         }
       }
       if (lang === 'ar') (await page.evaluate(() => [...sh.untranslated.seen])).forEach((w) => missing.add(w));

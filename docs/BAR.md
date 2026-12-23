@@ -69,7 +69,7 @@ One person can be more than one of these. Nobody picks a role: the same sign-in 
 
 | id | Rule | How to tell |
 |---|---|---|
-| **C1** owner | Everything the old apps did is still possible. | "Every feature" in the name menu lists each one and opens it. The codes there match the old-app inventory. |
+| **C1** owner | Everything the old apps did is still possible, or is named under "Left out" with who decided it. | "Every feature" in the name menu lists each one and opens it. The codes there match the old-app inventory. A left-out row that says "not decided yet" is Khalid's to decide, not a contributor's. |
 | **A1** | Arabic is written, not translated word for word, and addresses anyone, not only men or only women. Right to left all the way, Latin digits, KWD with 3 decimals. | `ux-check` finds missing words. A person or model fluent in Arabic must read it. |
 | **Q1** | No errors, no "undefined". | `ux-check` |
 | **Q2** | Nothing wider than the screen at 360, 390, 500 (side panel), 1280 and 1440. | `ux-check` |

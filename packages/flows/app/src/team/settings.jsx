@@ -1,8 +1,8 @@
 import { css } from '../css';
-import { AREAS, CO, HOURS, JOBS, MAHA, P, SKILLS, ST, UNIS } from '../data/data';
+import { AREAS, CO, HOURS, JOBS, MAHA, NEWCO, P, SKILLS, ST, UNIS } from '../data/data';
 import { INV, L10, TEAM, word } from '../data/more';
 import { Bars, Facts, Form, Go, H, Li, Note, SHEETS, Sec, doit, mark, open, nextId, val } from '../kit';
-import { flip } from '../first/reset';
+import { flip, startFresh } from '../first/reset';
 import {
   Back,
   Cover,
@@ -947,7 +947,16 @@ SHEETS.checking = ({ a: n }) => (
     </div>
     <Go
       x={[
-        [t('Write who you need'), () => go('staffing'), 'hot'],
+        [
+          t('Write who you need'),
+          () => {
+            /* they are a new company now: nothing of the sample company, and nothing goes out before approval */
+            startFresh();
+            Object.assign(NEWCO, { en: n, ar: n });
+            go('staffing');
+          },
+          'hot',
+        ],
         [
           t('See it as the StudentHub team'),
           () =>

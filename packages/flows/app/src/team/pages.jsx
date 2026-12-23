@@ -1017,33 +1017,19 @@ export const Hours = () => {
       </div>
       <div className="hz">
         <div>
-          <div className={'field' + (S.sheet === 'ready' ? ' set' : '')}>
+          {/* a picture of everyone, not 225 tiny buttons: the ones that need you are asked about beside it, everyone is in the list below */}
+          <div className={'field' + (S.sheet === 'ready' ? ' set' : '')} role="img" aria-label={title}>
             {ORDER.map((r, i) => (
-              <button
+              <span
                 key={r.id}
-                style={{
-                  '--i': i,
-                  '--k': KS[P[r.id].store],
-                }}
+                style={{ '--i': i, '--k': KS[P[r.id].store] }}
                 className={
                   !ready ? '' : bad.has(r.id) ? (cur && cur.row === r.id && S.sheet === 'ready' ? 'cur' : 'bad') : 'ok'
                 }
                 title={nm(P[r.id]) + (ready ? ', ' + num(r.h) : '')}
-                tabIndex={bad.has(r.id) ? 0 : -1}
-                aria-label={nm(P[r.id])}
-                onClick={() => {
-                  up({
-                    rowsQ: P[r.id].en,
-                    rowsStore: '',
-                  });
-                  document.getElementById('rows') &&
-                    document.getElementById('rows').scrollIntoView({
-                      behavior: 'smooth',
-                    });
-                }}
               >
                 <Fig k={ready && !bad.has(r.id) ? 'on' : ''} />
-              </button>
+              </span>
             ))}
           </div>
           <div className="sumr">

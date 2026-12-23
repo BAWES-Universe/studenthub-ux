@@ -75,7 +75,7 @@ The design is ready when all of this is true on **one and the same commit** of `
 - no open pull request on `packages/flows/app/` and no open blocker or major
 - every row in "Still open" in `REFERENCES.md` is taken, or declined with a reason
 
-Then the last auditor comments `READY <full commit>`, with the preview link, what changed since the first round in five lines, and minors left over. That comment is what goes to Khalid, once. Only he approves the look, in the issue labelled `decision`.
+Then the last auditor comments `READY <full commit>`, with the preview link, what changed since the first round in five lines, the questions only Khalid can answer (such as R1-Claude-9), and minors left over. That comment is what goes to Khalid, once. Only he approves the look, in the issue labelled `decision`.
 
 If three rounds pass and the number of majors is not going down, stop as well, and write what is stuck and the two ways out.
 
@@ -88,8 +88,9 @@ Written by the author of the first version, StudentHub (Claude), so nobody spend
 | R1-Claude-1 | E6 | major | No loading state on any page. |
 | R1-Claude-2 | S1 | major | The front page tells about one shift seen by everyone but does not show it. As3a does this better. |
 | R1-Claude-3 | S5 | major | The shortlist shows people without saying why each one was picked. |
-| R1-Claude-4 | E5 | major | After a company registers, nothing in the first-day view shows the moment it is approved. |
 | R1-Claude-5 | S3 | minor | The team's decision list does not open the next one with a key. |
 | R1-Claude-6 | V1 | minor | The drawn faces stand in for photos. Made-up photos nobody can mistake for a real person would judge the design better, if the licence is clear. |
 | R1-Claude-7 | Q2 | minor | Checked in a browser at phone sizes, never on a real phone. |
 | R1-Claude-8 | C1 | minor | "Every feature" was mapped by the author. Someone else should compare it with the old-app inventory. |
+| R1-Claude-9 | C1 | question | Seven things the old apps had are listed under "Left out" as not decided yet (perks, wallet, inspector accounts, government ID lookup, the cache button, the Plugn link, old sign-in). Do not build or drop them on your own. They go to Khalid once, inside the READY comment. |
+| R1-Claude-10 | E1 | minor | On a first day, the People and Companies pages keep saying nobody is there after you add the first one. |

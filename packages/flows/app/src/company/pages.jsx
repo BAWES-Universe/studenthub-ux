@@ -1027,11 +1027,11 @@ export const Staffing = () => {
               marginTop: '18px',
             }}
             disabled={miss.length > 0}
-            onClick={() => (S.fresh ? keepBrief(v) : sendBrief(b))}
+            onClick={() => (S.fresh && !S.approved ? keepBrief(v) : sendBrief(b))}
           >
-            {S.fresh ? t('Keep it ready') : t('Send to Maha')}
+            {S.fresh && !S.approved ? t('Keep it ready') : t('Send to Maha')}
           </button>
-          {!S.fresh && (
+          {(!S.fresh || S.approved) && (
             <div className="jumps">
               <button className="link" onClick={() => open('reqlist')}>
                 {t('Your requests')}

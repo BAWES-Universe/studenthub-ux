@@ -1,6 +1,7 @@
 import { AVAIL, NEWCO } from '../data/data';
 import { Empty, Li, open, val } from '../kit';
 import { Back, Egg, Ic, S, go, nm, t } from '../ui';
+import { mine } from '../company/pages';
 import { JobRow, best } from './hello';
 
 /* ---------- every main page on someone's first day. Each one says what will be here and the next thing to do ---------- */
@@ -92,25 +93,44 @@ const Coverage = () => (
   <div className="firstp">
     <section className="welcome">
       <Back />
-      <Egg step={S.f.waiting ? 2 : 1} s={120} />
-      <h1>{t('We are checking your company')}</h1>
-      <p>{t('Usually the same day. Get ready now and it all starts the moment you are approved.')}</p>
+      <Egg step={S.approved ? 3 : S.f.waiting ? 2 : 1} s={120} />
+      <h1>{S.approved ? t('You are approved') : t('We are checking your company')}</h1>
+      <p>
+        {!S.approved
+          ? t('Usually the same day. Get ready now and it all starts the moment you are approved.')
+          : mine()
+            ? t('What you wrote is with Maha. She is picking people for it now.')
+            : t('Say who you need and Maha finds them.')}
+      </p>
       <button className="btn hot" onClick={() => go('staffing')}>
-        {S.f.waiting ? t('Change who you need') : t('Write who you need')}
+        {S.approved && mine()
+          ? t('Look at your request')
+          : S.f.waiting
+            ? t('Change who you need')
+            : t('Write who you need')}
       </button>
     </section>
     <div>
       <h2 style={{ marginBottom: 6 }}>{t('Getting started')}</h2>
       <Todo
         xs={[
-          ['wait', 'StudentHub checks your licence', 'Nothing to do. We write to you when it is done.'],
+          [
+            S.approved || 'wait',
+            'StudentHub checks your licence',
+            S.approved ? '' : 'Nothing to do. We write to you when it is done.',
+          ],
           [
             stores().length > 0,
             'Add your first store',
             'So people know where to go',
             () => open('storeedit', 'new:dana'),
           ],
-          [!!S.f.waiting, 'Say who you need', 'It is sent when you are approved', () => go('staffing')],
+          [
+            !!S.f.waiting || !!mine(),
+            'Say who you need',
+            S.approved ? '' : 'It is sent when you are approved',
+            () => go('staffing'),
+          ],
           [
             (S.f.invited || []).length > 0,
             'Let your store managers in',

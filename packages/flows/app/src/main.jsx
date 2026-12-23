@@ -15,7 +15,7 @@ onDraw(() => flushSync(() => root.render(<App />)));
 
 const fromHash = () => {
   const view = location.hash.replace(/^#\/?/, '').split('?')[0];
-  return VIEWS[view] ? view : view ? 'lost' : null;
+  return Object.hasOwn(VIEWS, view) ? view : view ? 'lost' : null;
 };
 try {
   const kept = JSON.parse(sessionStorage.getItem('sh') || '{}');
@@ -41,7 +41,11 @@ addEventListener('keydown', (e) => {
   if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'k') {
     e.preventDefault();
     up({ palette: !S.palette });
-  } else if (e.key === 'Escape' && (S.palette || S.menu)) up({ palette: false, menu: false });
+  } else if (e.key === 'Escape' && (S.palette || S.menu)) {
+    /* one press closes one thing: the sheet underneath stays */
+    e.stopImmediatePropagation();
+    up({ palette: false, menu: false });
+  }
 });
 let frame;
 addEventListener('resize', () => {

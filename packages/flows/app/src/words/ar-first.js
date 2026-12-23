@@ -153,4 +153,19 @@ Object.assign(AR, {
   'Salaries and expenses go here.': 'هنا الرواتب والمصاريف.',
   'Nothing to report yet': 'لا تقارير بعد',
   'Numbers start after the first shift.': 'تبدأ الأرقام بعد أول دوام.',
+
+  'You are approved': 'تمت الموافقة على شركتكم',
+  'What you wrote is with Maha. She is picking people for it now.': 'ما كتبته وصل إلى مها، وهي تختار الأشخاص الآن.',
+  'Say who you need and Maha finds them.': 'اكتب من تحتاج ومها تجدهم.',
+  'Look at your request': 'عرض طلبك',
+  'Approved. What they wrote is now a request.': 'تمت الموافقة، وما كتبوه صار طلباً.',
+  'Each one opens on a real example, so this list needs the preview in full swing.':
+    'كل ميزة تُفتح على مثال حقيقي، لذلك تحتاج هذه القائمة إلى المعاينة أثناء العمل.',
+  'Sent to StudentHub, who asks the store': 'أُرسل إلى StudentHub، وستسأل المتجر',
+  'Not approved': 'لم تتم الموافقة',
+  'Add the hours': 'إضافة الساعات',
+  'Hours added': 'أُضيفت الساعات',
+  'Nobody shows as paid until the bank says so.': 'لا يظهر أحد مدفوعاً له قبل رد البنك.',
+  'In this preview any file stands in for the reply, and everyone in it was paid.':
+    'في هذه المعاينة أي ملف يمثل رد البنك، ويُعتبر الجميع مدفوعاً لهم.',
 });

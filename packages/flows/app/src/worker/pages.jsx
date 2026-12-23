@@ -494,9 +494,11 @@ export const Today = () => (
   </>
 );
 export const apply = (j) => {
-  const was = S.applied;
+  const was = S.applied,
+    ok = S.ok;
   up({
-    applied: [...was, j.id],
+    applied: [...was.filter((id) => id !== j.id), j.id],
+    ok: { ...ok, ['w' + j.id]: undefined },
   });
   toast(
     t('Applied to {c}. Your profile went with it.', {
@@ -505,6 +507,7 @@ export const apply = (j) => {
     () =>
       up({
         applied: was,
+        ok: { ...S.ok, ['w' + j.id]: ok['w' + j.id] },
       }),
     t('Undo'),
   );
@@ -600,7 +603,7 @@ export const JobMore = ({ j }) => {
           >
             {t('Accept this offer')}
           </button>
-        ) : S.applied.includes(j.id) ? (
+        ) : S.applied.includes(j.id) && !S.ok['w' + j.id] ? (
           <p className="state">
             <Ic n="check" />
             {t('Applied. The answer will show up in Today.')}
@@ -792,14 +795,15 @@ export const Pay = () => {
             const n = i + 1,
               w = PASTD.find((x) => x[0] === n),
               f = NEXTD.find((x) => x[0] === n),
+              hrs = w ? dayHours(...w) : f && f[1],
               cl = w || (n === 22 && S.clockOut) ? 'w' : f ? 'f' : '';
             return (
               <div
                 key={i}
                 className={cl + (n === 22 ? ' t lab' : [1, 8, 15, 31].includes(n) ? ' lab' : '')}
-                title={w || f ? `${n}: ${(w || f)[1]} h` : null}
+                title={hrs ? `${n}: ${num(hrs)} ${t('h')}` : null}
               >
-                <i style={css(w || f ? `height:${((w || f)[1] / 6) * 84}%` : '')} />
+                <i style={css(hrs ? `height:${(Math.min(hrs, 7) / 6) * 84}%` : '')} />
                 <span>{n}</span>
               </div>
             );

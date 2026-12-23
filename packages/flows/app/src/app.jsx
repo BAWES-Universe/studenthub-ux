@@ -21,7 +21,7 @@ import {
   t,
   up,
 } from './ui';
-import { BOARD, CO, NEWCO, P, ST, TODAY } from './data/data';
+import { BOARD, CO, NEWCO, P, REQS, ST, TODAY } from './data/data';
 import { Bills, Coverage, Staffing, dayRows, mine } from './company/pages';
 import { AsBar, Companies, Costs, Desk, MoneyIn, Payout, QUEUE } from './team/sheets';
 import { Hours, People, Requests, openIssues } from './team/pages';
@@ -111,7 +111,11 @@ export const skip = (h) => {
   draw();
 };
 export const restart = () => {
-  sessionStorage.removeItem('sh');
+  try {
+    sessionStorage.removeItem('sh');
+  } catch {
+    /* storage can be refused; starting over still works */
+  }
   location.hash = '';
   location.reload();
 };
@@ -194,6 +198,8 @@ export const Palette = () => {
             go('people', {
               q: p.en,
               sel: 0,
+              fullt: false,
+              fl: {},
               pane: innerWidth > 1180 ? false : 'p',
             }),
         }))
@@ -329,9 +335,12 @@ export const Tabs = ({ cls, icons }) => (
     })}
   </nav>
 );
+/* a first-day page steps aside once there is something real to show */
+const begun = (v) =>
+  v === 'requests' ? REQS.length > 0 : v === 'desk' ? QUEUE().length > 0 : v === 'staffing' && !!mine();
 export const App = () => {
   const small = innerWidth <= 940,
-    Page = (S.fresh && FIRST[S.view]) || PAGES[S.view];
+    Page = (S.fresh && !begun(S.view) && FIRST[S.view]) || PAGES[S.view];
   /* light always, unless this person picked dark themselves */
   document.documentElement.dataset.theme = S.dark ? 'dark' : 'light';
   document.documentElement.lang = S.lang;

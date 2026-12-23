@@ -6,6 +6,7 @@
    node tools/ux-flows.mjs --only pay     journeys with "pay" in the name
 
    Add a journey here whenever a fault is found that ux-check.mjs cannot see. */
+import { readFileSync } from 'node:fs';
 import { opt, start } from './ux-lib.mjs';
 
 const only = opt('--only');
@@ -77,6 +78,40 @@ await journey('A new company gets ready while it is being checked', { fresh: tru
   await u.press('Keep it ready', 'main');
   await u.sees('We are checking your company');
   await u.sees('Change who you need');
+  await u.go('desk');
+  await u.press('Approve', '.ask1');
+  await u.sees('Nothing is waiting');
+  await u.go('coverage');
+  await u.sees('You are approved');
+  await u.press('Look at your request', 'main');
+  await u.sees('She is checking who is free');
+});
+
+await journey('Hours someone forgot reach the team and their pay', { view: 'pay' }, async (u) => {
+  await u.open('addhours');
+  await u.page.locator('.form textarea').fill('My phone was off.');
+  await u.send();
+  await u.sees('Waiting for approval');
+  await u.page.keyboard.press('Escape');
+  await u.go('desk');
+  await u.sees('Noor forgot to clock in');
+  await u.press('Add the hours', '.ask1');
+  await u.go('pay');
+  await u.sees('Monday, 21 Dec');
+});
+
+await journey('Escape closes only what is on top, and Tab stays in the sheet', { view: 'pay' }, async (u) => {
+  await u.open('addhours');
+  await u.page.keyboard.press('Control+k');
+  await u.settle();
+  await u.page.keyboard.press('Escape');
+  await u.settle();
+  if (!(await u.page.locator('.pane .form').count())) throw new Error('the form closed with the search');
+  for (let i = 0; i < 25; i++) {
+    await u.page.keyboard.press('Tab');
+    if (!(await u.page.evaluate(() => !!document.activeElement.closest('.pane'))))
+      throw new Error('Tab left the sheet');
+  }
 });
 
 await journey('A profile is read first, and changed only on request', { view: 'profile' }, async (u) => {
@@ -180,8 +215,11 @@ await journey(
     }
     await u.press('Send to finance', 'main');
     await u.press('Go on to pay people', 'main');
+    let off = '';
     for (const answer of ['Use the contract rate', 'Release', 'Take it off this month', 'Try again']) {
-      await u.page.locator('main .lines button').first().click();
+      const row = u.page.locator('main .lines button').first();
+      if (answer.startsWith('Take it off')) off = await row.locator('b').first().innerText();
+      await row.click();
       await u.settle();
       await u.press(answer);
       await u.page.keyboard.press('Escape');
@@ -191,8 +229,14 @@ await journey(
     await u.press('Make the bank file', 'main');
     const file = u.page.waitForEvent('download');
     await u.send();
-    await file;
+    const rows = readFileSync(await (await file).path(), 'utf8');
+    if (rows.includes(off)) throw new Error(`${off} was taken off this month and is still in the bank file`);
     await u.press("Bring the bank's reply", 'main');
+    await u.send();
+    await u.sees('This is needed');
+    await u.page
+      .locator('.pane input[type=file]')
+      .setInputFiles({ name: 'reply.csv', mimeType: 'text/csv', buffer: Buffer.from('demo') });
     await u.send();
     await u.sees('December is paid');
   },

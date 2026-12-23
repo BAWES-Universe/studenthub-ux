@@ -183,7 +183,7 @@ export const reads = (v, type) => {
 /* One form for everything that can be edited.
    rec: this is something that already exists, so it opens as facts to read, with a Change button. Only a new thing opens as a form. */
 export const val = (id, k, d) => (S.f[id] && S.f[id][k] !== undefined ? S.f[id][k] : d);
-export const Form = ({ id, fields, save, done, then, stay, rec: record }) => {
+export const Form = ({ id, fields, save, done, then, sync, stay, rec: record }) => {
   const [rec] = useState(record && !S.stack[S.stack.length - 1]?.edit);
   const [d, setD] = useState({}),
     filled = fields.some((f) => f[2] !== 'yes' && String(val(id, f[0], f[1]) || '').trim()),
@@ -216,6 +216,7 @@ export const Form = ({ id, fields, save, done, then, stay, rec: record }) => {
         setD({});
       } else if (!stay) S.stack = S.stack.slice(0, -1);
       then && then(v);
+      sync && sync();
     });
     if (done !== '')
       toast(
@@ -228,6 +229,7 @@ export const Form = ({ id, fields, save, done, then, stay, rec: record }) => {
                   ...S.f,
                   [id]: o,
                 };
+                sync && sync();
               }),
         t('Undo'),
       );
@@ -260,6 +262,11 @@ export const Form = ({ id, fields, save, done, then, stay, rec: record }) => {
         const cur = get(k, v),
           lab = t(k),
           miss = bad && x === 'must' && !String(cur || '').trim(),
+          need = miss && (
+            <span className="err" role="alert">
+              {t('This is needed')}
+            </span>
+          ),
           fid = id + k.replace(/\W/g, '');
         if (Array.isArray(type))
           return (
@@ -292,12 +299,23 @@ export const Form = ({ id, fields, save, done, then, stay, rec: record }) => {
         if (type === 'file')
           return (
             <div key={k}>
-              <span className="flab">{lab}</span>
+              <span className="flab" id={fid}>
+                {lab}
+              </span>
               <label className="up">
-                <input type="file" onChange={(e) => e.target.files[0] && set(k, e.target.files[0].name)} />
+                <input
+                  type="file"
+                  aria-labelledby={fid}
+                  aria-describedby={fid + 'v'}
+                  aria-invalid={miss}
+                  onChange={(e) => e.target.files[0] && set(k, e.target.files[0].name)}
+                />
                 <Ic n={cur ? 'check' : 'plus'} />
-                <span className="grow">{cur || t('Choose a file')}</span>
+                <span className="grow" id={fid + 'v'}>
+                  {cur || t('Choose a file')}
+                </span>
               </label>
+              {need}
             </div>
           );
         if (type === 'dots')
@@ -324,6 +342,7 @@ export const Form = ({ id, fields, save, done, then, stay, rec: record }) => {
                   />
                 ))}
               </div>
+              {need}
             </fieldset>
           );
         return (
@@ -342,7 +361,7 @@ export const Form = ({ id, fields, save, done, then, stay, rec: record }) => {
                 aria-invalid={miss}
               />
             )}
-            {miss && <span className="err">{t('This is needed')}</span>}
+            {need}
           </label>
         );
       })}

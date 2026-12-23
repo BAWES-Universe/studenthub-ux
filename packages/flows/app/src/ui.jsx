@@ -115,6 +115,12 @@ export const Slide = ({ label, done, tone }) => {
       }, 160);
     } else setX(0);
   };
+  /* the phone took the finger away (a call, a scroll): that is not a decision */
+  const drop = () => {
+    drag.current = null;
+    box.current.classList.remove('live');
+    setX(0);
+  };
   return (
     <button
       ref={box}
@@ -125,7 +131,7 @@ export const Slide = ({ label, done, tone }) => {
       onPointerDown={down}
       onPointerMove={move}
       onPointerUp={end}
-      onPointerCancel={end}
+      onPointerCancel={drop}
       onKeyDown={(e) => {
         if (e.key === 'Enter' || e.key === ' ') {
           e.preventDefault();
@@ -149,6 +155,7 @@ export const Week = ({ blocks, from = 7, to = 24, mini, paint, nowline, onPick, 
   useTick(30000);
   const span_ = to - from,
     paintOn = useRef(null),
+    stopPaint = useRef(null),
     Pct = (h) => ((h - from) / span_) * 100 + '%';
   const cell = (e) => {
     const el = document.elementFromPoint(e.clientX, e.clientY);
@@ -159,6 +166,7 @@ export const Week = ({ blocks, from = 7, to = 24, mini, paint, nowline, onPick, 
     paintOn.current ? AVAIL.add(k) : AVAIL.delete(k);
     draw();
   };
+  useEffect(() => () => stopPaint.current && stopPaint.current(), []);
   const hrs = Array.from(
     {
       length: Math.ceil(span_ / 3),
@@ -219,13 +227,20 @@ export const Week = ({ blocks, from = 7, to = 24, mini, paint, nowline, onPick, 
                 paintOn.current = !AVAIL.has(k);
                 setCell(k);
                 const mv = (ev) => setCell(cell(ev)),
-                  u = () => {
+                  off = () => {
                     removeEventListener('pointermove', mv);
                     removeEventListener('pointerup', u);
+                    removeEventListener('pointercancel', u);
+                    stopPaint.current = null;
+                  },
+                  u = () => {
+                    off();
                     paint();
                   };
+                stopPaint.current = off;
                 addEventListener('pointermove', mv);
                 addEventListener('pointerup', u);
+                addEventListener('pointercancel', u);
               })
             }
           >
@@ -306,7 +321,23 @@ export const Pane = ({ title, close, children, cls, top }) => {
       preventScroll: true,
     });
     const k = (e) => {
-      if (e.key === 'Escape' && !S.palette && (top || !S.stack.length)) close();
+      if (e.key === 'Escape' && !S.palette && (top || !S.stack.length)) {
+        e.stopImmediatePropagation();
+        close();
+      }
+      /* Tab stays inside while the page behind is covered */
+      if (e.key === 'Tab' && !S.palette && (top || !S.stack.length)) {
+        const all = [
+            ...el.current.querySelectorAll('button, a[href], input, select, textarea, summary, [tabindex="0"]'),
+          ].filter((x) => !x.disabled && x.getClientRects().length),
+          here = document.activeElement,
+          end = e.shiftKey ? all[0] : all[all.length - 1];
+        if (all.length && (here === end || here === el.current || !el.current.contains(here))) {
+          if (here === el.current && !e.shiftKey) return;
+          e.preventDefault();
+          (e.shiftKey ? all[all.length - 1] : all[0]).focus();
+        }
+      }
     };
     addEventListener('keydown', k);
     return () => {
@@ -337,7 +368,14 @@ export const Pane = ({ title, close, children, cls, top }) => {
   return (
     <>
       <div className="veil" onClick={close} />
-      <aside className={'pane ' + (cls || '')} ref={el} tabIndex="-1" role="dialog" aria-label={title}>
+      <aside
+        className={'pane ' + (cls || '')}
+        ref={el}
+        tabIndex="-1"
+        role="dialog"
+        aria-modal="true"
+        aria-label={title}
+      >
         <div className="grab" onPointerDown={dn} onPointerMove={mv} onPointerUp={upp} onPointerCancel={upp}>
           <i />
         </div>

@@ -1,6 +1,8 @@
 import { BOARD, P, REQS } from './data/data';
 import { Ic, S, go, t, toast, up } from './ui';
-import { nextId } from './kit';
+import { Empty, nextId } from './kit';
+import { flip } from './first/reset';
+import { innerPhone } from './core';
 import { JOBSPAST, PASTM } from './worker/sheets';
 import { toApprove } from './company/sheets';
 import { QUEUE, late1 } from './team/sheets';
@@ -19,6 +21,9 @@ export const at = (v, n, a) =>
       },
     ],
   });
+/* open one decision: beside the list on a computer, over it on a phone */
+export const decide = (id) =>
+  go('desk', { qk: '', q1: id, stack: innerPhone() ? [{ n: 'q', a: id, k: nextId() }] : [] });
 export const EVERY = [
   [
     'Workers',
@@ -241,14 +246,7 @@ export const EVERY = [
             },
           }),
       ],
-      [
-        'Check a new person',
-        'S33 A32',
-        () =>
-          go('desk', {
-            q1: 'q2',
-          }),
-      ],
+      ['Check a new person', 'S33 A32', () => decide('q2')],
       ['Papers and ID', 'S90 A102 A105', () => at('people', 'papersof', 8)],
       ['StudentHub cards', 'S17 S88', () => at('people', 'card', 8)],
       ['Print many cards', 'S88', () => at('people', 'cards')],
@@ -272,19 +270,10 @@ export const EVERY = [
                 from: '2026-12-27',
               },
             ];
-          go('desk', {
-            q1: 'mv_' + S.f.moves[0].id + 0,
-          });
+          decide('mv_' + S.f.moves[0].id + 0);
         },
       ],
-      [
-        'Hours people disagree with',
-        'S87',
-        () =>
-          go('desk', {
-            q1: 'q3',
-          }),
-      ],
+      ['Hours people disagree with', 'S87', () => decide('q3')],
       [
         'Add or correct hours',
         'S87',
@@ -318,14 +307,7 @@ export const EVERY = [
     [
       ['All companies', 'S8 A43 A101', () => go('companies')],
       ['One company', 'S31 A43', () => at('companies', 'company', 'dana')],
-      [
-        'New companies to approve',
-        'S79',
-        () =>
-          go('desk', {
-            q1: 'q1',
-          }),
-      ],
+      ['New companies to approve', 'S79', () => decide('q1')],
       ['Edit a company', 'S31 A43', () => at('companies', 'orgedit', 'dana')],
       ['Who works at a company', 'S78', () => at('companies', 'staffof', 'dana')],
       ['Stores and managers', 'S25 S90 A43', () => at('companies', 'stores', 'dana')],
@@ -357,14 +339,7 @@ export const EVERY = [
       ['Team salaries', 'A17', () => go('costs')],
       ['Load salaries', 'A17', () => at('costs', 'salfile')],
       ['Expenses', 'A71 A21', () => go('costs')],
-      [
-        'Time off and expenses to approve',
-        'A21',
-        () =>
-          go('desk', {
-            q1: 'q6',
-          }),
-      ],
+      ['Time off and expenses to approve', 'A21', () => decide('q6')],
     ],
   ],
   [
@@ -402,6 +377,16 @@ export const OUT = [
   ['Old password, Google and Apple sign-in', 'M57 W69', 'Replaced by Universe sign-in, not signed off yet'],
 ];
 export const Every = () => {
+  /* every one of these opens a sample record, and a first day has none */
+  if (S.fresh)
+    return (
+      <Empty
+        egg={0}
+        a={t('Every feature, and where it lives')}
+        b={t('Each one opens on a real example, so this list needs the preview in full swing.')}
+        x={[[t('See it in full swing'), () => flip('every'), 'hot']]}
+      />
+    );
   const q = (S.eq || '').toLowerCase(),
     hit = (f) => !q || (f[0] + ' ' + t(f[0])).toLowerCase().includes(q),
     n = EVERY.reduce((a, g) => a + g[1].length, 0);
