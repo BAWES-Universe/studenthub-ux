@@ -891,6 +891,13 @@ await journey(
       [`${code}\t46,5\t3.250`, was, 'It is not clear which number is the hours', 1],
       [`${code}\t\t3.250`, was, 'It is not clear which number is the hours', 1],
       [`${code}\t46x\t3.250`, was, 'It is not clear which number is the hours', 1],
+      /* without headings, only an ID or name and the hours are known: any other cell could be the hours that are missing */
+      [`${code}\tUnavailable\t3.250`, was, 'It is not clear which number is the hours', 1],
+      [`${code}\tغير متاح\t3.250`, was, 'It is not clear which number is the hours', 1],
+      [`${code}\t${name}\t#N/A\t3.250`, was, 'It is not clear which number is the hours', 1],
+      [`${code}\t-\t3.250`, was, 'It is not clear which number is the hours', 1],
+      [`${code}\tShop, first floor\t46.5`, was, 'It is not clear which number is the hours', 1],
+      [`Staff ID\tHours\tRate\n${code}\tUnavailable\t3.250`, was, 'These hours cannot be read', 1],
       /* and any other row is somebody's, wherever its number is and also without one */
       [`${other}\t33\nNobody Known\t47.5\tEvening shift`, was, 'Nobody here has this name or ID', 1],
       [`${other}\t33\nNobody Known\t47.5\t`, was, 'Nobody here has this name or ID', 1],
@@ -908,8 +915,8 @@ await journey(
       [`${code}\t${name}\t${otherName}\t40`, was, 'This fits more than one person'],
       [Array.from({ length: 14 }, (_, i) => `Nobody ${i + 1}\t40`).join('\n'), was, 'Nobody 14'],
       [`Nobody Known\t40`, was, 'Nobody here has this name or ID'],
-      [`${code}\tShop, first floor\t46.5`, 46.5, '1 row updated from your paste'],
-      [`${code}\t(evening store)\t48.5`, 48.5, '1 row updated from your paste'],
+      [`ID\tStore\tHours\n${code}\tShop, first floor\t46.5`, 46.5, '1 row updated from your paste', 0],
+      [`${code}\t${name}\t48.5`, 48.5, '1 row updated from your paste', 0],
       [`${code},47.5`, 47.5, '1 row updated from your paste'],
       [`Staff ID\tHours worked\tRate\n${code}\t45.5\t3.250`, 45.5, '1 row updated from your paste', 0],
       [`الرقم\tالاسم\tساعات العمل\tالأجر\n${code}\t${name}\t44.5\t3.250`, 44.5, '1 row updated from your paste', 0],
@@ -1122,9 +1129,14 @@ await journey(
     await held();
     await type('46.5');
     await u.press('Send to finance', 'main');
-    /* a rate beside hours nobody can read does not become the hours, in either language */
-    for (const heads of ['Staff ID\tHours worked\tRate', 'الرقم\tالساعات\tالأجر']) {
-      await paste(`${heads}\n${code}\t46,5\t3.250`);
+    /* a rate beside hours nobody can read does not become the hours, in either language, with headings or without */
+    for (const rows of [
+      `Staff ID\tHours worked\tRate\n${code}\t46,5\t3.250`,
+      `الرقم\tالساعات\tالأجر\n${code}\t46,5\t3.250`,
+      `${code}\tUnavailable\t3.250`,
+      `${code}\tغير متاح\t3.250`,
+    ]) {
+      await paste(rows);
       await u.sees('1 row was not changed');
       if ((await h(60)) !== 46.5) throw new Error('the rate was taken as the hours');
       await held();

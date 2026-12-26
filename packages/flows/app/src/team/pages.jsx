@@ -993,17 +993,17 @@ const hoursAt = (cells) => {
 };
 const filled = (cells) => cells.filter(Boolean).length;
 /* Which cell of a row has its hours. Under headings, the one below "Hours" and no other, if the row has as many cells.
-   Without them, the last one, and only when no other cell has a number or is empty: a rate must never be read as hours
-   because the hours beside it cannot be. */
-const hoursCell = (c, code, head) => {
+   Without them, the last one, and only when every other cell is that person's own ID or name: with anything else beside it
+   ("Unavailable", a blank, another number) the last one could just as well be a rate. */
+const hoursCell = (c, p, head) => {
   if (head) {
     const at = hoursAt(head);
     return c.length < head.length || c.slice(head.length).some(Boolean) ? -1 : at;
   }
   const last = c.length - 1;
-  return c.some((x, i) => i < last && (!x || (/\p{N}/u.test(x) && x.toLowerCase() !== code?.toLowerCase())))
-    ? -1
-    : last;
+  return p && c.slice(0, last).every((x) => [p.code, p.en, p.ar].some((y) => y.toLowerCase() === x.toLowerCase()))
+    ? last
+    : -1;
 };
 export const pasteRows = (text) => {
   /* first who each row is about, then how often, and only then the hours: a second row counts even when it cannot be read
@@ -1018,7 +1018,7 @@ export const pasteRows = (text) => {
         /* a row of words over the others names their columns, also when they are words we do not know */
         if (!all.length && filled(c) > 1 && !c.some((x) => /^[\p{N}\p{P}\s]+$/u.test(x))) head = c;
         if (!all.length && heading(c)) return [];
-        const at = hoursCell(c, who[0]?.code, head);
+        const at = hoursCell(c, who[0], head);
         return [{ c, at, h: unsure || at < 0 ? NaN : hoursIn(c[at] || ''), unsure, who, all }];
       }),
     odd = [],
