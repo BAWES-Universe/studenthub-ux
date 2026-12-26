@@ -234,6 +234,11 @@ const madeFile = async (u, button = 'Make the bank file') => {
 const answers = (rows, said) =>
   [HEAD, ...rows.map(([pay, , acct, sum], i) => `${pay},${acct},"${sum}",${said(i)},`)].join('\n');
 const asFile = (text, name = 'reply.csv') => ({ name, mimeType: 'text/csv', buffer: Buffer.from(text) });
+const bringSheet = async (u, text, name = 'sheet.csv') => {
+  await u.page.locator('.pane input[type=file]').setInputFiles(asFile(text, name));
+  await u.settle(300);
+  await u.send();
+};
 const bringReply = async (u, text) => {
   await u.press('Bring ', 'main .sticky');
   await u.page.locator('.pane input[type=file]').setInputFiles(asFile(text));
@@ -622,6 +627,68 @@ await journey('A bill is worked out from hours, never from an old bill (pay)', {
   await u.send();
   await u.sees('has no approved hours in December');
 });
+
+for (const lang of ['en', 'ar'])
+  await journey(`A draft bill is owed by nobody until it is sent (pay, ${lang})`, { view: 'moneyin' }, async (u) => {
+    const E = lang === 'en',
+      state = (id) => u.page.evaluate((x) => sh.S.ok[x], id),
+      owed = () => u.page.evaluate(() => document.querySelector('.paytop .roll').ariaLabel.replace(/,/g, '')),
+      home = async () => {
+        await u.page.evaluate(() => sh.up({ stack: [] }));
+        await u.go('moneyin');
+        await u.settle(1200);
+      },
+      match = (text) => u.page.locator('main .ask1 button', { hasText: text });
+    await u.page.evaluate((l) => sh.up({ lang: l }), lang);
+    await home();
+    const before = await owed(),
+      draft = async () => {
+        await u.open('newbill');
+        await u.page.locator('.pane .chips button').nth(2).click();
+        await u.press(E ? 'From an Excel sheet' : 'Excel', '.pane');
+        await bringSheet(u, 'Work,Hours,Rate\nEvent host,100,24.8');
+        await u.sees('2,480.000');
+        await u.sees(E ? 'Draft' : 'مسودة');
+        const id = await u.page.evaluate(() => sh.S.stack[0].a);
+        await u.gone(E ? 'Money arrived' : 'وصل المبلغ');
+        await home();
+        return id;
+      };
+    const first = await draft();
+    if ((await owed()) !== before) throw new Error('a draft is counted as money companies owe');
+    await u.sees('DEMO-1109');
+    /* the payment goes to the bill that was sent */
+    await match(E ? 'Match' : 'مطابقة')
+      .first()
+      .click();
+    await u.settle();
+    if ((await state('i3')) !== 'paid' || (await state(first))) throw new Error('the payment went to the draft');
+    await u.press(E ? 'Undo' : 'تراجع', 'body');
+    /* the company does not see it, and the team does */
+    const listed = async (view) => {
+      await u.go(view);
+      await u.open('bills', 'seef');
+      const all = await u.page.locator('.pane .lines').first().innerText();
+      await u.page.evaluate(() => sh.up({ stack: [] }));
+      return all.includes('Draft') || all.includes('مسودة');
+    };
+    if (await listed('bills')) throw new Error('the company sees a draft');
+    if (!(await listed('companies'))) throw new Error('the team does not see its draft');
+    await home();
+    /* sent, it is owed, and with two that fit a person picks which one */
+    await u.open('bill', first);
+    await u.press(E ? 'Send the bill' : 'إرسال الفاتورة');
+    await home();
+    if (+(await owed()) !== +before + 2480) throw new Error('a bill that was sent is not counted');
+    await match('DEMO-1109').click();
+    await u.settle();
+    if ((await state('i3')) !== 'paid' || (await state(first)) !== 'sent') throw new Error('the wrong bill was paid');
+    await u.press(E ? 'Undo' : 'تراجع', 'body');
+    await match('DEMO-1117').click();
+    await u.settle();
+    if ((await state('i3')) || (await state(first)) !== 'paid')
+      throw new Error('the bill that was picked was not paid');
+  });
 
 await journey(
   "Someone else's account is checked first, and whoever was not paid goes in a new file (pay)",
@@ -1176,11 +1243,6 @@ const JUNK = [
   ['empty.csv', 'Name,Salary\n'],
   ['cut.csv', 'Name,Salary\nTariq,"835'],
 ];
-const bringSheet = async (u, text, name = 'sheet.csv') => {
-  await u.page.locator('.pane input[type=file]').setInputFiles(asFile(text, name));
-  await u.settle(300);
-  await u.send();
-};
 for (const lang of ['en', 'ar'])
   await journey(`A salary sheet changes only the salaries it names (pay, ${lang})`, { view: 'costs' }, async (u) => {
     const E = lang === 'en',

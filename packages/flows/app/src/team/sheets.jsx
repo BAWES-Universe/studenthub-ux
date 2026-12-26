@@ -70,7 +70,18 @@ import { PersonMore, search } from './pages';
 import { HEAD, readReply, toAccount } from './reply';
 import { amount, readSheet, same } from '../sheet';
 import { reqCo, sendBrief, side } from '../company/pages';
-import { RATES, SheetHelp, fromSheet, invState, newStores, save_, storeOf, team, until } from '../company/sheets';
+import {
+  RATES,
+  SheetHelp,
+  fromSheet,
+  invState,
+  lastBill,
+  newStores,
+  save_,
+  storeOf,
+  team,
+  until,
+} from '../company/sheets';
 
 /* ---------- the StudentHub team: Today, Companies, Pay, and everything about a person ---------- */
 export const act = (id, v, msg, more) => {
@@ -1945,7 +1956,7 @@ SHEETS.reqedit = ({ a: id }) => {
 export const CoBody = ({ c }) => {
   const k = CORE[c],
     reqs = REQS.filter((r) => r.co === c),
-    last = INV.find((i) => i.co === c),
+    last = lastBill(c),
     own = S.ok['ow' + c] || k.owner,
     pau = S.ok['pz' + c];
   return (
@@ -2214,7 +2225,7 @@ export const Companies = () => {
                     n: CORE[k].people,
                   })}
                   {C()}
-                  {t(invState(INV.find((i) => i.co === k).id))}
+                  {t(invState(lastBill(k).id))}
                 </span>
               </span>
             </button>
@@ -3047,8 +3058,8 @@ SHEETS.file1 = ({ a: [m, n, b] }) => (
     />
   </>
 );
-/* What the bank says came in. It is matched to a bill of the company it came from, for exactly what is still owed, and a
-   bill is offered to one payment only. Anything else is shown for a person to look at. */
+/* What the bank says came in. It is matched to a bill that was sent to the company it came from, for exactly what is still
+   owed. When more than one fits, a person picks which. Anything else is shown for a person to look at. */
 const CAME = [
   { id: 'b1', ref: 'DEMO-IN-1', co: 'seef', sum: 2480 },
   { id: 'b2', ref: 'DEMO-IN-2', co: 'marsa', sum: 3365.4 },
@@ -3057,17 +3068,11 @@ const cameIn = () => [...CAME.map((x) => ({ ...x, from: CO[x.co].en })), ...(S.c
 /* which company a bank means by a name, however it writes it */
 const payerOf = (from) =>
   Object.keys(CO).find((c) => ['en', 'ar', 'legal', 'legalAr'].some((k) => same(CO[c][k], from)));
-const owes = (i) => (/^Paid|Canc/.test(invState(i.id)) ? 0 : +(i.sum - i.got).toFixed(3));
-const toMatch = () => {
-  const taken = [];
-  return cameIn()
+const owes = (i) => (/^Paid|Canc|Draft/.test(invState(i.id)) ? 0 : +(i.sum - i.got).toFixed(3));
+const toMatch = () =>
+  cameIn()
     .filter((x) => !S.ok[x.id])
-    .map((x) => {
-      const inv = INV.find((i) => !taken.includes(i.id) && owes(i) === x.sum && i.co === payerOf(x.from));
-      if (inv) taken.push(inv.id);
-      return { ...x, inv };
-    });
-};
+    .map((x) => ({ ...x, fits: INV.filter((i) => owes(i) === x.sum && i.co === payerOf(x.from)) }));
 export const MoneyIn = () => {
   const left = INV.reduce((a, i) => a + owes(i), 0),
     pays = toMatch();
@@ -3114,7 +3119,7 @@ export const MoneyIn = () => {
                 a={nm(CO[i.co])}
                 b={t(i.m) + C() + t(invState(i.id))}
                 end={kwd(i.sum)}
-                hot={!/Paid|Canc/.test(invState(i.id).replace('Partly paid', ''))}
+                hot={!/Paid|Canc|Draft/.test(invState(i.id).replace('Partly paid', ''))}
                 f={() => open('bill', i.id)}
               />
             ))}
@@ -3131,38 +3136,43 @@ export const MoneyIn = () => {
                 })
               : t('All bank payments are matched')}
           </h2>
-          {pays.map(({ id, sum, co, from, inv }) => (
-            <div key={id} className="row">
-              <span className="grow">
+          {pays.map(({ id, sum, co, from, fits }) => (
+            <div key={id} className="row" style={fits.length > 1 ? { flexWrap: 'wrap' } : undefined}>
+              <span className="grow" style={fits.length > 1 ? { flexBasis: '100%' } : undefined}>
                 <b className="num">{kwd(sum)}</b>
                 <br />
                 <span className="sub sm">
-                  {inv
-                    ? t('Looks like {n}, {m}', { n: nm(CO[inv.co]), m: t(inv.m) })
+                  {fits.length
+                    ? fits.length > 1
+                      ? t('From {n}. Which bill is it for?', { n: nm(CO[fits[0].co]) })
+                      : t('Looks like {n}, {m}', { n: nm(CO[fits[0].co]), m: t(fits[0].m) + C() + fits[0].no })
                     : t('From {n}. No open bill is for this amount.', { n: co ? nm(CO[co]) : from || '–' })}
                 </span>
               </span>
-              <button
-                className={'btn small ' + (inv ? 'hot' : 'pale')}
-                onClick={() => {
-                  const o = S.ok;
-                  doit(
-                    () => {
-                      S.ok = {
-                        ...o,
-                        [id]: 1,
-                        ...(inv && { [inv.id]: 'paid' }),
-                      };
-                    },
-                    () => {
-                      S.ok = o;
-                    },
-                    inv ? t('Matched') : t('Taken off the list. No bill was changed.'),
-                  );
-                }}
-              >
-                {inv ? t('Match') : t('Not for a bill')}
-              </button>
+              {(fits.length ? fits : [null]).map((inv) => (
+                <button
+                  key={inv ? inv.id : 'none'}
+                  className={'btn small ' + (inv ? 'hot' : 'pale')}
+                  onClick={() => {
+                    const o = S.ok;
+                    doit(
+                      () => {
+                        S.ok = {
+                          ...o,
+                          [id]: 1,
+                          ...(inv && { [inv.id]: 'paid' }),
+                        };
+                      },
+                      () => {
+                        S.ok = o;
+                      },
+                      inv ? t('Matched') : t('Taken off the list. No bill was changed.'),
+                    );
+                  }}
+                >
+                  {!inv ? t('Not for a bill') : fits.length > 1 ? t(inv.m) + C() + inv.no : t('Match')}
+                </button>
+              ))}
             </div>
           ))}
           <button className="btn pale" onClick={() => open('stmt')}>
@@ -3295,7 +3305,7 @@ SHEETS.newbill = () => (
       then={(v) => {
         const { c, sum, parts } = draftOf(v),
           id = 'n' + INV.length;
-        INV.unshift({ id, co: c, m: v.Month, sum, parts, got: 0, no: 'DEMO-' + (1112 + INV.length) });
+        INV.unshift({ id, co: c, m: v.Month, sum, parts, got: 0, draft: true, no: 'DEMO-' + (1112 + INV.length) });
         S.f.nb = undefined;
         S.text = {};
         S.stack = [{ n: 'bill', a: id, k: nextId() }];

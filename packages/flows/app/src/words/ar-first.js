@@ -372,4 +372,10 @@ Object.assign(AR, {
   'This job is not in the contract': 'هذه الوظيفة ليست في العقد',
   'There is no ID': 'لا يوجد رقم',
   'There is no name': 'لا يوجد اسم',
+  Draft: 'مسودة',
+  'Send the bill': 'إرسال الفاتورة',
+  'Bill sent': 'أُرسلت الفاتورة',
+  'Throw the draft away': 'التخلص من المسودة',
+  'Draft thrown away': 'أُلغيت المسودة',
+  'From {n}. Which bill is it for?': 'من {n}. لأي فاتورة هو؟',
 });
