@@ -645,7 +645,7 @@ const hours = (m) => {
 };
 /* a store is known by its name in either language, new ones too */
 const NAMES = (k) => [ST[k].en.replace(/^The /, ''), ST[k].ar].map((x) => x.toLowerCase());
-const aStore = {
+export const aStore = {
   exec: (s) => {
     const low = s.toLowerCase(),
       hit = stKeys
@@ -774,6 +774,10 @@ export const AGAIN = () =>
         `Two sales assistants for ${ST.avenues.en}, weekday mornings, 3.000 an hour`,
         `One supervisor for ${ST.sharq.en}, Sunday to Thursday 2 to 8 pm, 4.500 an hour`,
       ];
+/* whose company side is open: one just registered, or the sample one */
+export const side = () => (S.fresh ? S.f.me || 'jnew' : undefined);
+/* the company a request is for, by the name it registered with */
+export const reqCo = (r) => nm(r.by || CO[r.co]);
 export const mine = () => REQS.find((r) => r.mine);
 /* wider: the right skill and a checked ID, whatever hours they said they are free */
 export const reqMatches = (r, wider) => {
@@ -823,10 +827,13 @@ const moreFor = (r) => {
     toast(n ? t('Maha added {n} more', { n }) : t('Nobody else has the right skill yet. Maha keeps looking.'));
   });
 };
-export const sendBrief = (b) => {
+/* owner: the registration that wrote it. Another company's request goes to the team, not onto the page that is open. */
+export const sendBrief = (b, owner = side(), by = S.fresh && { ...NEWCO }) => {
   const r = {
-    id: 'rm',
-    mine: true,
+    id: 'rm' + (owner || ''),
+    owner,
+    by,
+    mine: owner === side(),
     co: ST[b.store].co,
     role: b.role,
     area: ST[b.store].area,
@@ -843,12 +850,12 @@ export const sendBrief = (b) => {
   };
   morph(() => {
     REQS.unshift(r);
-    S.req = 'rm';
+    S.req = r.id;
   });
   setTimeout(() => {
     if (!r.shared && REQS.includes(r) && S.view !== 'requests') {
       morph(() => share(r));
-      if (S.view !== 'staffing') toast(t('Your shortlist is ready'), () => go('staffing'), t('Look'));
+      if (r.mine && S.view !== 'staffing') toast(t('Your shortlist is ready'), () => go('staffing'), t('Look'));
     }
   }, 6500);
 };
@@ -1242,7 +1249,7 @@ export const Staffing = () => {
                 {t('Ask for more people')}
               </button>
             )}
-            <button className="link" onClick={() => open('reqmore', 'rm')}>
+            <button className="link" onClick={() => open('reqmore', r.id)}>
               {t('Change or cancel')}
             </button>
             <button className="link" onClick={() => open('meets')}>

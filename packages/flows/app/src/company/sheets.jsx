@@ -48,7 +48,7 @@ import {
 import { CANS, CORE, INV, MGR, byDay, opts, word } from '../data/more';
 import { dayName } from '../worker/pages';
 import { MEET, dec } from '../worker/sheets';
-import { EX, isGap, mine } from './pages';
+import { EX, aStore, isGap, mine } from './pages';
 
 /* ---------- the company: approving hours, people, stores, managers, contracts, bills ---------- */
 BOARD.filter((b) => b.d < TODAY && b.p !== null).forEach((b, i) => {
@@ -484,13 +484,11 @@ const keepStore = (k) => {
   const s = ST[k],
     was = (s.was = s.was || { en: s.en, ar: s.ar, area: s.area }),
     name = val('store' + k, 'Name', was.en),
-    old = [s.en.replace(/^The /, ''), s.ar],
-    /* what a company already wrote follows the new name */
-    follow = (text) =>
-      old.reduce(
-        (x, o) => x && x.replace(new RegExp(o.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'), 'gi'), () => name),
-        text,
-      );
+    /* what a company already wrote follows the new name, when it is this store it names and not one that sounds like it */
+    follow = (text) => {
+      const m = aStore.exec(text || '');
+      return m?.k === k ? text.slice(0, m.index) + name + text.slice(m.index + m[0].length) : text;
+    };
   if (s.added && name !== s.en) {
     S.brief = follow(S.brief);
     S.f = { ...S.f, waiting: follow(S.f.waiting) };
@@ -1178,7 +1176,7 @@ SHEETS.reqlist = () => (
           pic={<Pic co={mine().co} />}
           a={mine().n + ' × ' + word(mine().role)}
           b={t('Open now')}
-          f={() => open('reqmore', 'rm')}
+          f={() => open('reqmore', mine().id)}
         />
       )}
       {S.brief.trim() && !mine() && <Li a={S.brief} b={t('Not sent yet')} f={shut} />}

@@ -121,7 +121,7 @@ SHEETS.addhours = () => (
         if (day < '2026-12-01' || day > '2026-12-21')
           return t('Pick a day in December before today. For an earlier month, ask for help.');
         const sent = (S.f.missed || []).some((m, i) => m['Which day?'] === day && S.ok['ms' + i + 'a'] !== 'no');
-        if (sent || (!S.fresh && PASTD.some((x) => x[0] === +day.slice(8))))
+        if (sent || PASTD.some((x) => x[0] === +day.slice(8)))
           return t('That day already has a shift. Open it to say the hours are wrong.');
         return v.From === v.To && t('The end must be after the start');
       }}

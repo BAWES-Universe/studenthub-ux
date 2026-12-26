@@ -396,7 +396,8 @@ export const byDay = (id) => {
     days = {};
   let left = sheet;
   on.forEach(([d, w], i) => {
-    days[d] = i === on.length - 1 ? left : +((sheet * w) / all).toFixed(2);
+    /* never more than what is left, so a very short month does not grow by rounding */
+    days[d] = i === on.length - 1 ? left : Math.min(left, +((sheet * w) / all).toFixed(2));
     left -= days[d];
   });
   plus.forEach(([d, h]) => (days[d] = (days[d] || 0) + h));

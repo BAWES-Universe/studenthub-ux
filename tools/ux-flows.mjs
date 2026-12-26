@@ -219,6 +219,28 @@ await journey('A company registers and the team approves it', { view: 'start' },
   await u.gone('Palm Shoes wants to join');
 });
 
+/* the rows of the bank file that is made next */
+const HEAD = 'Payment ID,Account,KWD,Result,Reason';
+const madeFile = async (u, button = 'Make the bank file') => {
+  await u.press(button, 'main');
+  const file = u.page.waitForEvent('download');
+  await u.send();
+  return readFileSync(await (await file).path(), 'utf8')
+    .replace(/^\ufeff/, '')
+    .split('\n')
+    .slice(1)
+    .map((r) => r.slice(1, -1).split('","'));
+};
+const answers = (rows, said) =>
+  [HEAD, ...rows.map(([pay, , acct, sum], i) => `${pay},${acct},"${sum}",${said(i)},`)].join('\n');
+const asFile = (text, name = 'reply.csv') => ({ name, mimeType: 'text/csv', buffer: Buffer.from(text) });
+const bringReply = async (u, text) => {
+  await u.press('Bring ', 'main .sticky');
+  await u.page.locator('.pane input[type=file]').setInputFiles(asFile(text));
+  await u.settle(300);
+  await u.send();
+};
+
 await journey(
   'Month end: check hours, clear holds, make the bank file, match the reply (pay)',
   { view: 'hours' },
@@ -311,10 +333,16 @@ await journey(
     await u.sees('Sent back: No reason given');
     await u.page.keyboard.press('Escape');
     await u.settle();
+    /* a payment the bank sent back is not paid by a later line about it: it needs a new payment */
     await bring([head, ...all.slice(0, 6)].join('\n'));
-    await u.sees('December is paid');
+    await u.sees('1 not paid yet');
+    await u.sees('The bank already gave another answer');
     await u.press('Undo', 'body');
     await u.sees('6 not paid yet');
+    await bring([head, ...all.slice(1, 6)].join('\n'));
+    const again = await madeFile(u, 'Make a file for 1 more payment');
+    await bring([head, line(again[0], 'Paid')].join('\n'));
+    await u.sees('December is paid');
   },
 );
 
@@ -590,28 +618,6 @@ await journey('A bill is worked out from hours, never from an old bill (pay)', {
   await u.sees('has no approved hours in December');
 });
 
-/* the rows of the bank file that is made next */
-const HEAD = 'Payment ID,Account,KWD,Result,Reason';
-const madeFile = async (u, button = 'Make the bank file') => {
-  await u.press(button, 'main');
-  const file = u.page.waitForEvent('download');
-  await u.send();
-  return readFileSync(await (await file).path(), 'utf8')
-    .replace(/^\ufeff/, '')
-    .split('\n')
-    .slice(1)
-    .map((r) => r.slice(1, -1).split('","'));
-};
-const answers = (rows, said) =>
-  [HEAD, ...rows.map(([pay, , acct, sum], i) => `${pay},${acct},"${sum}",${said(i)},`)].join('\n');
-const asFile = (text, name = 'reply.csv') => ({ name, mimeType: 'text/csv', buffer: Buffer.from(text) });
-const bringReply = async (u, text) => {
-  await u.press('Bring ', 'main .sticky');
-  await u.page.locator('.pane input[type=file]').setInputFiles(asFile(text));
-  await u.settle(300);
-  await u.send();
-};
-
 await journey(
   "Someone else's account is checked first, and whoever was not paid goes in a new file (pay)",
   { view: 'payout' },
@@ -684,6 +690,94 @@ await journey('A bank file being read cannot be sent, nor the one before it (pay
   await u.settle(3000);
   await u.send();
   await u.sees(`0 of ${made.length + 4} are paid`);
+});
+
+await journey(
+  'An old reply read again changes nothing, and nobody is paid twice (pay)',
+  { view: 'payout' },
+  async (u) => {
+    await u.page.evaluate(() => {
+      ['h1', 'h2', 'h3', 'h4'].forEach((h) => (sh.S.ok[h] = 'done'));
+      sh.S.ok.pd9 = true;
+      sh.up({ prepared: true });
+    });
+    const made = await madeFile(u),
+      everyone = made.length + 1,
+      ids = await u.page.evaluate(() => sh.S.file.map((r) => r.id)),
+      first = answers(made, (i) => ['Rejected', 'Held', 'Rejected'][i] || 'Paid');
+    await bringReply(u, first);
+    await u.sees(`${everyone - 3} of ${everyone} are paid`);
+    /* sent back, then paid by hand: the same reply again does not send them a second payment */
+    await u.open('handpaid', ids[0]);
+    await u.page.locator('.form input').fill('R1');
+    await u.send();
+    await u.page.evaluate(() => sh.up({ stack: [] }));
+    await bringReply(u, first);
+    await u.sees('Make a file for 1 more payment');
+    /* paid stays paid when an older answer turns up */
+    await bringReply(
+      u,
+      answers([made[5]], () => 'Rejected'),
+    );
+    await u.sees('The bank already gave another answer');
+    await u.sees(`${everyone - 2} of ${everyone} are paid`);
+    /* a word about another payment does not take away the way back from a file nobody has answered */
+    await madeFile(u, 'Make a file for 1 more payment');
+    await bringReply(
+      u,
+      answers([made[1]], () => 'Paid'),
+    );
+    await u.sees(`${everyone - 1} of ${everyone} are paid`);
+    await u.press('Undo the new file', 'main');
+    await u.sees(`${everyone - 1} of ${everyone} are paid`);
+    const last = await madeFile(u, 'Make a file for 1 more payment');
+    await bringReply(
+      u,
+      answers(last, () => 'Paid'),
+    );
+    await u.sees('December is paid');
+    await u.gone('Undo the new file');
+    /* more hours after they were paid: the month is not finished until the difference has a place */
+    await u.page.evaluate((x) => sh.up(() => sh.setHours(x, sh.HOURS[x].h + 2)), ids[7]);
+    await u.gone('December is paid');
+    await u.sees('1 amount changed after it was paid');
+    await u.open('pay1', ids[7]);
+    await u.press('Settle the difference with January');
+    await u.page.evaluate(() => sh.up({ stack: [] }));
+    await u.sees('December is paid');
+  },
+);
+
+await journey('Hours missed on a first day are paid, whatever the sample month had', { fresh: true }, async (u) => {
+  const h = () => u.page.evaluate(() => sh.HOURS[0].h),
+    was = await h();
+  await u.page.evaluate(() => {
+    sh.S.f.missed = [{ 'Which day?': '2026-12-03', From: '16:00', To: '21:00', 'Why was it missed?': 'Phone died' }];
+    sh.go('desk');
+  });
+  await u.settle();
+  await u.press('Add the hours', '.ask1');
+  if (Math.abs((await h()) - was - 5) > 0.001) throw new Error('approved, and the 5 hours are not on the sheet');
+  await u.press('Undo', 'body');
+  if ((await h()) !== was) throw new Error('Undo left the hours on the sheet');
+  const days = await u.page.evaluate(() => {
+    sh.setHours(0, 0.05);
+    return sh.byDay(0).reduce((a, x) => a + x[1], 0);
+  });
+  if (Math.abs(days - 0.05) > 0.0001) throw new Error(`0.05 hours show as ${days} day by day`);
+});
+
+await journey('Only the sheet on top is printed', { view: 'coverage' }, async (u) => {
+  await u.page.evaluate(() => sh.up({ gap: sh.BOARD.find((b) => b.d === sh.S.day && b.p !== null).id }));
+  await u.settle();
+  await u.open('worker', 5);
+  await u.page.emulateMedia({ media: 'print' });
+  const n = await u.page.evaluate(() => {
+    const all = [...document.querySelectorAll('.pane')];
+    return [all.length, all.filter((x) => x.getClientRects().length).length];
+  });
+  await u.page.emulateMedia({ media: 'screen' });
+  if (String(n) !== '2,1') throw new Error(`${n[0]} sheets are open and ${n[1]} would be printed`);
 });
 
 await journey('A damaged reply pays nobody (pay)', {}, async (u) => {
@@ -803,8 +897,41 @@ await journey(
     await u.sees('Keep it ready');
     await u.gone('Send to Maha');
     await u.gone('Fahaheel Mall');
+    /* what the second wrote is still there, and goes out, after a third one registers */
+    await u.press('Keep it ready', 'main');
+    await register(u, 'Third Shop');
+    await u.go('desk');
+    await u.page.locator('main button', { hasText: 'Second Shop' }).first().click();
+    await u.settle();
+    await u.sees('2 cashiers for Kuwait City');
+    await u.press('Approve', '.ask1');
+    await u.go('requests');
+    await u.sees('Second Shop');
+    await u.sees('Palm Shoes');
+    await u.go('staffing');
+    await u.gone('Kuwait City');
+    await u.sees('Keep it ready');
   },
 );
+
+await journey('Renaming a store leaves a longer name that starts the same alone', { fresh: true }, async (u) => {
+  const add = async (name) => {
+    await u.open('storeedit', 'new:dana');
+    await u.page.locator('.form input').first().fill(name);
+    await u.page.locator('.form label:has-text("Address") input').fill('Block 1');
+    await u.send();
+    return u.page.evaluate(() => sh.stKeys.at(-1));
+  };
+  const short = await add('Mahboula');
+  await add('Mahboula North');
+  await u.page.evaluate(() => sh.up({ stack: [], brief: '2 cashiers for Mahboula North, weekends' }));
+  await u.page.evaluate((k) => sh.open('storeedit', k, true), short);
+  await u.settle();
+  await u.page.locator('.form input').first().fill('Fahaheel');
+  await u.send();
+  const brief = await u.page.evaluate(() => sh.S.brief);
+  if (!brief.includes('Mahboula North')) throw new Error(`the request now says: ${brief}`);
+});
 
 await journey('Undo gives back the name they told us on the first day', { fresh: true }, async (u) => {
   await u.page.evaluate(() => {

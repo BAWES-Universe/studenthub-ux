@@ -31,7 +31,7 @@ import {
   toast,
   up,
 } from '../ui';
-import { reqMatches, share } from '../company/pages';
+import { reqCo, reqMatches, share } from '../company/pages';
 import { around, setHours, word } from '../data/more';
 import { Empty, open, said } from '../kit';
 import { FOK, PayNav, PersonLinks, flOn } from './sheets';
@@ -58,9 +58,9 @@ export const Requests = () => {
     morph(() => share(r));
     toast(
       r.mine
-        ? t('Shared. {c} can choose now.', { c: nm(GROUPS.dg) })
+        ? t('Shared. {c} can choose now.', { c: r.by ? reqCo(r) : nm(GROUPS.dg) })
         : t('Shared with {c}', {
-            c: nm(CO[r.co]),
+            c: reqCo(r),
           }),
       r.mine ? () => go('staffing') : null,
       t('See their side'),
@@ -115,7 +115,7 @@ export const Requests = () => {
               <span className="stackv">
                 <b className="big">{ar() ? ROLES[x.role] : x.role}</b>
                 <span className="sub sm">
-                  {nm(CO[x.co])}
+                  {reqCo(x)}
                   {C()}
                   {area(x.area)}
                 </span>
@@ -453,7 +453,7 @@ export const PersonMore = ({ p }) => {
             >
               {ar() ? ROLES[r.role] : r.role}
               {C()}
-              {nm(CO[r.co])}
+              {reqCo(r)}
             </Chip>
           );
         })}

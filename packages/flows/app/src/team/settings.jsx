@@ -1,6 +1,6 @@
 import { css } from '../css';
 import { AR } from '../words/ar';
-import { CO, HOURS, JOBS, MAHA, NEWCO, P, ST, stKeys } from '../data/data';
+import { CO, HOURS, JOBS, MAHA, NEWCO, P, REQS, ST, stKeys } from '../data/data';
 import { CATS, INV, TEAM, word } from '../data/more';
 import { Bars, Facts, Form, Go, H, Li, Note, SHEETS, Sec, doit, mark, open, nextId, val } from '../kit';
 import { flip, startFresh } from '../first/reset';
@@ -30,6 +30,7 @@ import {
   up,
 } from '../ui';
 import { dec } from '../worker/sheets';
+import { side } from '../company/pages';
 import { QS, newStores, save_ } from '../company/sheets';
 import { FOK } from './sheets';
 import { job } from '../worker/pages';
@@ -956,15 +957,35 @@ SHEETS.register = ({ a: team_ }) => (
     />
   </>
 );
-/* From here on this is their company: nothing of the sample one, nothing of one registered before it,
+/* From here on this is their company: nothing of the sample one, and what one registered before it wrote is put aside for it,
    and nothing goes out before the approval of this registration. */
 const become = (c, name) => {
   const me = c && c.id;
   if (!S.fresh || S.f.me !== me) {
+    const from = side(),
+      { waiting, kept, invited, joined = [] } = S.f,
+      stores = newStores('dana'),
+      sides = { ...S.f.sides, ...(from && { [from]: { waiting, kept, invited, stores, brief: S.brief } }) },
+      own = sides[me] || {},
+      sent = REQS.filter((r) => r.owner);
+    /* the one before it stays in the team's list, with what it wrote */
+    const first = from === 'jnew' &&
+      (waiting || S.f.talk?.jnew) &&
+      S.ok.jnew !== 'done' && { id: 'jnew', 'Company name': nm(NEWCO), 'Licence number': 'DEMO-7790' };
     startFresh();
-    newStores('dana').forEach((k) => stKeys.splice(stKeys.indexOf(k), 1));
-    S.f = { ...S.f, me, waiting: undefined, kept: undefined, invited: undefined };
-    S.brief = '';
+    REQS.push(...sent.map((r) => Object.assign(r, { mine: r.owner === me })));
+    stores.forEach((k) => stKeys.splice(stKeys.indexOf(k), 1));
+    stKeys.push(...(own.stores || []));
+    S.f = {
+      ...S.f,
+      me,
+      sides,
+      joined: first ? [...joined, first] : joined,
+      waiting: own.waiting,
+      kept: own.kept,
+      invited: own.invited,
+    };
+    S.brief = own.brief || '';
   }
   S.approved = !!me && S.ok[me] === 'done';
   Object.assign(NEWCO, { en: name, ar: name });

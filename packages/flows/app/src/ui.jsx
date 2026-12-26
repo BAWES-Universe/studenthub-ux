@@ -369,7 +369,7 @@ export const Pane = ({ title, close, children, cls, top }) => {
     <>
       <div className="veil" onClick={close} />
       <aside
-        className={'pane ' + (cls || '')}
+        className={'pane ' + (top ? 'top ' : '') + (cls || '')}
         ref={el}
         tabIndex="-1"
         role="dialog"

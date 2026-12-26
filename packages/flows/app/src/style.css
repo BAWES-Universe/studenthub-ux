@@ -2915,6 +2915,10 @@ kbd {
     height: auto !important;
     transform: none !important;
   }
+  /* a sheet opened from another one is the one that prints */
+  body:has(.pane.top) .pane:not(.top) {
+    display: none !important;
+  }
   body * {
     visibility: hidden;
   }

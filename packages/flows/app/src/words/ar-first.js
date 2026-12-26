@@ -292,4 +292,12 @@ Object.assign(AR, {
   'What it comes to now': 'المبلغ الآن',
   'Paid, marked by hand': 'مدفوع، سُجل يدوياً',
   Kept: 'لم يتغير شيء',
+  'The bank already gave another answer. Ask them.': 'سبق أن أعطى البنك رداً مختلفاً. اسألهم.',
+  'Settle what changed and December is done.': 'سوِّ ما تغير ويكتمل ديسمبر.',
+  '1 line did not match': 'سطر واحد لم يتطابق',
+  '1 amount changed after it was paid': 'مبلغ واحد تغير بعد دفعه',
+  '{n} amounts changed after they were paid': 'مبالغ تغيرت بعد دفعها: {n}',
+  'Paid {a}, now {b}': 'دُفع {a}، والآن {b}',
+  'Settle the difference with January': 'سوِّ الفرق مع يناير',
+  'Settled with January': 'يُسوّى مع يناير',
 });
