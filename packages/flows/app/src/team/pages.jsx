@@ -686,6 +686,8 @@ export const KS = {
 };
 export const ORDER = stKeys.flatMap((k) => HOURS.filter((r) => P[r.id].store === k));
 export const openIssues = () => ISSUES.filter((x) => !x.fixed);
+/* everything someone has to answer before the month can go to finance: questions about a row, and rows nobody could read */
+export const toCheck = () => openIssues().length + (S.unread?.length || 0);
 export const load = () => {
   up({
     sheet: 'reading',
@@ -705,11 +707,13 @@ const putBack = (to, was) => {
 /* a row and the question about it change together, and come back together */
 const kept = (ids) => {
   const all = ids.flatMap((id) => [HOURS[id], ...ISSUES.filter((x) => x.row === id)]).map((x) => [x, { ...x }]),
-    list = [...ISSUES];
+    list = [...ISSUES],
+    rows = S.unread;
   return () => {
     all.forEach(([x, was]) => putBack(x, was));
     /* questions that came with this change go with it; those about other rows stay */
     ISSUES.splice(0, ISSUES.length, ...ISSUES.filter((x) => list.includes(x) || !ids.includes(x.row)));
+    S.unread = rows;
     S.prepared = false;
   };
 };
@@ -729,12 +733,24 @@ const TOO_MANY = 180;
 /* hours are given: that answers every question about the hours. Who it is and which rate are still open. */
 const answers = (id) =>
   ISSUES.filter((x) => x.row === id && /high|zero|dup/.test(x.kind)).forEach((x) => (x.fixed = true));
+/* rows that could not be used: [cells, why, the people they speak of]. They wait until those people have hours again, or
+   someone says why they can be left out. */
+const waiting = (rows) => {
+  const text = (x) => x[0].join('\t') + x[1];
+  S.unread = [...(S.unread || []).filter((x) => !rows.some((r) => text(r) === text(x))), ...rows];
+  if (rows.length) S.prepared = false;
+};
+const answered = (id) =>
+  (S.unread = (S.unread || []).flatMap(([c, why, who]) =>
+    !who.includes(id) ? [[c, why, who]] : who.length > 1 ? [[c, why, who.filter((x) => x !== id)]] : [],
+  ));
 /* someone typed or pasted hours. Too many are not taken: the row keeps what it had until a person has looked, and the
    month cannot go to finance before that. Says whether they were taken. */
 const typed = (id, h) => {
   const r = HOURS[id],
     taken = h <= TOO_MANY || h === r.h;
   S.prepared = false;
+  answered(id);
   if (taken) {
     setHours(id, h);
     answers(id);
@@ -960,7 +976,7 @@ export const pasteRows = (text) => {
     once = [];
   rows.forEach(({ c, h, who, all }) => {
     const id = who[0]?.id,
-      no = (why) => odd.push([c, why]);
+      no = (why) => odd.push([c, why, all.map((p) => p.id)]);
     if (!all.length || (id !== undefined && !HOURS[id])) return no('Nobody here has this name or ID');
     if (who.length > 1) return no('This fits more than one person');
     if (rows.filter((r) => r.all.some((p) => all.includes(p))).length > 1) return no('Listed more than once');
@@ -971,11 +987,10 @@ export const pasteRows = (text) => {
   });
   if (!once.length && !odd.length)
     return toast(t('No StudentHub names or IDs in that paste. Copy the name and hours columns together.'));
-  const undo = kept(once.map(([id]) => id)),
-    was = S.unread;
+  const undo = kept(once.map(([id]) => id));
   const taken = once.filter(([id, h]) => typed(id, h)).length,
     held = once.length - taken;
-  S.unread = odd;
+  waiting(odd);
   if (once.length && S.sheet === 'none') S.sheet = 'ready';
   draw();
   if (!once.length) return toast(t('Nothing was changed. See which rows need a look.'));
@@ -986,13 +1001,10 @@ export const pasteRows = (text) => {
     ]
       .filter(Boolean)
       .join('. '),
-    () => {
-      undo();
-      S.unread = was;
-    },
+    undo,
   );
 };
-/* rows of a paste that were left alone, and why, until someone has seen to them */
+/* rows that were left alone, and why, until someone has seen to them */
 const Unread = () =>
   S.unread?.length > 0 && (
     <section style={{ marginBottom: '28px' }}>
@@ -1004,8 +1016,11 @@ const Unread = () =>
           <Li key={i} a={<bdi>{c.join(' · ')}</bdi>} b={t(why)} />
         ))}
       </div>
-      <button className="btn pale" onClick={() => up({ unread: [] })}>
-        {t('I have seen to these')}
+      <p className="sub" style={{ marginBottom: '14px' }}>
+        {t('Type or paste the right hours, or say why they can be left out.')}
+      </p>
+      <button className="btn pale" onClick={() => open('leftout')}>
+        {t('Leave them out')}
       </button>
     </section>
   );
@@ -1046,11 +1061,27 @@ export const Hours = () => {
   const set = (r, box) => {
     const v = box.value;
     /* leaving the box as it was is not a change, also when it shows fewer decimals than the sheet has */
-    if (String(v).trim() === String(num(r.h))) return;
-    const h = hoursIn(v);
-    if (!(h >= 0)) toast(t('These hours cannot be read. Write them like 46.5'));
-    if (!(h >= 0) || h === r.h) return draw();
+    const edited = box.dataset.edited,
+      asked = S.unread?.some((x) => x[2].includes(r.id)),
+      same = String(v).trim() === String(num(r.h));
+    delete box.dataset.edited;
+    if (same && !(edited && asked)) return;
+    const h = same ? r.h : hoursIn(v);
+    if (h === r.h && !asked) return draw();
     const undo = kept([r.id]);
+    if (!(h >= 0)) {
+      /* the box goes back to what the row has, and what was typed waits with the other rows */
+      box.value = num(r.h);
+      waiting([
+        [
+          [P[r.id].code, nm(P[r.id]), String(v).trim() || '–'],
+          String(v).trim() ? 'These hours cannot be read. Write them like 46.5' : 'There are no hours on this row',
+          [r.id],
+        ],
+      ]);
+      draw();
+      return said(t('{n} stays at {h} hours. See which rows need a look.', { n: nm(P[r.id]), h: num(r.h) }), undo);
+    }
     const taken = typed(r.id, h);
     if (!taken) box.value = num(r.h);
     draw();
@@ -1065,10 +1096,10 @@ export const Hours = () => {
     ? t('225 people to pay for December')
     : S.sheet === 'reading'
       ? t('Matching people')
-      : iss.length
+      : toCheck()
         ? t('{a} matched, {b} to check', {
             a: 225 - bad.size,
-            b: iss.length,
+            b: toCheck(),
           })
         : S.prepared
           ? t('December is ready for finance')
@@ -1176,6 +1207,11 @@ export const Hours = () => {
               }}
             />
           </section>
+        ) : S.unread?.length > 0 ? (
+          <section className="fix">
+            <h2>{t('Some rows still need an answer')}</h2>
+            <p>{t('They are at the top of this page. Finance gets the month after that.')}</p>
+          </section>
         ) : (
           <section
             className="fix"
@@ -1203,6 +1239,11 @@ export const Hours = () => {
                 ? t('Finance checks it and makes the bank file. Nobody has been paid yet.')
                 : t('KWD in pay, for 225 people in 5 stores')}
             </p>
+            {S.leftOut?.map(([n, why], i) => (
+              <p key={i} className="sm">
+                {n === 1 ? t('1 row left out') : t('{n} rows left out', { n })}: <bdi>{why}</bdi>
+              </p>
+            ))}
             <div
               style={{
                 marginTop: 'auto',
@@ -1332,6 +1373,7 @@ export const Hours = () => {
                       aria-label={t('Hours') + ' ' + nm(P[r.id])}
                       key={r.h}
                       defaultValue={num(r.h)}
+                      onInput={(e) => (e.target.dataset.edited = '1')}
                       onBlur={(e) => set(r, e.target)}
                       onKeyDown={(e) => {
                         if (e.key === 'Enter' || e.key === 'ArrowDown' || e.key === 'ArrowUp') {

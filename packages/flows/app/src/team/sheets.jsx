@@ -2529,6 +2529,11 @@ export const Payout = () => {
               {t('Something changed after this file was made. Undo the file and make a new one to include it.')}
             </Note>
           )}
+          {S.leftOut?.map(([n, why], i) => (
+            <Note key={i}>
+              {n === 1 ? t('1 row left out') : t('{n} rows left out', { n })}: <bdi>{why}</bdi>
+            </Note>
+          ))}
           {!S.prepared && (!st || more.length > 0) && (
             <Note>{t('Finish checking the hours first. The button takes you there.')}</Note>
           )}
@@ -2656,6 +2661,35 @@ SHEETS.payee = ({ a: id }) => (
         ['Signed note', '', 'file'],
       ]}
       then={() => {}}
+    />
+  </>
+);
+/* rows nobody could read are left out by a person, with a reason that stays with the month */
+SHEETS.leftout = () => (
+  <>
+    <H a={t('Leave them out')} b={t('Nobody gets hours from these rows. The reason goes to finance with the month.')} />
+    <div className="lines">
+      {(S.unread || []).map(([c], i) => (
+        <Li key={i} a={<bdi>{c.join(' · ')}</bdi>} />
+      ))}
+    </div>
+    <Form
+      id="lo"
+      save={t('Leave them out')}
+      done=""
+      fields={[['Why can they be left out?', '', 'area', 'must']]}
+      then={(v) => {
+        const was = { unread: S.unread, leftOut: S.leftOut };
+        S.leftOut = [...(S.leftOut || []), [S.unread.length, v['Why can they be left out?'].trim()]];
+        S.unread = [];
+        S.f = { ...S.f, lo: undefined };
+        setTimeout(() =>
+          said(t('Left out, with your reason'), () => {
+            /* rows that came in since then stay as well */
+            Object.assign(S, was, { unread: [...was.unread, ...S.unread], prepared: false });
+          }),
+        );
+      }}
     />
   </>
 );

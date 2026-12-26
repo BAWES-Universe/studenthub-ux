@@ -880,6 +880,7 @@ await journey(
       await u.sees(says);
       if (text.includes(other) && (await u.page.evaluate(() => sh.HOURS[61].h)) !== 33)
         throw new Error('a clear row was held back by an unclear one');
+      await u.page.evaluate(() => sh.up({ unread: [] }));
     }
     /* the whole month at once, by ID and name and then by name alone: nobody is mistaken for somebody else */
     for (const by of ['both', 'name']) {
@@ -1012,6 +1013,89 @@ await journey(
     await u.press('Send to finance', 'main');
     await u.go('payout');
     await u.sees('Ready to pay');
+  },
+);
+
+await journey(
+  'Pasted rows nobody could read are answered before finance gets the month (pay)',
+  { view: 'hours' },
+  async (u) => {
+    await u.press('Load the December sample', 'main');
+    await u.settle(2200);
+    for (let i = 0; i < 6; i++) {
+      await u.page.keyboard.press('1');
+      await u.settle(700);
+    }
+    await u.sees('Nothing left to check');
+    const [code, other] = await u.page.evaluate(() => [sh.P[60].code, sh.P[61].code]),
+      h = (id) => u.page.evaluate((x) => sh.HOURS[x].h, id),
+      was = await h(60),
+      paste = async (text) => {
+        await u.page.evaluate((x) => {
+          const d = new DataTransfer();
+          d.setData('text', x);
+          dispatchEvent(new ClipboardEvent('paste', { clipboardData: d }));
+        }, text);
+        await u.settle(700);
+      },
+      held = async () => {
+        await u.gone('Nothing left to check');
+        await u.gone('Send to finance');
+        if (await u.page.evaluate(() => sh.S.prepared)) throw new Error('finance has a month with open rows');
+      },
+      box = u.page.locator('td input').first(),
+      type = async (v) => {
+        await u.page.evaluate((q) => sh.up({ rowsQ: q }), code);
+        await u.settle();
+        await box.fill(v);
+        await box.blur();
+        await u.settle(700);
+      };
+    await paste(`${code}\t46,5`);
+    await u.sees('1 row was not changed');
+    await held();
+    /* another paste does not make it go away, and corrected hours do */
+    await paste(`${other}\t43`);
+    await u.sees('1 row was not changed');
+    await held();
+    await paste(`${code}\t46.5`);
+    await u.gone('was not changed');
+    if ((await h(60)) !== 46.5) throw new Error('the corrected hours were not taken');
+    await u.press('Undo', 'body');
+    await u.sees('1 row was not changed');
+    if ((await h(60)) !== was) throw new Error('Undo left the corrected hours');
+    await paste(`${code}\t46.5`);
+    await u.press('Send to finance', 'main');
+    await u.sees('Sent to finance');
+    /* the same in a box, also after the month was sent */
+    await type('46,8');
+    await u.sees('1 row was not changed');
+    if ((await box.inputValue()) !== '46.5') throw new Error('the box shows hours the row does not have');
+    await held();
+    await box.focus();
+    await box.blur();
+    await held();
+    await type('46.5');
+    await u.press('Send to finance', 'main');
+    /* a row about nobody can only be left out, and with a reason */
+    await paste('Nobody Known\t40');
+    await held();
+    await u.press('Leave them out', 'main');
+    await u.send();
+    await u.sees('This is needed');
+    await u.page.locator('.form textarea').fill('Left in October.');
+    await u.send();
+    await u.sees('Nothing left to check');
+    await u.sees('Left in October.');
+    await u.press('Undo', 'body');
+    await held();
+    await u.press('Leave them out', 'main');
+    await u.page.locator('.form textarea').fill('Left in October.');
+    await u.send();
+    await u.press('Send to finance', 'main');
+    await u.go('payout');
+    await u.sees('Ready to pay');
+    await u.sees('Left in October.');
   },
 );
 

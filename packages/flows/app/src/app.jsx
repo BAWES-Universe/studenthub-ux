@@ -24,7 +24,7 @@ import {
 import { BOARD, CO, GROUPS, NEWCO, P, REQS, ST, TODAY } from './data/data';
 import { Bills, Coverage, Staffing, dayRows, mine } from './company/pages';
 import { AsBar, Companies, Costs, Desk, MoneyIn, Payout, QUEUE } from './team/sheets';
-import { Hours, People, Requests, openIssues } from './team/pages';
+import { Hours, People, Requests, toCheck } from './team/pages';
 import { EVERY, Every } from './every';
 import { Company } from './company/sheets';
 import { Lost, OffBar, Reports, Setup, Start } from './team/settings';
@@ -106,7 +106,7 @@ export const badge = (v) =>
         : v === 'desk'
           ? QUEUE().length
           : v === 'hours' && S.sheet === 'ready'
-            ? openIssues().length
+            ? toCheck()
             : v === 'staffing' && mine() && mine().shared && !mine().yes.length && !mine().asked.length
               ? 1
               : 0;
