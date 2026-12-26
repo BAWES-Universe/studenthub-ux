@@ -304,104 +304,125 @@ await journey(
   },
 );
 
+/* runs in the page: renames every company and manager, then opens pages, features and their buttons from `at` on.
+   One button turns the preview into someone's first day, which takes the records away: it stops there and says where to go on. */
+const asClinics = async ([lang, at]) => {
+  const S = sh.S,
+    names = [],
+    firsts = [],
+    found = new Set(),
+    swap = (o, n) => {
+      for (const k of ['en', 'ar', 'legal', 'legalAr']) if (o[k]) names.push(o[k]);
+      Object.assign(o, { en: `Clinic ${n}`, ar: `عيادة ${n}` });
+      if (o.legal) Object.assign(o, { legal: `Clinic ${n} Co.`, legalAr: `شركة عيادة ${n}` });
+      delete o.logo;
+    };
+  Object.values(sh.CO).forEach(swap);
+  swap(sh.GROUPS.dg, 'Group');
+  swap(sh.NEXTCO, 'Next');
+  names.push('Black shirt', 'قميص أسود');
+  sh.CO.dana.wear = '';
+  sh.MGR.forEach((m, i) => {
+    names.push(m.en, m.ar);
+    firsts.push(m.en.split(' ')[0], m.ar.split(' ')[0]);
+    Object.assign(m, { en: `Doctor${i} Demo`, ar: `طبيب${i} تجريبي` });
+  });
+  /* students may share a first name with a manager, so a first name counts only where a manager is meant */
+  const asManager = new RegExp(`(Ask for|اسأل عن|كتب) (${firsts.join('|')})|(${firsts.join('|')}) wrote`);
+  const look = (where) => {
+    const text = document.body.innerText;
+    names.forEach((n) => text.includes(n) && found.add(`${n} on ${where}`));
+    if (asManager.test(text)) found.add(`${asManager.exec(text)[0]} on ${where}`);
+  };
+  const wait = () => new Promise((r) => setTimeout(r));
+  const requests = [...sh.REQS];
+  const show = async (fn) => {
+    sh.REQS.splice(0, sh.REQS.length, ...requests); // some buttons cancel one
+    Object.assign(S, { stack: [], menu: false, palette: false, ok: {}, f: {}, scope: null, as: null, fl: {} });
+    Object.assign(S, { q: '', q1: null, qk: '', lost: null, gap: null });
+    fn();
+    sh.draw();
+    await wait();
+  };
+  window.print = () => {};
+  HTMLAnchorElement.prototype.click = () => {};
+  S.lang = lang;
+  if (!at) {
+    for (const v of Object.keys(sh.VIEWS)) {
+      await show(() => sh.go(v));
+      look(v);
+    }
+    for (const v of ['today', 'coverage', 'desk']) {
+      await show(() => (sh.go(v), sh.open('news')));
+      look('updates from ' + v);
+    }
+  }
+  const features = sh.EVERY.flatMap((g) => g[1]),
+    buttons = () =>
+      S.stack.length
+        ? [...document.querySelectorAll('.pane:last-of-type .pin button:not(.backb):not([type=submit])')].slice(0, 16)
+        : [];
+  let [i, k] = at || [0, -1];
+  for (; i < features.length; i++, k = -1) {
+    const [label, , run] = features[i];
+    for (; ; k++) {
+      await show(run);
+      let where = label;
+      if (k >= 0) {
+        const all = buttons(),
+          b = all[k];
+        if (k >= all.length) break;
+        if (b.disabled) continue;
+        where += ' > ' + b.innerText.trim().slice(0, 30);
+        b.click();
+        sh.draw();
+        await wait();
+      }
+      if (S.fresh) return { found: [...found], next: [i, k + 1], done: i };
+      look(where);
+    }
+  }
+  return { found: [...found], done: i, total: features.length };
+};
+await journey('Every request is cancelled, and the features list still opens', { view: 'every' }, async (u) => {
+  await u.page.evaluate(() => sh.REQS.splice(0));
+  const labels = [
+    'Change or cancel a request',
+    'Who looks after a request',
+    'Invites and answers',
+    'Put a job in Find work',
+  ];
+  for (const label of labels) {
+    await u.page.evaluate((l) => {
+      sh.S.stack = [];
+      sh.EVERY.flatMap((g) => g[1]).find((f) => f[0] === l)[2]();
+      sh.draw();
+    }, label);
+    await u.settle();
+    if (!(await u.page.locator('main h1, main h2').count())) throw new Error(`"${label}" leaves a blank page`);
+  }
+});
+
 for (const lang of ['en', 'ar'])
   await journey(
     `Every company becomes a clinic, and no page or panel remembers the old one (${lang})`,
     {},
     async (u) => {
       await u.page.emulateMedia({ reducedMotion: 'reduce' });
-      const left = await u.page.evaluate(async (lang) => {
-        const S = sh.S,
-          old = [],
-          found = new Set();
-        const swap = (o, n) => {
-          for (const k of ['en', 'ar', 'legal', 'legalAr']) if (o[k]) old.push(o[k]);
-          Object.assign(o, { en: `Clinic ${n}`, ar: `عيادة ${n}` });
-          if (o.legal) Object.assign(o, { legal: `Clinic ${n} Co.`, legalAr: `شركة عيادة ${n}` });
-          delete o.logo;
-        };
-        Object.values(sh.CO).forEach(swap);
-        swap(sh.GROUPS.dg, 'Group');
-        swap(sh.NEXTCO, 'Next');
-        old.push('Black shirt', 'قميص أسود');
-        sh.CO.dana.wear = '';
-        sh.MGR.forEach((m, i) => {
-          old.push(m.en, m.ar, m.en.split(' ')[0] + ' ', m.ar.split(' ')[0] + ' ');
-          Object.assign(m, { en: `Doctor${i} Demo`, ar: `طبيب${i} تجريبي` });
-        });
-        /* people on the staff list may share a first name with a manager, so first names count only where a manager is meant */
-        const firsts = new Set(old.filter((x) => x.endsWith(' ')));
-        const names = old.filter((x) => !firsts.has(x));
-        const look = (where) => {
-          const text = document.body.innerText;
-          names.forEach((n) => text.includes(n) && found.add(`${n} on ${where}`));
-          firsts.forEach(
-            (n) =>
-              new RegExp(`(Ask for|اسأل عن) ${n.trim()}|${n}wrote|كتب ${n.trim()}`).test(text) &&
-              found.add(`${n}on ${where}`),
-          );
-        };
-        const wait = () => new Promise((r) => setTimeout(r));
-        const reset = () =>
-          Object.assign(S, {
-            stack: [],
-            menu: false,
-            palette: false,
-            ok: {},
-            f: {},
-            scope: null,
-            as: null,
-            fl: {},
-            q: '',
-            q1: null,
-            qk: '',
-            lost: null,
-            gap: null,
-          });
-        window.print = () => {};
-        HTMLAnchorElement.prototype.click = () => {};
-        S.lang = lang;
-        for (const v of Object.keys(sh.VIEWS)) {
-          reset();
-          sh.go(v);
-          await wait();
-          look(v);
+      const left = [];
+      let r = {};
+      do {
+        if (r.next) {
+          await u.page.goto(`${base}?check&again=${r.next.join('-')}#today`);
+          await u.page.waitForFunction('window.sh && !sh.S.fresh');
+          await u.settle();
         }
-        for (const v of ['today', 'coverage', 'desk']) {
-          reset();
-          sh.go(v);
-          sh.open('news');
-          await wait();
-          look('updates from ' + v);
-        }
-        for (const [, list] of sh.EVERY)
-          for (const [label, , run] of list) {
-            reset();
-            run();
-            sh.draw();
-            await wait();
-            if (S.fresh) break;
-            look(label);
-            const buttons = () =>
-              S.stack.length
-                ? [...document.querySelectorAll('.pane:last-of-type .pin button:not(.backb):not([type=submit])')]
-                : [];
-            for (let k = 0; k < Math.min(buttons().length, 16); k++) {
-              reset();
-              run();
-              sh.draw();
-              const b = buttons()[k];
-              if (!b || b.disabled) continue;
-              const name = b.innerText.trim().slice(0, 30);
-              b.click();
-              sh.draw();
-              await wait();
-              look(`${label} > ${name}`);
-            }
-          }
-        return [...found];
-      }, lang);
+        r = await u.page.evaluate(asClinics, [lang, r.next]);
+        left.push(...r.found);
+      } while (r.next);
+      if (!r.total || r.done !== r.total) throw new Error(`stopped after ${r.done} of ${r.total} features`);
       if (left.length) throw new Error(`${left.length} left: ${left.slice(0, 12).join(' | ')}`);
+      console.log(`      ${r.done} features, and the buttons in them`);
     },
   );
 

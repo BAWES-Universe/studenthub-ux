@@ -9,7 +9,6 @@ import { QUEUE, late1 } from './team/sheets';
 
 /* ---------- every feature of the old apps, and where it lives now ----------
    The codes are the first row of each group in the old-app inventory: M phone app, W candidate site, E company app, S staff app, A admin app. */
-export const reqFirst = () => REQS[0].id;
 export const gapNow = () => BOARD.find((b) => b.status === 'open') || BOARD[0];
 export const at = (v, n, a) =>
   go(v, {
@@ -21,6 +20,8 @@ export const at = (v, n, a) =>
       },
     ],
   });
+/* something about the first request, or the page itself once every request is gone */
+const onRequest = (v, n) => (REQS[0] ? at(v, n, REQS[0].id) : go(v));
 /* open one decision: beside the list on a computer, over it on a phone */
 export const decide = (id) =>
   go('desk', { qk: '', q1: id, stack: innerPhone() ? [{ n: 'q', a: id, k: nextId() }] : [] });
@@ -156,7 +157,7 @@ export const EVERY = [
       ['Download hours', 'E25', () => at('company', 'hoursof', 4)],
       ['Ask for people', 'E3 E36', () => go('staffing')],
       ['Your requests', 'E3 E32 E48', () => at('staffing', 'reqlist')],
-      ['Change or cancel a request', 'E36 E32', () => at('staffing', 'reqmore', reqFirst())],
+      ['Change or cancel a request', 'E36 E32', () => onRequest('staffing', 'reqmore')],
       ['Shortlist and invites', 'E32 E22', () => go('staffing')],
       ['Interviews', 'E32 E35', () => at('staffing', 'meets')],
       ['Contracts', 'E39', () => at('company', 'contract', 'dana')],
@@ -289,10 +290,10 @@ export const EVERY = [
       ],
       ['Requests', 'S9 S38 A74', () => go('requests')],
       ['Write a request for a company', 'S35 S38', () => at('requests', 'reqedit', null)],
-      ['Who looks after a request', 'S62 A101', () => at('requests', 'reqwho', reqFirst())],
+      ['Who looks after a request', 'S62 A101', () => onRequest('requests', 'reqwho')],
       ['Suggest people', 'S50 S58 S44', () => go('requests')],
-      ['Invites and answers', 'S60 S66', () => at('requests', 'reqmore', reqFirst())],
-      ['Put a job in Find work', 'S52', () => at('requests', 'jobpost', reqFirst())],
+      ['Invites and answers', 'S60 S66', () => onRequest('requests', 'reqmore')],
+      ['Put a job in Find work', 'S52', () => onRequest('requests', 'jobpost')],
       ['Interviews', 'S82', () => at('desk', 'meets')],
       ['Plan an interview', 'S82', () => at('people', 'meetnew', 8)],
       ['Score a person', 'S85 S74', () => at('people', 'score', 8)],
