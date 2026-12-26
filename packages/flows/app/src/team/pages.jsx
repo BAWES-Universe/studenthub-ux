@@ -967,16 +967,38 @@ const speaksOf = (cells) => {
 /* an ID on the row that belongs to nobody it speaks of */
 const strange = (cells, all) =>
   (cells.join(' ').match(/\bc-\d+\b/gi) || []).some((x) => !all.some((p) => p.code.toLowerCase() === x.toLowerCase()));
+/* The names of columns, and nothing else on the row. A row that is not blank and not this is somebody's hours until a person
+   says otherwise, so a heading written some other way is asked about rather than a worker lost. */
+const HEADS = new Set(
+  (
+    'name names full first last employee worker staff student person candidate id ids code no number hours hour hrs total ' +
+    'worked days day date month week shift shifts store shop branch company brand location role job position note notes ' +
+    'comment comments remarks rate pay amount kwd ' +
+    'الاسم اسم الأسماء الكامل الموظف الموظفة العامل الطالب الشخص الرقم رقم الرمز الكود المعرف الهوية الساعات ساعات الساعة ' +
+    'عدد مجموع إجمالي الإجمالي العمل الأيام اليوم التاريخ الشهر الأسبوع الدوام المحل المتجر الفرع الشركة الموقع الوظيفة الدور ' +
+    'ملاحظة ملاحظات الملاحظات الأجر المبلغ'
+  ).split(' '),
+);
+const heading = (cells) =>
+  (
+    cells
+      .join(' ')
+      .toLowerCase()
+      .match(/[\p{L}\p{M}\p{N}]+/gu) || []
+  ).every((x) => HEADS.has(x));
 export const pasteRows = (text) => {
   /* first who each row is about, then how often, and only then the hours: a second row counts even when it cannot be read
-     or has no hours at all. Only a row with no person and no number, like a heading, is passed over. */
+     or has no hours at all. Only blank lines and headings are passed over; every other row changes hours or is asked about. */
   const rows = text
-      .split(/\r?\n/)
+      .split(/\r\n?|\n/)
       .map((l) => cellsOf(l))
       .map(([c, unsure]) => ({ c, h: unsure ? NaN : hoursIn(c[c.length - 1]), who: whoIs(c), all: speaksOf(c) }))
-      .filter(({ c, all }) => all.length || (c.length > 1 ? /\d/.test(c[c.length - 1]) : /^c-\d+/i.test(c[0]))),
+      .filter(({ c, all }) => all.length || !heading(c)),
     odd = [],
     once = [];
+  /* a few words copied from somewhere else are not a list of hours */
+  if (!rows.some(({ c, all }) => all.length || c.length > 1 || /\d/.test(c[0])))
+    return toast(t('No StudentHub names or IDs in that paste. Copy the name and hours columns together.'));
   rows.forEach(({ c, h, who, all }) => {
     const id = who[0]?.id,
       no = (why) => odd.push([c, why, all.map((p) => p.id)]);
@@ -992,8 +1014,6 @@ export const pasteRows = (text) => {
       return no('More than one number could be the hours. Paste only the name and hours.');
     once.push([id, h]);
   });
-  if (!once.length && !odd.length)
-    return toast(t('No StudentHub names or IDs in that paste. Copy the name and hours columns together.'));
   const undo = kept(once.map(([id]) => id));
   const taken = once.filter(([id, h]) => typed(id, h)).length,
     held = once.length - taken;

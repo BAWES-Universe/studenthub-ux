@@ -850,7 +850,7 @@ await journey(
         await u.settle();
         return u.page.evaluate(() => sh.HOURS[60].h);
       };
-    for (const [text, want, says] of [
+    for (const [text, want, says, left] of [
       [`${code}\t46,5`, was, 'These hours cannot be read'],
       [`${code};46,5`, was, 'These hours cannot be read'],
       [`${code},46,5`, was, 'These hours cannot be read'],
@@ -868,6 +868,23 @@ await journey(
       [`${code} ${name}\t40`, was, 'not in a column of its own'],
       [`Nobody Known\t46,5\n${other}\t33`, was, 'Nobody here has this name or ID'],
       [`Name\tHours\n${other}\t33`, was, '1 row updated from your paste'],
+      /* headings and blank lines are nobody's hours, in either language and with either line ending */
+      [
+        `\nStaff ID\tFull name\tHours worked\tNotes\r\n\t\t\r\n${other}\t33\r\n\n`,
+        was,
+        '1 row updated from your paste',
+        0,
+      ],
+      [`الاسم\tالساعات\tملاحظات\n${other}\t33\n`, was, '1 row updated from your paste', 0],
+      /* and any other row is somebody's, wherever its number is and also without one */
+      [`${other}\t33\nNobody Known\t47.5\tEvening shift`, was, 'Nobody here has this name or ID', 1],
+      [`${other}\t33\nNobody Known\t47.5\t`, was, 'Nobody here has this name or ID', 1],
+      [`${other}\t33\nNobody Known\t\t`, was, 'Nobody here has this name or ID', 1],
+      [`${other}\t33\nNobody Known 47.5`, was, 'Nobody here has this name or ID', 1],
+      [`${other}\t33\nNobody Known`, was, 'Nobody here has this name or ID', 1],
+      [`${other}\t33\n47.5\t`, was, 'Nobody here has this name or ID', 1],
+      [`Nobody Known\t47.5\tEvening shift`, was, 'Nobody here has this name or ID', 1],
+      ['a line from somewhere else', was, 'No StudentHub names or IDs in that paste', 0],
       [`${code}\t${other} (evening store)\t47.5`, was, 'This fits more than one person'],
       [`${code}\tcovers for ${otherName}\t47.5`, was, 'This fits more than one person'],
       [`${code}\tC-9999\t47.5`, was, 'One of the IDs on this row is nobody here'],
@@ -885,6 +902,9 @@ await journey(
       await u.sees(says);
       if (text.includes(`${other}\t33`) && (await u.page.evaluate(() => sh.HOURS[61].h)) !== 33)
         throw new Error('a clear row was held back by an unclear one');
+      const waits = await u.page.evaluate(() => (sh.S.unread || []).length);
+      if (left !== undefined && waits !== left)
+        throw new Error(`${JSON.stringify(text)} left ${waits} rows to look at, not ${left}`);
       await u.page.evaluate(() => sh.up({ unread: [] }));
     }
     if ((await u.page.evaluate(() => sh.HOURS[61].h)) !== 33)
@@ -1085,7 +1105,9 @@ await journey(
     await type('46.5');
     await u.press('Send to finance', 'main');
     /* a row about nobody can only be left out, and with a reason */
-    await paste('Nobody Known\t40');
+    await paste(`Name\tHours\tNote\n\n${other}\t48.5\nNobody Known\t47.5\tEvening shift\n`);
+    if ((await h(61)) !== 48.5) throw new Error('the clear row beside it was not taken');
+    await u.sees('1 row was not changed');
     await held();
     await u.press('Leave them out', 'main');
     await u.send();
