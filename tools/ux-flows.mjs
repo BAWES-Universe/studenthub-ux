@@ -904,6 +904,81 @@ await journey(
   },
 );
 
+await journey(
+  'Hours nobody could work in a month are asked about before finance gets them (pay)',
+  { view: 'hours' },
+  async (u) => {
+    await u.press('Load the December sample', 'main');
+    await u.settle(2200);
+    for (let i = 0; i < 6; i++) {
+      await u.page.keyboard.press('1');
+      await u.settle(700);
+    }
+    await u.sees('Nothing left to check');
+    const [code, other] = await u.page.evaluate(() => [sh.P[60].code, sh.P[61].code]),
+      h = (id) => u.page.evaluate((x) => sh.HOURS[x].h, id),
+      was = await h(60),
+      wasOther = await h(61),
+      noFinance = async () => {
+        await u.gone('Nothing left to check');
+        await u.gone('Send to finance');
+        if (await u.page.evaluate(() => sh.S.prepared)) throw new Error('finance has hours nobody has looked at');
+      },
+      paste = async (text) => {
+        await u.page.evaluate((x) => {
+          const d = new DataTransfer();
+          d.setData('text', x);
+          dispatchEvent(new ClipboardEvent('paste', { clipboardData: d }));
+        }, text);
+        await u.settle(700);
+      },
+      type = async (v) => {
+        await u.page.evaluate((q) => sh.up({ rowsQ: q }), code);
+        await u.settle();
+        const box = u.page.locator('td input').first();
+        await box.fill(v);
+        await box.blur();
+        await u.settle(700);
+        return box.inputValue();
+      };
+    /* pasted: the clear row goes in, the other waits with the hours it had */
+    await paste(`${code}\t744\n${other}\t43`);
+    if ((await h(60)) !== was || (await h(61)) !== 43) throw new Error('744 hours were taken, or 43 were not');
+    await u.sees('hours look too high');
+    await noFinance();
+    await u.press('Undo', 'body');
+    await u.sees('Nothing left to check');
+    if ((await h(61)) !== wasOther) throw new Error('Undo left the pasted hours');
+    await paste(`${code}\t744\n${other}\t43`);
+    await u.press('Go back to', '.fix');
+    await u.settle(700);
+    if ((await h(60)) !== was) throw new Error('going back did not keep the hours from before');
+    await u.press('Send to finance', 'main');
+    await u.sees('Sent to finance');
+    /* typed, also after it was sent: finance waits again */
+    if (+(await type('200')) !== was) throw new Error('the row shows hours that were not taken');
+    await noFinance();
+    await u.go('payout');
+    await u.sees('December is still being checked');
+    await u.open('mkfile');
+    await u.sees('after the hours are sent to finance');
+    await u.page.evaluate(() => sh.up({ stack: [] }));
+    await u.press('Make the bank file', 'main');
+    await u.sees('hours look too high');
+    /* right hours typed over it answer the question, and so does a person who says the high ones are right */
+    await type('50');
+    await u.sees('Nothing left to check');
+    await type('200');
+    await noFinance();
+    await u.press('Keep 200 hours', '.fix');
+    await u.settle(700);
+    if ((await h(60)) !== 200) throw new Error('hours someone confirmed were not taken');
+    await u.press('Send to finance', 'main');
+    await u.go('payout');
+    await u.sees('Ready to pay');
+  },
+);
+
 await journey('A rate with a comma is asked again, not replaced', { view: 'requests' }, async (u) => {
   const n = () => u.page.evaluate(() => sh.REQS.length),
     was = await n();

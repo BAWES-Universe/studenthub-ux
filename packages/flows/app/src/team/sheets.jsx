@@ -2659,56 +2659,67 @@ SHEETS.payee = ({ a: id }) => (
     />
   </>
 );
-SHEETS.mkfile = () => (
-  <>
-    <H a={t('Make the bank file')} b={t('Nobody is paid until you upload it at the bank.')} />
-    <Form
-      id="mk"
-      save={t('Make the file')}
-      done=""
-      fields={[
-        ['Pay from', 'Kuwait Demo Bank', opts('Banks', 'Kuwait Demo Bank')],
-        ['Pay on', '2027-01-03', 'date', 'must'],
-        ['Add the payment advice', true, 'yes'],
-      ]}
-      then={() => {
-        const again = S.ok.file === 'read',
-          /* never used before, also after the page is opened again: a reply to an older file cannot match this one */
-          batch = Date.now().toString(36).toUpperCase(),
-          made = (again ? rest() : inFile()).map((r) => ({
-            ...r,
-            by: basis(r.id),
-            to: payTo(r.id),
-            pay: `DEMO-2612-${batch}-${P[r.id].code}`,
-          })),
-          ids = new Set(made.map((r) => r.id));
-        S.batches = [
-          ...((again && S.batches) || []),
-          {
-            pays: made.map((r) => r.pay),
-            old: again ? S.file.filter((r) => ids.has(r.id)) : [],
-            back: again ? Object.fromEntries(Object.entries(S.reply.back).filter(([x]) => ids.has(+x))) : {},
-          },
-        ];
-        if (again) {
-          /* a new payment takes the place of the one that was sent back; what the bank said about the others stays */
-          S.file = [...S.file.filter((r) => !ids.has(r.id)), ...made];
-          S.reply = {
-            ...S.reply,
-            odd: [],
-            back: Object.fromEntries(Object.entries(S.reply.back).filter(([x]) => !ids.has(+x))),
-          };
-        } else {
-          S.file = made;
-          S.reply = null;
-          S.ok = { ...S.ok, file: 'made' };
-        }
-        const rows = made.map((r) => [r.pay, r.to.name, toAccount(r), kwd(r.sum)]);
-        setTimeout(() => save_('bank-file', [['Payment ID', 'Name', 'Account', 'KWD'], ...rows]));
-      }}
-    />
-  </>
-);
+/* no way round the check: a file is made from hours that were sent to finance, wherever this was opened from */
+SHEETS.mkfile = () => {
+  if (!S.prepared)
+    return (
+      <Empty
+        a={t('December is still being checked')}
+        b={t('The bank file is made after the hours are sent to finance.')}
+        x={[[t("Check the month's hours"), () => go('hours'), 'hot']]}
+      />
+    );
+  return (
+    <>
+      <H a={t('Make the bank file')} b={t('Nobody is paid until you upload it at the bank.')} />
+      <Form
+        id="mk"
+        save={t('Make the file')}
+        done=""
+        fields={[
+          ['Pay from', 'Kuwait Demo Bank', opts('Banks', 'Kuwait Demo Bank')],
+          ['Pay on', '2027-01-03', 'date', 'must'],
+          ['Add the payment advice', true, 'yes'],
+        ]}
+        then={() => {
+          const again = S.ok.file === 'read',
+            /* never used before, also after the page is opened again: a reply to an older file cannot match this one */
+            batch = Date.now().toString(36).toUpperCase(),
+            made = (again ? rest() : inFile()).map((r) => ({
+              ...r,
+              by: basis(r.id),
+              to: payTo(r.id),
+              pay: `DEMO-2612-${batch}-${P[r.id].code}`,
+            })),
+            ids = new Set(made.map((r) => r.id));
+          S.batches = [
+            ...((again && S.batches) || []),
+            {
+              pays: made.map((r) => r.pay),
+              old: again ? S.file.filter((r) => ids.has(r.id)) : [],
+              back: again ? Object.fromEntries(Object.entries(S.reply.back).filter(([x]) => ids.has(+x))) : {},
+            },
+          ];
+          if (again) {
+            /* a new payment takes the place of the one that was sent back; what the bank said about the others stays */
+            S.file = [...S.file.filter((r) => !ids.has(r.id)), ...made];
+            S.reply = {
+              ...S.reply,
+              odd: [],
+              back: Object.fromEntries(Object.entries(S.reply.back).filter(([x]) => !ids.has(+x))),
+            };
+          } else {
+            S.file = made;
+            S.reply = null;
+            S.ok = { ...S.ok, file: 'made' };
+          }
+          const rows = made.map((r) => [r.pay, r.to.name, toAccount(r), kwd(r.sum)]);
+          setTimeout(() => save_('bank-file', [['Payment ID', 'Name', 'Account', 'KWD'], ...rows]));
+        }}
+      />
+    </>
+  );
+};
 /* what the bank answered for one payment in the file */
 const bankSaid = (id) =>
   !theFile()?.some((r) => r.id === id)

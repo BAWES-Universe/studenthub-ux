@@ -703,9 +703,12 @@ const putBack = (to, was) => {
 };
 /* a row and the question about it change together, and come back together */
 const kept = (ids) => {
-  const all = ids.flatMap((id) => [HOURS[id], ...ISSUES.filter((x) => x.row === id)]).map((x) => [x, { ...x }]);
+  const all = ids.flatMap((id) => [HOURS[id], ...ISSUES.filter((x) => x.row === id)]).map((x) => [x, { ...x }]),
+    list = [...ISSUES];
   return () => {
     all.forEach(([x, was]) => putBack(x, was));
+    /* questions that came with this change go with it; those about other rows stay */
+    ISSUES.splice(0, ISSUES.length, ...ISSUES.filter((x) => list.includes(x) || !ids.includes(x.row)));
     S.prepared = false;
   };
 };
@@ -713,6 +716,8 @@ export const settle = (x, h, extra, msg) => {
   const undo = kept([x.row]);
   morph(() => {
     x.fixed = true;
+    /* high hours that someone confirms are the hours, so nothing else about them is open */
+    if (x.kind === 'high' && h === x.sheet) answers(x.row);
     Object.assign(HOURS[x.row], extra);
     setHours(x.row, h);
   });
@@ -720,14 +725,24 @@ export const settle = (x, h, extra, msg) => {
 };
 /* more than this in a month cannot be right: 7 hours a day, 6 days a week */
 const TOO_MANY = 180;
-/* someone typed or pasted hours. That answers a question about the hours; who it is and which rate are still open. */
+/* hours are given: that answers every question about the hours. Who it is and which rate are still open. */
+const answers = (id) =>
+  ISSUES.filter((x) => x.row === id && /high|zero|dup/.test(x.kind)).forEach((x) => (x.fixed = true));
+/* someone typed or pasted hours. Too many are not taken: the row keeps what it had until a person has looked, and the
+   month cannot go to finance before that. Says whether they were taken. */
 const typed = (id, h) => {
-  setHours(id, h);
-  ISSUES.filter((x) => x.row === id && !x.fixed).forEach((x) => {
-    if (x.kind === 'high' && h > TOO_MANY) x.sheet = h;
-    else if (/high|zero|dup/.test(x.kind)) x.fixed = true;
-  });
+  const r = HOURS[id],
+    taken = h <= TOO_MANY || h === r.h;
   S.prepared = false;
+  if (taken) {
+    setHours(id, h);
+    answers(id);
+  } else {
+    const open_ = openIssues().find((x) => x.row === id && x.kind === 'high');
+    if (open_) open_.sheet = h;
+    else ISSUES.unshift({ row: id, kind: 'high', sheet: h, was: r.h });
+  }
+  return taken;
 };
 export const Fix = ({ x }) => {
   const r = HOURS[x.row],
@@ -738,17 +753,15 @@ export const Fix = ({ x }) => {
     title = t("{n}'s hours look too high", {
       n,
     });
+    const typedIn = x.was !== undefined;
     vs = [
-      [t('Sheet'), x.sheet],
-      [t('Clock-in log'), x.log],
+      [typedIn ? t('New hours') : t('Sheet'), x.sheet],
+      typedIn ? [t('Hours before'), x.was] : [t('Clock-in log'), x.log],
     ];
     acts = [
-      [
-        t('Use the log, {h} hours', {
-          h: num(x.log),
-        }),
-        x.log,
-      ],
+      typedIn
+        ? [t('Go back to {h} hours', { h: num(x.was) }), x.was]
+        : [t('Use the log, {h} hours', { h: num(x.log) }), x.log],
       [
         t('Keep {h} hours', {
           h: num(x.sheet),
@@ -955,13 +968,19 @@ export const pasteRows = (text) => {
     return toast(t('No StudentHub names or IDs in that paste. Copy the name and hours columns together.'));
   const undo = kept(once.map(([id]) => id)),
     was = S.unread;
-  once.forEach(([id, h]) => typed(id, h));
+  const taken = once.filter(([id, h]) => typed(id, h)).length,
+    held = once.length - taken;
   S.unread = odd;
   if (once.length && S.sheet === 'none') S.sheet = 'ready';
   draw();
   if (!once.length) return toast(t('Nothing was changed. See which rows need a look.'));
   said(
-    once.length === 1 ? t('1 row updated from your paste') : t('{n} rows updated from your paste', { n: once.length }),
+    [
+      taken === 1 ? t('1 row updated from your paste') : taken && t('{n} rows updated from your paste', { n: taken }),
+      held > 0 && t('Too many hours, to check first: {n}', { n: held }),
+    ]
+      .filter(Boolean)
+      .join('. '),
     () => {
       undo();
       S.unread = was;
@@ -1018,16 +1037,23 @@ export const Hours = () => {
       (!S.rowsStore || P[r.id].store === S.rowsStore) &&
       (!S.rowsQ || (P[r.id].en + P[r.id].ar + P[r.id].code).toLowerCase().includes(S.rowsQ.toLowerCase())),
   );
-  const set = (r, v) => {
+  const set = (r, box) => {
+    const v = box.value;
     /* leaving the box as it was is not a change, also when it shows fewer decimals than the sheet has */
     if (String(v).trim() === String(num(r.h))) return;
     const h = hoursIn(v);
     if (!(h >= 0)) toast(t('These hours cannot be read. Write them like 46.5'));
     if (!(h >= 0) || h === r.h) return draw();
     const undo = kept([r.id]);
-    typed(r.id, h);
+    const taken = typed(r.id, h);
+    if (!taken) box.value = num(r.h);
     draw();
-    said(t('{n}: {h} hours', { n: nm(P[r.id]), h: num(h) }), undo);
+    said(
+      taken
+        ? t('{n}: {h} hours', { n: nm(P[r.id]), h: num(h) })
+        : t('{h} hours is too many for a month. Check it at the top.', { h: num(h) }),
+      undo,
+    );
   };
   const title = !ready
     ? t('225 people to pay for December')
@@ -1035,7 +1061,7 @@ export const Hours = () => {
       ? t('Matching people')
       : iss.length
         ? t('{a} matched, {b} to check', {
-            a: 225 - iss.length,
+            a: 225 - bad.size,
             b: iss.length,
           })
         : S.prepared
@@ -1127,7 +1153,7 @@ export const Hours = () => {
             </button>
           </section>
         ) : cur && S.sheet === 'ready' ? (
-          <Fix x={cur} key={cur.row} />
+          <Fix x={cur} key={cur.row + cur.kind} />
         ) : S.sheet === 'reading' ? (
           <section
             className="fix"
@@ -1300,7 +1326,7 @@ export const Hours = () => {
                       aria-label={t('Hours') + ' ' + nm(P[r.id])}
                       key={r.h}
                       defaultValue={num(r.h)}
-                      onBlur={(e) => set(r, e.target.value)}
+                      onBlur={(e) => set(r, e.target)}
                       onKeyDown={(e) => {
                         if (e.key === 'Enter' || e.key === 'ArrowDown' || e.key === 'ArrowUp') {
                           e.preventDefault();
