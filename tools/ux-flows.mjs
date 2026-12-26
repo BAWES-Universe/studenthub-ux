@@ -1236,7 +1236,19 @@ await journey(
     await refuses('Reference,From,KWD\nX1,Burgan,"3,5"', 'The amount cannot be read');
     await refuses('Reference,From,KWD\nDEMO-IN-1,Somebody,99', 'came before with another amount');
     await u.gone('Nothing new in this file');
-    const [seef, burgan] = await u.page.evaluate(() => [sh.CO.seef.en, sh.CO.burgan.en]);
+    const [seef, burgan, seefAr] = await u.page.evaluate(() => [sh.CO.seef.en, sh.CO.burgan.en, sh.CO.seef.ar]);
+    /* a payment seen before is the same one only when who paid it is the same too, whatever language the name is in */
+    const ledger = () => u.page.evaluate(() => JSON.stringify([sh.S.came || [], sh.S.ok]));
+    const before = await ledger();
+    for (const from of ['Other Fictional Employer', burgan, ''])
+      await refuses(`Reference,From,KWD\nX9,${burgan},75\nDEMO-IN-1,${from},2480`, 'came before from someone else');
+    await u.page.evaluate(() => sh.up({ lang: 'ar' }));
+    await refuses('Reference,From,KWD\nDEMO-IN-1,Other Fictional Employer,2480', 'وصل هذا المرجع من قبل من جهة أخرى');
+    await u.page.evaluate(() => sh.up({ lang: 'en' }));
+    if ((await ledger()) !== before) throw new Error('a refused statement changed the payments or bills');
+    await bringSheet(u, `Reference,From,KWD\nDEMO-IN-1,${seefAr},2480`);
+    await u.sees('Nothing new in this file');
+    await u.open('stmt');
     await bringSheet(u, `Reference,From,KWD\nDEMO-IN-1,${seef},2480`);
     await u.sees('Nothing new in this file');
     await u.open('stmt');

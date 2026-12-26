@@ -3054,18 +3054,16 @@ const CAME = [
   { id: 'b2', ref: 'DEMO-IN-2', co: 'marsa', sum: 3365.4 },
 ];
 const cameIn = () => [...CAME.map((x) => ({ ...x, from: CO[x.co].en })), ...(S.came || [])];
+/* which company a bank means by a name, however it writes it */
+const payerOf = (from) =>
+  Object.keys(CO).find((c) => ['en', 'ar', 'legal', 'legalAr'].some((k) => same(CO[c][k], from)));
 const owes = (i) => (/^Paid|Canc/.test(invState(i.id)) ? 0 : +(i.sum - i.got).toFixed(3));
 const toMatch = () => {
   const taken = [];
   return cameIn()
     .filter((x) => !S.ok[x.id])
     .map((x) => {
-      const inv = INV.find(
-        (i) =>
-          !taken.includes(i.id) &&
-          owes(i) === x.sum &&
-          ['en', 'ar', 'legal', 'legalAr'].some((k) => same(CO[i.co][k], x.from)),
-      );
+      const inv = INV.find((i) => !taken.includes(i.id) && owes(i) === x.sum && i.co === payerOf(x.from));
       if (inv) taken.push(inv.id);
       return { ...x, inv };
     });
@@ -3184,6 +3182,9 @@ const statement = () =>
     if (all.filter((x) => same(x.ref, r.ref)).length > 1) return 'Listed more than once';
     if (!(sum > 0)) return 'The amount cannot be read';
     if (was && was.sum !== sum) return 'This reference came before with another amount';
+    /* the same payment only when who paid is the same too, under any of the company's names */
+    if (was && !same(was.from, r.from) && (!payerOf(r.from) || payerOf(was.from) !== payerOf(r.from)))
+      return 'This reference came before from someone else';
     return was ? null : { id: 'in' + r.ref.toLowerCase(), ref: r.ref, from: r.from, sum };
   });
 SHEETS.stmt = () => (

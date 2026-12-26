@@ -363,6 +363,7 @@ Object.assign(AR, {
   'Practice sheet': 'جدول للتجربة',
   'Saved. Jobs taken from the sheet: {n}.': 'حُفظ. الوظائف المأخوذة من الجدول: {n}.',
   'There is no reference': 'لا يوجد مرجع',
+  'This reference came before from someone else': 'وصل هذا المرجع من قبل من جهة أخرى',
   'This reference came before with another amount': 'وصل هذا المرجع من قبل بمبلغ آخر',
   'It does not say what the work is': 'لا يذكر ما هو العمل',
   'The hours cannot be read': 'تعذرت قراءة الساعات',
