@@ -319,13 +319,15 @@ await journey(
         line(made[3], 'Paid'),
         line(made[3], 'Paid'),
         line(made[4], 'Maybe'),
+        line([made[5][0], '', 'DEMO 9999', made[5][3]], 'Paid'),
         'DEMO-2612-1-NOBODY,1,3.000,Paid,',
         ...all.slice(6),
       ].join('\n'),
     );
     await u.sees(`${made.length - 6} of ${made.length} are paid`);
     await u.sees('6 not paid yet');
-    await u.sees('5 lines did not match');
+    await u.sees('6 lines did not match');
+    await u.sees('A different account');
     await u.gone('December is paid');
     await u.page.locator('main .lines button').first().click();
     await u.settle();
@@ -854,6 +856,15 @@ await journey(
       [`${code}\t40\n${code}\t41`, was, 'Listed more than once'],
       [`${code}\t40\n${code}\t46,5\n${other}\t33`, was, '2 rows were not changed'],
       [`${name}\t\n${code}\t40`, was, 'Listed more than once'],
+      [`${code}\t40\n${code}\n${other}\t33`, was, '2 rows were not changed'],
+      [`${code}\t40\n${code} 41\n${other}\t33`, was, 'Listed more than once'],
+      [`${code}\t40\n${code}: 41`, was, 'Listed more than once'],
+      [`${code}\t40\n${name} (late)\t46,5`, was, 'Listed more than once'],
+      [code, was, 'There are no hours on this row'],
+      [`${code}\t`, was, 'There are no hours on this row'],
+      [`${code} ${name}\t40`, was, 'not in a column of its own'],
+      [`Nobody Known\t46,5\n${other}\t33`, was, 'Nobody here has this name or ID'],
+      [`Name\tHours\n${other}\t33`, was, '1 row updated from your paste'],
       [`${code}\t${otherName}\t40`, was, 'This fits more than one person'],
       [`${code}\t${name}\t${otherName}\t40`, was, 'This fits more than one person'],
       [Array.from({ length: 14 }, (_, i) => `Nobody ${i + 1}\t40`).join('\n'), was, 'Nobody 14'],
@@ -866,6 +877,17 @@ await journey(
       await u.sees(says);
       if (text.includes(other) && (await u.page.evaluate(() => sh.HOURS[61].h)) !== 33)
         throw new Error('a clear row was held back by an unclear one');
+    }
+    /* the whole month at once, by ID and name and then by name alone: nobody is mistaken for somebody else */
+    for (const by of ['both', 'name']) {
+      const all = await u.page.evaluate(
+        (b) =>
+          sh.HOURS.map((r) => [...(b === 'both' ? [sh.P[r.id].code] : []), sh.P[r.id].en, r.h].join('\t')).join('\n'),
+        by,
+      );
+      await paste('Name\tHours\n' + all);
+      const [n, odd] = await u.page.evaluate(() => [sh.HOURS.length, sh.S.unread]);
+      if (odd.length) throw new Error(`${odd.length} of ${n} rows by ${by} were refused: ${odd[0].join(' ')}`);
     }
     await u.gone('was not changed');
     /* a box left as it was does not round what is under it */
@@ -941,11 +963,15 @@ await journey('A damaged reply pays nobody (pay)', {}, async (u) => {
     ['p1,,3,250,Paid,', 0],
     ['p1,,3.250,Paid,,x', 0],
     ['p2,,"1,45.178",Paid\np1,,3.250,Paid', 1],
+    ['p1,DEMO 4821,3.250,Paid', 1],
+    ['p1,demo4821,3.250,Paid', 1],
+    ['p1,DEMO 9999,3.250,Paid', 0],
+    ['p1,4821,3.250,Paid', 0],
   ]) {
     const got = await u.page.evaluate(
       (x) =>
         sh.readReply(x, [
-          { id: 1, pay: 'p1', sum: 3.25 },
+          { id: 1, pay: 'p1', sum: 3.25, to: { acct: '4821' } },
           { id: 2, pay: 'p2', sum: 145.178 },
         ])?.paid.length ?? null,
       `${HEAD}\n${end}`,

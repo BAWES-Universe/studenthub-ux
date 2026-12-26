@@ -914,27 +914,40 @@ const cellsOf = (line) => {
   return [c, mark === ',' && c.length > 2 && c.slice(-2).every((x) => /^\d+(\.\d+)?$/.test(x))];
 };
 /* everyone a row could mean: by ID when it has one, and then a name on the same row must be theirs too */
-const whoIs = (cells) => {
-  const has = (x) => cells.some((c) => c.toLowerCase() === x.toLowerCase()),
-    ids = P.filter((p) => has(p.code)),
+const whoHas = (has) => {
+  const ids = P.filter((p) => has(p.code)),
     names = P.filter((p) => has(p.en) || has(p.ar));
   return ids.length ? [...ids, ...names.filter((p) => p.en !== ids[0].en)] : names;
 };
+const whoIs = (cells) => whoHas((x) => cells.some((c) => c.toLowerCase() === x.toLowerCase()));
+/* everyone a row speaks of anywhere in its text. Too loose to change hours by, but enough to say a person comes up twice. */
+const words = (x) =>
+  ` ${x
+    .toLowerCase()
+    .replace(/[^\p{L}\p{N}-]+/gu, ' ')
+    .trim()} `;
+const speaksOf = (cells) => {
+  const text = words(cells.join(' '));
+  return whoHas((x) => text.includes(words(x)));
+};
 export const pasteRows = (text) => {
-  /* first who each row is about, then how often, and only then the hours: a second row counts even when it cannot be read */
+  /* first who each row is about, then how often, and only then the hours: a second row counts even when it cannot be read
+     or has no hours at all. Only a row with no person and no number, like a heading, is passed over. */
   const rows = text
       .split(/\r?\n/)
       .map((l) => cellsOf(l))
-      .filter(([c]) => c.length > 1)
-      .map(([c, unsure]) => ({ c, h: unsure ? NaN : hoursIn(c[c.length - 1]), who: whoIs(c) })),
+      .map(([c, unsure]) => ({ c, h: unsure ? NaN : hoursIn(c[c.length - 1]), who: whoIs(c), all: speaksOf(c) }))
+      .filter(({ c, all }) => all.length || (c.length > 1 ? /\d/.test(c[c.length - 1]) : /^c-\d+/i.test(c[0]))),
     odd = [],
     once = [];
-  rows.forEach(({ c, h, who }) => {
+  rows.forEach(({ c, h, who, all }) => {
     const id = who[0]?.id,
       no = (why) => odd.push([c, why]);
-    if (!who.length || !HOURS[id]) return h >= 0 && no('Nobody here has this name or ID');
+    if (!all.length || (id !== undefined && !HOURS[id])) return no('Nobody here has this name or ID');
     if (who.length > 1) return no('This fits more than one person');
-    if (rows.filter((r) => r.who.some((p) => p.id === id)).length > 1) return no('Listed more than once');
+    if (rows.filter((r) => r.all.some((p) => all.includes(p))).length > 1) return no('Listed more than once');
+    if (c.length < 2 || !c[c.length - 1]) return no('There are no hours on this row');
+    if (!who.length) return no('The name or ID is not in a column of its own');
     if (!(h >= 0)) return no('These hours cannot be read. Write them like 46.5');
     once.push([id, h]);
   });

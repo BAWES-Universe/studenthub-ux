@@ -67,7 +67,7 @@ import { MEET, dec, hourOf } from '../worker/sheets';
 import { CORE, FILTERS, INV, MGR, TEAM, around, blend, fval, opts, setHours, word } from '../data/more';
 import { PASTD, dayName } from '../worker/pages';
 import { PersonMore, search } from './pages';
-import { HEAD, readReply } from './reply';
+import { HEAD, readReply, toAccount } from './reply';
 import { reqCo, sendBrief, side } from '../company/pages';
 import { RATES, invState, newStores, save_, storeOf, team, until } from '../company/sheets';
 
@@ -2703,7 +2703,7 @@ SHEETS.mkfile = () => (
           S.reply = null;
           S.ok = { ...S.ok, file: 'made' };
         }
-        const rows = made.map((r) => [r.pay, r.to.name, 'DEMO ' + r.to.acct, kwd(r.sum)]);
+        const rows = made.map((r) => [r.pay, r.to.name, toAccount(r), kwd(r.sum)]);
         setTimeout(() => save_('bank-file', [['Payment ID', 'Name', 'Account', 'KWD'], ...rows]));
       }}
     />
@@ -2728,7 +2728,7 @@ const practice = (mixed) =>
       .filter((r) => !isPaid(r.id))
       .map((r, i) => [
         r.pay,
-        'DEMO ' + r.to.acct,
+        toAccount(r),
         kwd(r.sum),
         ...(mixed && i === 1
           ? ['Rejected', 'The account is closed']
