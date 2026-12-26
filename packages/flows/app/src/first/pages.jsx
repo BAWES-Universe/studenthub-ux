@@ -3,6 +3,7 @@ import { Empty, Li, open, val } from '../kit';
 import { Back, CoLogo, Egg, Face, Ic, S, go, nm, t } from '../ui';
 import { mine } from '../company/pages';
 import { newStores } from '../company/sheets';
+import { talkOf } from '../team/sheets';
 import { JobRow, best } from './hello';
 
 /* ---------- every main page on someone's first day. Each one says what will be here and the next thing to do ---------- */
@@ -91,7 +92,9 @@ const Pay = () => (
 /* a company that has just registered */
 const stores = () => newStores('dana');
 /* StudentHub asked this company for something more before it can say yes */
-const asked = () => !S.approved && S.ok[S.f.me || 'jnew'] === 'asked';
+const me = () => S.f.me || 'jnew',
+  asked = () => !S.approved && S.ok[me()] === 'asked',
+  answered = () => !S.approved && S.ok[me()] === 'answered';
 const Coverage = () => (
   <div className="firstp">
     <section className="welcome">
@@ -105,15 +108,19 @@ const Coverage = () => (
             : t('We are checking your company')}
       </h1>
       <p>
-        {asked()
-          ? t('Maha is waiting for your answer. She approves you once she has it.')
-          : !S.approved
-            ? t('Usually the same day. Get ready now and it all starts the moment you are approved.')
-            : mine()
-              ? t('What you wrote is with Maha. She is picking people for it now.')
-              : t('Say who you need and Maha finds them.')}
+        {asked() ? (
+          <bdi>{talkOf(me()).at(-1)?.ask}</bdi>
+        ) : answered() ? (
+          t('Maha has your answer and is checking it. Nothing to do for now.')
+        ) : !S.approved ? (
+          t('Usually the same day. Get ready now and it all starts the moment you are approved.')
+        ) : mine() ? (
+          t('What you wrote is with Maha. She is picking people for it now.')
+        ) : (
+          t('Say who you need and Maha finds them.')
+        )}
       </p>
-      <button className="btn hot" onClick={() => (asked() ? open('help') : go('staffing'))}>
+      <button className="btn hot" onClick={() => (asked() ? open('answermore', me()) : go('staffing'))}>
         {asked()
           ? t('Answer Maha')
           : S.approved && mine()
@@ -134,8 +141,10 @@ const Coverage = () => (
               ? ''
               : asked()
                 ? 'Waiting for you: answer Maha'
-                : 'Nothing to do. We write to you when it is done.',
-            asked() ? () => open('help') : undefined,
+                : answered()
+                  ? 'Maha has your answer'
+                  : 'Nothing to do. We write to you when it is done.',
+            asked() ? () => open('answermore', me()) : undefined,
           ],
           [
             stores().length > 0,
@@ -278,7 +287,15 @@ const Companies = () => {
               key={c.id}
               pic={<CoLogo name={c['Company name']} s="46" />}
               a={c['Company name']}
-              b={asked ? t('Waiting for their answer') : wait ? t('Being checked') : t('Checked')}
+              b={
+                asked
+                  ? t('Waiting for their answer')
+                  : S.ok[c.id] === 'answered'
+                    ? t('They answered. Check it.')
+                    : wait
+                      ? t('Being checked')
+                      : t('Checked')
+              }
               f={wait ? () => open('q', c.id) : undefined}
             />
           );

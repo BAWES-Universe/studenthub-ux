@@ -30,6 +30,9 @@ const table = (text) => {
   return state === 'quoted' ? null : rows.map((r) => r.map((x) => x.trim())).filter((r) => r.some(Boolean));
 };
 
+/* An amount as a bank writes it: 1145.178 or 1,145.178. Anything else, like 1,45.178, is not an amount and is never tidied into one. */
+const amount = (x) => (/^(\d+|\d{1,3}(,\d{3})+)(\.\d{1,3})?$/.test(x || '') ? +x.replace(/,/g, '') : NaN);
+
 /* rows: [{ id, sum, pay }]. Gives back { paid: [id], back: { id: reason }, held: [id], odd: [[payment, why]] },
    or null when the text is damaged or nothing in it belongs to this file. */
 export const readReply = (text, rows) => {
@@ -37,7 +40,13 @@ export const readReply = (text, rows) => {
   if (!lines) return null;
   const head = (lines.shift() || []).map((x) => x.toLowerCase()),
     [pay, , kwd, result, reason] = HEAD.map((h) => head.indexOf(h.toLowerCase()));
-  if (pay < 0 || kwd < 0 || result < 0) return null;
+  if (
+    pay < 0 ||
+    kwd < 0 ||
+    result < 0 ||
+    HEAD.some((h) => head.indexOf(h.toLowerCase()) !== head.lastIndexOf(h.toLowerCase()))
+  )
+    return null;
   const times = {},
     out = { paid: [], back: {}, held: [], odd: [] };
   lines.forEach((l) => (times[l[pay]] = (times[l[pay]] || 0) + 1));
@@ -45,11 +54,14 @@ export const readReply = (text, rows) => {
   lines.forEach((l) => {
     const row = rows.find((r) => r.pay === l[pay]),
       said = (l[result] || '').toLowerCase(),
-      sum = (l[kwd] || '').replace(/,/g, '');
+      sum = amount(l[kwd]);
     if (!row) return out.odd.push([l[pay] || '–', 'Not in the file we made']);
     ours++;
     if (times[l[pay]] > 1) return out.odd.push([l[pay], 'Listed more than once']);
-    if (!sum || !(Math.abs(Number(sum) - row.sum) < 0.0005)) return out.odd.push([l[pay], 'A different amount']);
+    /* more cells than the heading: something in the line has moved, so no cell can be trusted */
+    if (l.length > head.length) return out.odd.push([l[pay], 'This line is damaged']);
+    if (Number.isNaN(sum)) return out.odd.push([l[pay], 'The amount cannot be read']);
+    if (!(Math.abs(sum - row.sum) < 0.0005)) return out.odd.push([l[pay], 'A different amount']);
     if (said === 'paid') return out.paid.push(row.id);
     if (said === 'rejected') return (out.back[row.id] = l[reason] || 'No reason given');
     if (said === 'held') return out.held.push(row.id);

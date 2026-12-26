@@ -904,11 +904,13 @@ export const Fix = ({ x }) => {
     </section>
   );
 };
+/* hours are a plain number or they are not hours: 46.5, never 46,5 or 46x read as 46 */
+const hoursIn = (x) => (/^\d+(\.\d+)?$/.test(String(x).trim()) ? +x : NaN);
 export const pasteRows = (text) => {
   const ch = [];
   text.split(/\r?\n/).forEach((l) => {
     const c = l.split(/\t|,|;/).map((x) => x.trim()),
-      h = parseFloat(c[c.length - 1]);
+      h = hoursIn(c[c.length - 1]);
     if (c.length < 2 || !(h >= 0)) return;
     const p = P.find((p) =>
       c.some(
@@ -959,7 +961,7 @@ export const Hours = () => {
       (!S.rowsQ || (P[r.id].en + P[r.id].ar + P[r.id].code).toLowerCase().includes(S.rowsQ.toLowerCase())),
   );
   const set = (r, v) => {
-    const h = parseFloat(v);
+    const h = hoursIn(v);
     if (!(h >= 0) || h === r.h) return draw();
     const undo = kept([r.id]);
     typed(r.id, h);

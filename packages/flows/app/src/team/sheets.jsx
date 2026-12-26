@@ -186,11 +186,72 @@ const sentNow = () => [
       [t('Licence'), c['Licence number']],
       [t('File'), c['Licence file'] || t('Missing')],
     ],
+    talk: talkOf(c.id),
     /* the company whose own side is open in this preview: this decision is its approval, there is no second one */
     acts: joinActs(c.id, c.id === S.f.me),
   })),
 ];
-const joinState = (id) => (S.ok[id] === 'asked' ? t('Waiting for their answer') : t('Registered just now'));
+/* What the team asked a company for while checking it, and what the company answered. One record, read by both sides. */
+export const talkOf = (id) => S.f.talk?.[id] || [];
+const joinState = (id) =>
+  t({ asked: 'Waiting for their answer', answered: 'They answered. Check it.' }[S.ok[id]] || 'Registered just now');
+/* the last question and its answer change together with whose turn it is */
+const keepTalk = (id, talk, turn, msg) => {
+  const was = { f: S.f.talk, ok: S.ok[id] };
+  S.f = { ...S.f, talk: { ...S.f.talk, [id]: talk } };
+  S.ok = { ...S.ok, [id]: turn };
+  said(msg, () => {
+    S.f = { ...S.f, talk: was.f };
+    S.ok = { ...S.ok, [id]: was.ok };
+  });
+};
+SHEETS.askmore = ({ a: id }) => (
+  <>
+    <H a={t('Ask for more')} b={t('They see your question on their page, and you see the answer here.')} />
+    <Form
+      id="askmore"
+      save={t('Send')}
+      done=""
+      fields={[['What do you need from them?', '', 'area', 'must']]}
+      then={(v) => {
+        S.f.askmore = undefined;
+        S.q1 = null;
+        S.stack = [];
+        keepTalk(id, [...talkOf(id), { ask: v['What do you need from them?'] }], 'asked', t('Asked'));
+      }}
+    />
+  </>
+);
+/* the company's side of the same question */
+SHEETS.answermore = ({ a: id }) => {
+  const last = talkOf(id).at(-1);
+  return (
+    <>
+      <H a={t('Answer Maha')} b={<bdi>{last?.ask}</bdi>} pic={<Face p={MAHA} s="56" />} />
+      {S.ok[id] === 'asked' ? (
+        <Form
+          id="answermore"
+          save={t('Send')}
+          done=""
+          fields={[
+            ['Your answer', '', 'area', 'must'],
+            ['A file, if it helps', '', 'file'],
+          ]}
+          then={(v) => {
+            S.f.answermore = undefined;
+            const whole = { ...last, answer: v['Your answer'], file: v['A file, if it helps'] };
+            keepTalk(id, [...talkOf(id).slice(0, -1), whole], 'answered', t('Sent. Maha checks it now.'));
+          }}
+        />
+      ) : (
+        <p className="state">
+          <Ic n="check" />
+          {t('Maha has your answer')}
+        </p>
+      )}
+    </>
+  );
+};
 /* Approving is one decision; asking for more leaves the company waiting for it. gate: what they wrote goes out with it. */
 const joinActs = (id, gate) => [
   [
@@ -206,7 +267,7 @@ const joinActs = (id, gate) => [
       if (!on && mine()) REQS.splice(REQS.indexOf(mine()), 1);
     },
   ],
-  S.ok[id] !== 'asked' && [t('Ask for more'), 'asked', t('Asked')],
+  S.ok[id] !== 'asked' && [t('Ask for more'), () => open('askmore', id)],
 ];
 /* the company of a first day, while it is being checked */
 const newCo = () => ({
@@ -220,6 +281,7 @@ const newCo = () => ({
     [t('Stores'), newStores('dana').length],
   ],
   say: S.f.waiting || '',
+  talk: talkOf('jnew'),
   acts: joinActs('jnew', true),
 });
 const everyday = () =>
@@ -301,18 +363,15 @@ const everyday = () =>
       a: t('{n} wants to join', {
         n: nm(NEXTCO),
       }),
-      b: t('Registered yesterday'),
+      b: S.ok.q1 ? joinState('q1') : t('Registered yesterday'),
       facts: [
         [t('Contact'), 'Laila Omar'],
         [t('Licence'), 'DEMO-7781'],
         [t('Stores'), 3],
       ],
       say: 'We open three bakeries in February and need morning staff.',
-      acts: [
-        [t('Approve'), 'done', t('Approved. They can ask for people now.')],
-        [t('Ask for more'), 'done', t('Asked')],
-        [t('Decline'), 'done', t('Declined')],
-      ],
+      talk: talkOf('q1'),
+      acts: [...joinActs('q1'), [t('Decline'), 'done', t('Declined')]],
     },
     {
       id: 'q2',
@@ -528,6 +587,15 @@ export const QBody = ({ q }) => (
     )}
     <Facts x={q.facts} />
     {q.say && <p>“{t(q.say)}”</p>}
+    {q.talk?.map((x, i) => (
+      <div key={i} className="stackv">
+        <b>
+          <bdi>{x.ask}</bdi>
+        </b>
+        <p>{x.answer ? <bdi>“{x.answer}”</bdi> : t('Waiting for their answer')}</p>
+        {x.file && <span className="sub sm">{x.file}</span>}
+      </div>
+    ))}
     <div
       className="row wrap"
       style={{
@@ -541,9 +609,7 @@ export const QBody = ({ q }) => (
           style={{
             flex: '1 1 auto',
           }}
-          onClick={() =>
-            /^(done|asked)$/.test(how) ? act(q.id, how, msg, more) : how === 'open' ? open('fixhours', q) : how()
-          }
+          onClick={() => (how === 'done' ? act(q.id, how, msg, more) : how === 'open' ? open('fixhours', q) : how())}
         >
           {l}
         </button>

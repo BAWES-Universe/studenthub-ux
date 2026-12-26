@@ -693,9 +693,20 @@ await journey('A damaged reply pays nobody (pay)', {}, async (u) => {
     ['p1,,3.250,"Paid', null],
     ['p1,,3.250,"Paid"x', null],
     ['p1,,3.250,Pa"id"', null],
+    ['p1,,"0,003.250",Paid', 1],
+    ['p1,,"3,.250",Paid', 0],
+    ['p1,,"0,3.250",Paid', 0],
+    ['p1,,3.25x,Paid', 0],
+    ['p1,,3,250,Paid,', 0],
+    ['p1,,3.250,Paid,,x', 0],
+    ['p2,,"1,45.178",Paid\np1,,3.250,Paid', 1],
   ]) {
     const got = await u.page.evaluate(
-      (x) => sh.readReply(x, [{ id: 1, pay: 'p1', sum: 3.25 }])?.paid.length ?? null,
+      (x) =>
+        sh.readReply(x, [
+          { id: 1, pay: 'p1', sum: 3.25 },
+          { id: 2, pay: 'p2', sum: 145.178 },
+        ])?.paid.length ?? null,
       `${HEAD}\n${end}`,
     );
     if (got !== want) throw new Error(`${JSON.stringify(end)} gave ${got}, not ${want}`);
@@ -762,10 +773,24 @@ await journey(
     await u.go('desk');
     await u.sees('One thing needs a decision');
     await u.press('Ask for more', '.ask1');
+    await u.page.locator('.form textarea').fill('Which mall is the store in?');
+    await u.send();
     await u.sees('Waiting for their answer');
     await u.go('coverage');
     await u.sees('We need one more thing from you');
+    await u.sees('Which mall is the store in?');
+    await u.press('Answer Maha', 'main');
+    await u.page.locator('.form textarea').fill('Next to the cinema.');
+    await u.send();
+    /* now it is the team's turn, on both sides, and nobody is let in yet */
+    await u.sees('Maha has your answer');
+    await u.gone('We need one more thing from you');
+    await u.go('staffing');
+    await u.gone('Send to Maha');
     await u.go('desk');
+    await u.sees('They answered. Check it.');
+    await u.sees('Next to the cinema.');
+    await u.gone('Waiting for their answer');
     await u.press('Approve', '.ask1');
     await u.sees('Nothing is waiting');
     await u.go('coverage');
