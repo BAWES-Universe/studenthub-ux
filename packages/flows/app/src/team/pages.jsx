@@ -941,11 +941,11 @@ export const Fix = ({ x }) => {
 /* Hours are a plain number a month can hold, or they are not hours: 46.5, never 46,5 or 46x read as 46 */
 const hoursIn = (x) => (/^\d+(\.\d+)?$/.test(String(x).trim()) && +x <= 744 ? +x : NaN);
 /* A copied sheet has tabs between its cells, so a comma there is part of a cell. Only a line without tabs or semicolons is
-   split at commas, and then two numbers at its end could be one number with a decimal comma: that is asked, not guessed. */
+   split at commas, and then two numbers side by side could be one with a decimal comma: that is asked, not guessed. */
 const cellsOf = (line) => {
   const mark = ['\t', ';', ','].find((x) => line.includes(x)),
     c = line.split(mark).map((x) => x.trim());
-  return [c, mark === ',' && c.length > 2 && c.slice(-2).every((x) => /^\d+(\.\d+)?$/.test(x))];
+  return [c, mark === ',' && c.some((x, i) => /^\d+$/.test(x) && /^\d/.test(c[i + 1] || ''))];
 };
 /* everyone a row could mean: by ID when it has one, and then a name on the same row must be theirs too */
 const whoHas = (has) => {
@@ -972,34 +972,61 @@ const strange = (cells, all) =>
 const HEADS = new Set(
   (
     'name names full first last employee worker staff student person candidate id ids code no number hours hour hrs total ' +
-    'worked days day date month week shift shifts store shop branch company brand location role job position note notes ' +
+    'of per an a worked days day date month week shift shifts store shop branch company brand location role job position note notes ' +
     'comment comments remarks rate pay amount kwd ' +
     'الاسم اسم الأسماء الكامل الموظف الموظفة العامل الطالب الشخص الرقم رقم الرمز الكود المعرف الهوية الساعات ساعات الساعة ' +
     'عدد مجموع إجمالي الإجمالي العمل الأيام اليوم التاريخ الشهر الأسبوع الدوام المحل المتجر الفرع الشركة الموقع الوظيفة الدور ' +
     'ملاحظة ملاحظات الملاحظات الأجر المبلغ'
   ).split(' '),
 );
-const heading = (cells) =>
-  (
-    cells
-      .join(' ')
-      .toLowerCase()
-      .match(/[\p{L}\p{M}\p{N}]+/gu) || []
-  ).every((x) => HEADS.has(x));
+const wordsIn = (x) => x.toLowerCase().match(/[\p{L}\p{M}\p{N}]+/gu) || [];
+const heading = (cells) => wordsIn(cells.join(' ')).every((x) => HEADS.has(x));
+/* the one column that says it has the hours of the month. A rate an hour is not it, and neither are hours a day. */
+const HOURS_IN = /^(hours?|hrs|الساعات|ساعات|الساعة)$/,
+  WITH_HOURS = /^(total|worked|number|no|of|month|عدد|مجموع|إجمالي|الإجمالي|العمل|الشهر)$/;
+const hoursAt = (cells) => {
+  const at = cells.flatMap((x, i) => {
+    const w = wordsIn(x);
+    return w.some((y) => HOURS_IN.test(y)) && w.every((y) => HOURS_IN.test(y) || WITH_HOURS.test(y)) ? [i] : [];
+  });
+  return at.length === 1 ? at[0] : -1;
+};
+const filled = (cells) => cells.filter(Boolean).length;
+/* Which cell of a row has its hours. Under headings, the one below "Hours" and no other, if the row has as many cells.
+   Without them, the last one, and only when no other cell has a number or is empty: a rate must never be read as hours
+   because the hours beside it cannot be. */
+const hoursCell = (c, code, head) => {
+  if (head) {
+    const at = hoursAt(head);
+    return c.length < head.length || c.slice(head.length).some(Boolean) ? -1 : at;
+  }
+  const last = c.length - 1;
+  return c.some((x, i) => i < last && (!x || (/\p{N}/u.test(x) && x.toLowerCase() !== code?.toLowerCase())))
+    ? -1
+    : last;
+};
 export const pasteRows = (text) => {
   /* first who each row is about, then how often, and only then the hours: a second row counts even when it cannot be read
      or has no hours at all. Only blank lines and headings are passed over; every other row changes hours or is asked about. */
+  let head = null;
   const rows = text
       .split(/\r\n?|\n/)
       .map((l) => cellsOf(l))
-      .map(([c, unsure]) => ({ c, h: unsure ? NaN : hoursIn(c[c.length - 1]), who: whoIs(c), all: speaksOf(c) }))
-      .filter(({ c, all }) => all.length || !heading(c)),
+      .flatMap(([c, unsure]) => {
+        const who = whoIs(c),
+          all = speaksOf(c);
+        /* a row of words over the others names their columns, also when they are words we do not know */
+        if (!all.length && filled(c) > 1 && !c.some((x) => /^[\p{N}\p{P}\s]+$/u.test(x))) head = c;
+        if (!all.length && heading(c)) return [];
+        const at = hoursCell(c, who[0]?.code, head);
+        return [{ c, at, h: unsure || at < 0 ? NaN : hoursIn(c[at] || ''), unsure, who, all }];
+      }),
     odd = [],
     once = [];
   /* a few words copied from somewhere else are not a list of hours */
   if (!rows.some(({ c, all }) => all.length || c.length > 1 || /\d/.test(c[0])))
     return toast(t('No StudentHub names or IDs in that paste. Copy the name and hours columns together.'));
-  rows.forEach(({ c, h, who, all }) => {
+  rows.forEach(({ c, at, h, unsure, who, all }) => {
     const id = who[0]?.id,
       no = (why) => odd.push([c, why, all.map((p) => p.id)]);
     if (!all.length || (id !== undefined && !HOURS[id])) return no('Nobody here has this name or ID');
@@ -1007,11 +1034,11 @@ export const pasteRows = (text) => {
     if (all.length > 1) return no('This fits more than one person');
     if (strange(c, all)) return no('One of the IDs on this row is nobody here');
     if (rows.filter((r) => r.all.some((p) => all.includes(p))).length > 1) return no('Listed more than once');
-    if (c.length < 2 || !c[c.length - 1]) return no('There are no hours on this row');
+    if (c.length < 2 || (at >= 0 ? !c[at] : !c.some((x) => /\p{N}/u.test(x) && x !== who[0]?.code)))
+      return no('There are no hours on this row');
     if (!who.length) return no('The name or ID is not in a column of its own');
+    if (at < 0 && !unsure) return no('It is not clear which number is the hours. Paste only the name and hours.');
     if (!(h >= 0)) return no('These hours cannot be read. Write them like 46.5');
-    if (c.filter((x) => hoursIn(x) >= 0).length > 1)
-      return no('More than one number could be the hours. Paste only the name and hours.');
     once.push([id, h]);
   });
   const undo = kept(once.map(([id]) => id));

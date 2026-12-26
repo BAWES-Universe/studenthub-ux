@@ -870,12 +870,27 @@ await journey(
       [`Name\tHours\n${other}\t33`, was, '1 row updated from your paste'],
       /* headings and blank lines are nobody's hours, in either language and with either line ending */
       [
-        `\nStaff ID\tFull name\tHours worked\tNotes\r\n\t\t\r\n${other}\t33\r\n\n`,
+        `\nStaff ID\tFull name\tHours worked\tNotes\r\n\t\t\r\n${other}\t\t33\t\r\n\n`,
         was,
         '1 row updated from your paste',
         0,
       ],
-      [`الاسم\tالساعات\tملاحظات\n${other}\t33\n`, was, '1 row updated from your paste', 0],
+      [`الاسم\tالساعات\tملاحظات\n${other}\t33\t\n`, was, '1 row updated from your paste', 0],
+      /* the hours are the ones under "Hours". What cannot be read there is never replaced by the rate beside it. */
+      [`Staff ID\tHours worked\tRate\n${code}\t46,5\t3.250\n${other}\t33\t3.250`, was, 'These hours cannot be read', 1],
+      [`الرقم\tالساعات\tالأجر\n${code}\t46,5\t3.250\n${other}\t33\t3.250`, was, 'These hours cannot be read', 1],
+      [`Staff ID\tHours worked\tRate\n${code}\t\t3.250`, was, 'There are no hours on this row', 1],
+      [`Staff ID\tRate per hour\n${code}\t3.250`, was, 'It is not clear which number is the hours', 1],
+      [`Staff ID\tHours\tTotal hours\n${code}\t40\t41`, was, 'It is not clear which number is the hours', 1],
+      [`Staff ID\tContract hours\tRate\n${code}\t46,5\t3.250`, was, 'It is not clear which number is the hours', 2],
+      [`Staff ID\tSalary\n${code}\t3.250`, was, 'It is not clear which number is the hours', 2],
+      [`Staff ID\tHours\tRate\n${code}\t3.250`, was, 'It is not clear which number is the hours', 1],
+      [`Name\tHours\n${code}\t46,5\t3.250`, was, 'It is not clear which number is the hours', 1],
+      [`Staff ID,Hours,Rate\n${code},46,5,3.250`, was, '1 row was not changed', 1],
+      [`Staff ID,Hours,Note\n${code},46,5`, was, '1 row was not changed', 1],
+      [`${code}\t46,5\t3.250`, was, 'It is not clear which number is the hours', 1],
+      [`${code}\t\t3.250`, was, 'It is not clear which number is the hours', 1],
+      [`${code}\t46x\t3.250`, was, 'It is not clear which number is the hours', 1],
       /* and any other row is somebody's, wherever its number is and also without one */
       [`${other}\t33\nNobody Known\t47.5\tEvening shift`, was, 'Nobody here has this name or ID', 1],
       [`${other}\t33\nNobody Known\t47.5\t`, was, 'Nobody here has this name or ID', 1],
@@ -888,7 +903,7 @@ await journey(
       [`${code}\t${other} (evening store)\t47.5`, was, 'This fits more than one person'],
       [`${code}\tcovers for ${otherName}\t47.5`, was, 'This fits more than one person'],
       [`${code}\tC-9999\t47.5`, was, 'One of the IDs on this row is nobody here'],
-      [`${code}\t40\t3.250`, was, 'More than one number could be the hours'],
+      [`${code}\t40\t3.250`, was, 'It is not clear which number is the hours'],
       [`${code}\t${otherName}\t40`, was, 'This fits more than one person'],
       [`${code}\t${name}\t${otherName}\t40`, was, 'This fits more than one person'],
       [Array.from({ length: 14 }, (_, i) => `Nobody ${i + 1}\t40`).join('\n'), was, 'Nobody 14'],
@@ -896,6 +911,9 @@ await journey(
       [`${code}\tShop, first floor\t46.5`, 46.5, '1 row updated from your paste'],
       [`${code}\t(evening store)\t48.5`, 48.5, '1 row updated from your paste'],
       [`${code},47.5`, 47.5, '1 row updated from your paste'],
+      [`Staff ID\tHours worked\tRate\n${code}\t45.5\t3.250`, 45.5, '1 row updated from your paste', 0],
+      [`الرقم\tالاسم\tساعات العمل\tالأجر\n${code}\t${name}\t44.5\t3.250`, 44.5, '1 row updated from your paste', 0],
+      [`Hours\tRate\tStaff ID\n43.5\t3.250\t${code}`, 43.5, '1 row updated from your paste', 0],
     ]) {
       const got = await paste(text);
       if (got !== want) throw new Error(`${JSON.stringify(text)} gave ${got} hours, not ${want}`);
@@ -916,7 +934,7 @@ await journey(
           sh.HOURS.map((r) => [...(b === 'both' ? [sh.P[r.id].code] : []), sh.P[r.id].en, r.h].join('\t')).join('\n'),
         by,
       );
-      await paste('Name\tHours\n' + all);
+      await paste((by === 'both' ? 'ID\tName\tHours\n' : 'Name\tHours\n') + all);
       const [n, odd] = await u.page.evaluate(() => [sh.HOURS.length, sh.S.unread]);
       if (odd.length) throw new Error(`${odd.length} of ${n} rows by ${by} were refused: ${odd[0].join(' ')}`);
     }
@@ -1104,8 +1122,19 @@ await journey(
     await held();
     await type('46.5');
     await u.press('Send to finance', 'main');
+    /* a rate beside hours nobody can read does not become the hours, in either language */
+    for (const heads of ['Staff ID\tHours worked\tRate', 'الرقم\tالساعات\tالأجر']) {
+      await paste(`${heads}\n${code}\t46,5\t3.250`);
+      await u.sees('1 row was not changed');
+      if ((await h(60)) !== 46.5) throw new Error('the rate was taken as the hours');
+      await held();
+      await paste(`${code}\t46.5`);
+      await u.gone('was not changed');
+      await u.press('Send to finance', 'main');
+      await u.sees('Sent to finance');
+    }
     /* a row about nobody can only be left out, and with a reason */
-    await paste(`Name\tHours\tNote\n\n${other}\t48.5\nNobody Known\t47.5\tEvening shift\n`);
+    await paste(`Name\tHours\tNote\n\n${other}\t48.5\t\nNobody Known\t47.5\tEvening shift\n`);
     if ((await h(61)) !== 48.5) throw new Error('the clear row beside it was not taken');
     await u.sees('1 row was not changed');
     await held();
