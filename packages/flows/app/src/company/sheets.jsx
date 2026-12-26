@@ -1,0 +1,1312 @@
+import { css } from '../css';
+import { BOARD, CO, GROUPS, HOURS, NEWCO, P, ST, TODAY, stKeys } from '../data/data';
+import {
+  CoLogo,
+  Cover,
+  C,
+  Dots,
+  Face,
+  Ic,
+  S,
+  ar,
+  area,
+  ctx,
+  day,
+  first,
+  go,
+  kwd,
+  morph,
+  nm,
+  num,
+  span,
+  t,
+  toast,
+  up,
+} from '../ui';
+import {
+  Bars,
+  Facts,
+  Form,
+  Go,
+  H,
+  Li,
+  Note,
+  Pic,
+  SHEETS,
+  Sec,
+  back,
+  doit,
+  iso,
+  mark,
+  nextId,
+  open,
+  reads,
+  said,
+  shut,
+  val,
+} from '../kit';
+import { CANS, CORE, INV, MGR, byDay, opts, word } from '../data/more';
+import { dayName } from '../worker/pages';
+import { MEET, dec } from '../worker/sheets';
+import { EX, aStore, isGap, mine } from './pages';
+
+/* ---------- the company: approving hours, people, stores, managers, contracts, bills ---------- */
+BOARD.filter((b) => b.d < TODAY && b.p !== null).forEach((b, i) => {
+  b.status = 'ok';
+  b.in = b.s + (i % 7 === 3 ? 0.25 : 0);
+  b.out = b.e - (i % 11 === 6 ? 1.25 : 0);
+  b.odd = b.in !== b.s || b.out !== b.e;
+});
+export const inScope = (b) => !S.scope || b.st === S.scope;
+export const toApprove = (d) =>
+  BOARD.filter((b) => b.d === d && b.d < TODAY && b.p !== null && inScope(b) && !S.ok[b.id]);
+export const approveAll = (d) => {
+  const xs = toApprove(d).filter((b) => !b.odd),
+    o = S.ok,
+    n = {
+      ...S.ok,
+    };
+  xs.forEach((b) => (n[b.id] = 'yes'));
+  doit(
+    () => {
+      S.ok = n;
+    },
+    () => {
+      S.ok = o;
+    },
+    t('{n} shifts approved', {
+      n: xs.length,
+    }),
+  );
+};
+export const Approve = () => {
+  if (S.day >= TODAY) return null;
+  const xs = toApprove(S.day),
+    odd = xs.filter((b) => b.odd),
+    fine = xs.length - odd.length;
+  return (
+    <section className="ask1 apr">
+      <div className="grow">
+        <h2>
+          {xs.length
+            ? t('{n} shifts to approve', {
+                n: xs.length,
+              })
+            : t('All hours are approved')}
+        </h2>
+        <p className="sub">
+          {odd.length
+            ? t('{n} did not match the plan. Open each one to decide.', {
+                n: odd.length,
+              })
+            : xs.length
+              ? t('Everyone worked as planned.')
+              : t('They count towards pay and your bill.')}
+        </p>
+      </div>
+      {fine > 0 && (
+        <button className="btn hot" onClick={() => approveAll(S.day)}>
+          {t('Approve the {n} that match', {
+            n: fine,
+          })}
+        </button>
+      )}
+      {odd.length > 0 && (
+        <button
+          className="btn pale"
+          onClick={() =>
+            morph({
+              gap: odd[0].id,
+            })
+          }
+        >
+          {t('Look at the others')}
+        </button>
+      )}
+    </section>
+  );
+};
+export const LogBody = ({ b }) => {
+  const p = P[b.p],
+    s = S.ok[b.id],
+    nxt = toApprove(b.d).find((x) => x.odd && x.id !== b.id),
+    end = (v) => {
+      const o = S.ok[b.id];
+      doit(
+        () => {
+          S.ok = {
+            ...S.ok,
+            [b.id]: v,
+          };
+          if (nxt && b.odd) S.gap = nxt.id;
+        },
+        () => {
+          S.ok = {
+            ...S.ok,
+            [b.id]: o,
+          };
+        },
+        v === 'yes'
+          ? t('Approved')
+          : t('Sent back to {n}', {
+              n: first(p),
+            }),
+      );
+    };
+  return (
+    <>
+      <H a={nm(p)} b={nm(ST[b.st]) + C() + day(b.d)} pic={<Face p={p} s="64" />} />
+      <Facts
+        x={[
+          [t('Planned'), span(b.s, b.e)],
+          [t('Clocked'), span(b.in, b.out)],
+          [t('Hours'), num(b.out - b.in)],
+        ]}
+      />
+      {s ? (
+        <p className="state">
+          <Ic n={s === 'yes' ? 'check' : 'undo'} />
+          {s === 'yes' ? t('Approved') : t('Sent back')}
+        </p>
+      ) : (
+        <>
+          {b.odd && (
+            <p className="state">
+              <i className="pulse" />
+              {b.in > b.s
+                ? t('Came {n} min late', {
+                    n: (b.in - b.s) * 60,
+                  })
+                : t('Left {n} min early', {
+                    n: Math.round((b.e - b.out) * 60),
+                  })}
+            </p>
+          )}
+          <Go
+            x={[
+              [
+                t('Approve {n} hours', {
+                  n: num(b.out - b.in),
+                }),
+                () => end('yes'),
+                'hot',
+              ],
+              [t('Send back'), () => open('sendback', b.id)],
+            ]}
+          />
+        </>
+      )}
+      <Sec>
+        <Li
+          a={t('Rate this shift')}
+          b={
+            val('rate' + b.id, 'How was it?')
+              ? t('{a} of {b}', {
+                  a: val('rate' + b.id, 'How was it?'),
+                  b: 5,
+                })
+              : t('Optional, it helps the next match')
+          }
+          f={() => open('rate', b.id)}
+        />
+        <Li a={t('Open their page')} f={() => open('worker', p.id)} />
+      </Sec>
+    </>
+  );
+};
+SHEETS.sendback = ({ a: id }) => {
+  const b = BOARD.find((x) => x.id === id);
+  return (
+    <>
+      <H
+        a={t('What should {n} know?', {
+          n: first(P[b.p]),
+        })}
+        b={t('They can answer, and StudentHub decides if you disagree.')}
+      />
+      <Form
+        id={'sb' + id}
+        save={t('Send back')}
+        done={t('Sent back to {n}', {
+          n: first(P[b.p]),
+        })}
+        fields={[
+          ['Reason', 'Different hours', ['Different hours', 'Did not come', 'Wrong store', 'Something else']],
+          ['Say more', '', 'area', 'must'],
+        ]}
+        then={() => {
+          S.ok = {
+            ...S.ok,
+            [id]: 'back',
+          };
+        }}
+      />
+    </>
+  );
+};
+SHEETS.rate = ({ a: id }) => (
+  <>
+    <H a={t('Rate this shift')} />
+    <Form
+      id={'rate' + id}
+      fields={[
+        ['How was it?', 0, 'dots'],
+        ['A note, only managers see it', '', 'area'],
+      ]}
+    />
+  </>
+);
+
+/* one worker, as a company sees them */
+export const storeOf = (p) => S.ok['mv' + p.id] || p.store;
+SHEETS.worker = ({ a: id }) => {
+  const p = P[id],
+    st = storeOf(p),
+    hrs = HOURS[id].h;
+  return (
+    <>
+      <H a={nm(p)} b={nm(CO[ST[st].co]) + C() + nm(ST[st])} pic={<Face p={p} s="84" />} />
+      <Facts
+        x={[
+          [t('Shifts'), p.done],
+          [t('On time'), p.ontime + '%'],
+          [t('This month'), num(hrs) + ' ' + t('h')],
+        ]}
+      />
+      <p className="state">
+        <Ic n="shield" s="19" />
+        {p.verified ? t('ID checked by StudentHub') : t('StudentHub is still checking their ID')}
+      </p>
+      {S.ok['end' + id] && (
+        <p
+          className="state"
+          style={{
+            marginTop: '8px',
+          }}
+        >
+          <i className="pulse" />
+          {t('Leaving. StudentHub confirms the last day.')}
+        </p>
+      )}
+      <Sec>
+        <Li a={t('Good at')} end={p.skills.map(word).join(C())} />
+        <Li a={t('Hours by day')} b={t('This month')} f={() => open('hoursof', id)} />
+        <Li a={t('Papers you may see')} b={t('CV and certificates')} f={() => open('files', id)} />
+        <Li a={t('Move to another store')} f={() => open('move', id)} />
+        <Li a={t('End their work here')} f={() => open('endwork', id)} />
+      </Sec>
+    </>
+  );
+};
+SHEETS.hoursof = ({ a: id }) => {
+  const p = P[id],
+    xs = byDay(id);
+  return (
+    <>
+      <H a={t('Hours by day')} b={nm(p)} pic={<Face p={p} s="56" />} />
+      {!xs.length && <p className="sub">{t('No hours this month')}</p>}
+      <div className="lines">
+        {xs.map(([d, h], i) => (
+          <Li
+            key={i}
+            a={dayName(d) + C() + dec(d)}
+            b={i ? t('Approved') : t('Waiting for approval')}
+            end={num(h) + ' ' + t('h')}
+          />
+        ))}
+      </div>
+      <Go
+        x={[
+          [
+            t('Download as Excel'),
+            () => save_('hours-' + p.code, [['Day', 'Hours'], ...xs.map((x) => [dec(x[0]), x[1]])]),
+          ],
+        ]}
+      />
+    </>
+  );
+};
+SHEETS.files = ({ a: id }) => {
+  const p = P[id];
+  return (
+    <>
+      <H a={t('Papers')} b={nm(p)} />
+      <div className="lines">
+        <Li a="CV" end={p.cv ? t('Open') : t('None yet')} />
+        {p.certs.map((c, at_) => (
+          <Li key={at_} a={word(c)} end={t('Open')} />
+        ))}
+        <Li
+          a={t('Civil ID')}
+          b={ctx() === 'sh' ? word(p.idState) : t('Checked by StudentHub, only staff can open it')}
+          end={ctx() === 'sh' ? t('Open') : ''}
+        />
+      </div>
+    </>
+  );
+};
+SHEETS.move = ({ a: id }) => {
+  const p = P[id];
+  return (
+    <>
+      <H
+        a={t('Move {n} to another store', {
+          n: first(p),
+        })}
+        b={t('StudentHub confirms it, because the rate can change.')}
+      />
+      <Form
+        id={'move' + id}
+        save={t('Ask to move')}
+        done={t('Asked. You will hear back here.')}
+        fields={[
+          ['New store', '', stKeys.filter((k) => k !== storeOf(p)).map((k) => ST[k].en), 'must'],
+          ['From', '2026-12-27', 'date', 'must'],
+          ['Why?', '', 'area'],
+        ]}
+        then={(v) => {
+          S.f.moves = [
+            ...(S.f.moves || []),
+            {
+              id,
+              to: stKeys.find((k) => ST[k].en === v['New store']),
+              from: v.From,
+            },
+          ];
+        }}
+      />
+    </>
+  );
+};
+SHEETS.endwork = ({ a: id }) => (
+  <>
+    <H
+      a={t("End {n}'s work here", {
+        n: first(P[id]),
+      })}
+      b={t('Shifts already worked are still paid.')}
+    />
+    <Form
+      id={'end' + id}
+      save={t('Ask to end')}
+      done={t('Sent to StudentHub')}
+      fields={[
+        ['Last day', '2026-12-31', 'date', 'must'],
+        ['Reason', 'Season is over', ['Season is over', 'Not the right fit', 'They asked to leave', 'Something else']],
+        ['Say more', '', 'area'],
+      ]}
+      then={() => {
+        S.ok = {
+          ...S.ok,
+          ['end' + id]: 1,
+        };
+      }}
+    />
+  </>
+);
+SHEETS.staffof = ({ a: k }) => {
+  const isCo = !!CO[k],
+    all = P.filter((p) => p.active && (isCo ? ST[storeOf(p)].co === k : k === 'all' ? true : storeOf(p) === k)),
+    q = (S.f.sq || '').toLowerCase(),
+    xs = all.filter((p) => (p.en + p.ar + p.code).toLowerCase().includes(q));
+  return (
+    <>
+      <H
+        a={t('{n} people work here', {
+          n: all.length,
+        })}
+        b={isCo ? nm(CO[k]) : k === 'all' ? t('All stores') : nm(ST[k])}
+      />
+      <label
+        className="find"
+        style={{
+          minHeight: '50px',
+          marginBottom: '8px',
+        }}
+      >
+        <Ic n="search" />
+        <input
+          style={{
+            height: '50px',
+            fontSize: '16px',
+          }}
+          aria-label={t('Name or ID')}
+          placeholder={t('Name or ID')}
+          value={S.f.sq || ''}
+          onChange={(e) =>
+            up((s) => ({
+              f: {
+                ...s.f,
+                sq: e.target.value,
+              },
+            }))
+          }
+        />
+      </label>
+      <div className="lines">
+        {xs.slice(0, 40).map((p) => (
+          <Li
+            key={p.id}
+            pic={<Face p={p} s="44" />}
+            a={nm(p)}
+            b={
+              nm(ST[storeOf(p)]) +
+              C() +
+              t('{n}% on time', {
+                n: p.ontime,
+              })
+            }
+            f={() => open(ctx() === 'sh' ? 'person' : 'worker', p.id)}
+          />
+        ))}
+      </div>
+      {xs.length > 40 && <Note>{t('Type a name to see the rest')}</Note>}
+      <Go
+        x={[
+          [
+            t('Download as Excel'),
+            () =>
+              save_('people', [
+                ['Name', 'ID', 'Store', 'On time'],
+                ...xs.map((p) => [p.en, p.code, ST[storeOf(p)].en, p.ontime + '%']),
+              ]),
+          ],
+        ]}
+      />
+    </>
+  );
+};
+
+/* stores, managers, details */
+export const newStores = (c) => stKeys.filter((k) => ST[k].co === c && ST[k].added);
+/* what the form says about a store is what every page shows */
+const keepStore = (k) => {
+  const s = ST[k],
+    was = (s.was = s.was || { en: s.en, ar: s.ar, area: s.area }),
+    name = val('store' + k, 'Name', was.en),
+    /* what a company already wrote follows the new name, when it is this store it names and not one that sounds like it */
+    follow = (text) => {
+      const m = aStore.exec(text || '');
+      return m?.k === k ? text.slice(0, m.index) + name + text.slice(m.index + m[0].length) : text;
+    };
+  if (s.added && name !== s.en) {
+    S.brief = follow(S.brief);
+    S.f = { ...S.f, waiting: follow(S.f.waiting) };
+  }
+  Object.assign(s, { en: name, ar: name === was.en ? was.ar : name, area: val('store' + k, 'Area', was.area) });
+};
+const coName = (c) => nm(S.fresh && c === 'dana' ? NEWCO : CO[c]);
+SHEETS.store = ({ a: k }) => {
+  const s = ST[k],
+    n = P.filter((p) => p.active && storeOf(p) === k).length,
+    g = BOARD.filter((b) => b.st === k && b.status === 'open');
+  return (
+    <>
+      <div className="banner">
+        <Cover co={s.co} />
+        <h2>{nm(s)}</h2>
+        <p>
+          {coName(s.co)}
+          {C()}
+          {area(s.area)}
+        </p>
+      </div>
+      <Facts
+        x={[
+          [t('People'), n],
+          [t('Open shifts'), g.length],
+          [t('Open'), val('store' + k, 'Opens', '07:00') + ' – ' + val('store' + k, 'Closes', '23:59')],
+        ]}
+      />
+      <Sec>
+        <Li
+          a={t('Coverage this week')}
+          f={() =>
+            go('coverage', {
+              gap: null,
+            })
+          }
+        />
+        <Li a={t('Who works here')} f={() => open('staffof', k)} />
+        <Li
+          a={t('Who runs it')}
+          b={MGR.filter((m) => m.stores === 'all' || m.stores.includes(k))
+            .map(nm)
+            .join(C())}
+          f={() => open('team')}
+        />
+        <Li a={t('Name, address and hours')} f={() => open('storeedit', k)} />
+      </Sec>
+      {ctx() === 'co' && (
+        <Go
+          x={[
+            [
+              t('See it as its manager'),
+              () =>
+                go('coverage', {
+                  scope: k,
+                }),
+            ],
+          ]}
+        />
+      )}
+    </>
+  );
+};
+SHEETS.storeedit = ({ a: k }) => {
+  const s = ST[k];
+  return (
+    <>
+      <H a={s ? nm(s) : t('A new store')} />
+      <Form
+        rec={!!s}
+        id={'store' + (s ? k : 'new')}
+        sync={s ? () => keepStore(k) : undefined}
+        done={s ? undefined : ''}
+        fields={[
+          ['Name', s ? s.en : '', 'text', 'must'],
+          ['Area', s ? s.area : 'Salmiya', opts('Areas', s && s.area)],
+          ['Inside a mall', '', opts('Malls', s && val('store' + k, 'Inside a mall'))],
+          ['Address', s ? 'Block 9, Gulf Street' : '', 'text', 'must'],
+          ['Opens', '07:00', 'time'],
+          ['Closes', '23:59', 'time'],
+          ['People must be here to clock in', false, 'yes'],
+        ]}
+        then={
+          s
+            ? undefined
+            : (v) => {
+                /* a real store from here on: it has a page, a row on the coverage board, and people can be asked for it */
+                const id = 'st' + nextId();
+                ST[id] = { co: k.slice(4), en: v.Name, ar: v.Name, area: v.Area, added: true };
+                stKeys.push(id);
+                S.f = { ...S.f, storenew: undefined, ['store' + id]: v };
+                said(t('Store added'), () => {
+                  stKeys.splice(stKeys.indexOf(id), 1);
+                  S.stack = S.stack.filter((x) => x.a !== id);
+                });
+              }
+        }
+      />
+    </>
+  );
+};
+export const team = () => [...MGR.filter((m, i) => !S.ok['rm' + i]), ...(S.f.invited || [])];
+export const canText = (m) =>
+  val('mgr' + m.en, 'can') ||
+  CANS.filter((c) => m.can.includes(c[0]))
+    .map((c) => t(c[1]))
+    .join(C());
+SHEETS.team = () => (
+  <>
+    <H a={t('Who can do what')} />
+    <div className="lines">
+      {team().map((m, at_) => (
+        <Li
+          key={at_}
+          pic={
+            m.look ? (
+              <Face p={m} s="46" />
+            ) : (
+              <i
+                className="pulse"
+                style={{
+                  margin: '0 17px',
+                }}
+              />
+            )
+          }
+          a={nm(m)}
+          b={
+            m.look
+              ? t(m.job) + C() + (m.stores === 'all' ? t('all stores') : m.stores.map((k) => nm(ST[k])).join(C()))
+              : t('Invited, not answered yet')
+          }
+          f={() => open('member', m.en)}
+        />
+      ))}
+    </div>
+    <Go x={[[t('Invite someone'), () => open('invite'), 'hot']]} />
+  </>
+);
+SHEETS.member = ({ a: n }) => {
+  const m = team().find((x) => x.en === n);
+  if (!m) return <p>{t('Removed')}</p>;
+  const i = MGR.indexOf(m);
+  return (
+    <>
+      <H a={nm(m)} b={m.look ? t(m.job) : m.mail} pic={m.look && <Face p={m} s="72" />} />
+      <Form
+        rec
+        id={'mgr' + n}
+        fields={[
+          ...CANS.map(([k, l]) => [l, m.can.includes(k), 'yes']),
+          [
+            'In these stores',
+            m.stores === 'all' ? stKeys.map((k) => ST[k].en) : m.stores.map((k) => ST[k].en),
+            stKeys.map((k) => ST[k].en),
+          ],
+        ]}
+      />
+      <Go
+        x={[
+          !m.look && [t('Send the invite again'), () => toast(t('Sent again'))],
+          [
+            t('Remove from the team'),
+            () => {
+              back();
+              if (i > -1)
+                mark(
+                  'rm' + i,
+                  1,
+                  t('{n} can no longer sign in here', {
+                    n: nm(m),
+                  }),
+                );
+              else {
+                const o = S.f.invited;
+                doit(
+                  () => {
+                    S.f.invited = o.filter((x) => x !== m);
+                  },
+                  () => {
+                    S.f.invited = o;
+                  },
+                  t('Invite cancelled'),
+                );
+              }
+            },
+          ],
+        ]}
+      />
+    </>
+  );
+};
+SHEETS.invite = () => (
+  <>
+    <H a={t('Invite someone')} b={t('They sign in with their own account and only see what you allow.')} />
+    <Form
+      id="inv"
+      save={t('Send invite')}
+      done={t('Invite sent')}
+      fields={[
+        ['Name', '', 'text', 'must'],
+        ['Email', '', 'email', 'must'],
+        ...CANS.map(([k, l], i) => [l, i === 0, 'yes']),
+        ['In these stores', ['Salmiya'], stKeys.map((k) => ST[k].en)],
+      ]}
+      then={(v) => {
+        S.f.invited = [
+          ...(S.f.invited || []),
+          {
+            en: v.Name,
+            ar: v.Name,
+            mail: v.Email,
+            can: CANS.filter((c) => v[c[1]]).map((c) => c[0]),
+            stores: stKeys.filter((k) => v['In these stores'].includes(ST[k].en)),
+          },
+        ];
+        S.f.inv = undefined;
+      }}
+    />
+  </>
+);
+SHEETS.orgedit = ({ a: c }) => (
+  <>
+    <H a={t('Company details')} b={nm(CO[c])} pic={<Pic co={c} s="64" />} />
+    <Form
+      rec
+      id={'org' + c}
+      fields={[
+        ['Name in English', CO[c].en, 'text', 'must'],
+        ['Name in Arabic', CO[c].ar, 'text', 'must'],
+        ['Legal name', CO[c].legal || CO[c].en, 'text', 'must'],
+        ['Email for bills', 'accounts@example.com', 'email', 'must'],
+        ['Phone', '+965 2200 0000', 'tel'],
+        ['Licence number', 'DEMO-' + CORE[c].people],
+        ['Licence file', '', 'file'],
+        ['Logo', '', 'file'],
+        ['What you do', '', 'area'],
+      ]}
+    />
+  </>
+);
+
+/* contracts, bills, notes: the same sheets for the company and for the team */
+export const canEdit = () => ctx() === 'sh';
+export const KIND = {
+  'By the hour': 'Each hour worked is billed at the agreed rate.',
+  'Fixed price': 'One price for the whole job, whatever the hours.',
+  'By the month': 'One price a month for each person.',
+};
+export const RATES = (c) =>
+  ({
+    dana: [
+      ['Sales assistant', 3.25, 3.985],
+      ['Cashier', 2.75, 3.395],
+      ['Supervisor', 4.5, 5.46],
+    ],
+    burgan: [
+      ['Bookseller', 2.75, 3.395],
+      ['Cashier', 2.5, 3.1],
+    ],
+    seef: [['Event host', 4, 4.87]],
+    failaka: [['Front desk', 3.1, 3.808]],
+    marsa: [
+      ['Cashier', 2.5, 3.1],
+      ['Stocker', 2.6, 3.218],
+    ],
+  })[c];
+export const until = (c) => (S.ok['rn' + c] ? '31 Dec 2027' : reads(val('ct' + c, 'Ends on', CORE[c].contract[2])));
+SHEETS.contract = ({ a: c }) => {
+  const k = CORE[c],
+    type = val('ct' + c, 'How it is billed', k.contract[0]);
+  return (
+    <>
+      <H a={t('Contract and rates')} b={nm(CO[c])} pic={<Pic co={c} s="64" />} />
+      <Facts
+        x={[
+          [t('Type'), t(type)],
+          [t('From'), reads(val('ct' + c, 'Starts on', k.contract[1]))],
+          [t('Until'), until(c)],
+        ]}
+      />
+      <p className="sub">{t(KIND[type])}</p>
+      <Sec h={t('An hour')}>
+        {RATES(c).map((r, at_) => (
+          <Li
+            key={at_}
+            a={word(r[0])}
+            b={
+              canEdit()
+                ? t('Worker gets {a}', {
+                    a: kwd(val('rt' + c, r[0] + ' pay', r[1])),
+                  })
+                : null
+            }
+            end={kwd(val('rt' + c, r[0] + ' bill', r[2]))}
+          />
+        ))}
+      </Sec>
+      <Sec h={t('Signed files')}>
+        <Li a={t('Contract 2026, demo copy')} end="PDF" />
+        {val('ct' + c, 'Signed file') && <Li a={val('ct' + c, 'Signed file')} />}
+      </Sec>
+      {canEdit() ? (
+        <>
+          <Go
+            x={[
+              [t('Change rates'), () => open('rates', c)],
+              [t('Edit contract'), () => open('contractedit', c)],
+              !S.ok['rn' + c] && [
+                t('Renew for a year'),
+                () => mark('rn' + c, 1, t('Renewed until 31 Dec 2027')),
+                'hot',
+              ],
+            ]}
+          />
+          <Note>{t('A new rate starts on the date you pick. Hours before it keep the old one.')}</Note>
+        </>
+      ) : (
+        <Note>
+          {t('To change something here, ask {n}.', {
+            n: t(k.owner),
+          })}
+        </Note>
+      )}
+    </>
+  );
+};
+SHEETS.rates = ({ a: c }) => (
+  <>
+    <H a={t('Change rates')} b={nm(CO[c])} />
+    <Form
+      id={'rt' + c}
+      fields={[
+        ['Starts on', '2027-01-01', 'date', 'must'],
+        ...RATES(c).flatMap((r) => [
+          [r[0] + ' pay', r[1], 'num', 'must'],
+          [r[0] + ' bill', r[2], 'num', 'must'],
+        ]),
+        ['Or load a rates sheet', '', 'file'],
+      ]}
+    />
+  </>
+);
+SHEETS.contractedit = ({ a: c }) => (
+  <>
+    <H a={t('Edit contract')} b={nm(CO[c])} />
+    <Form
+      id={'ct' + c}
+      fields={[
+        ['How it is billed', CORE[c].contract[0], Object.keys(KIND)],
+        ['Starts on', iso(CORE[c].contract[1]), 'date', 'must'],
+        ['Ends on', iso(CORE[c].contract[2]), 'date', 'must'],
+        ['Covers', 'All stores', ['All stores', 'One store', 'One person']],
+        ['Signed file', '', 'file'],
+      ]}
+    />
+  </>
+);
+export const invState = (i) => {
+  const x = INV.find((v) => v.id === i),
+    s = S.ok[i];
+  return s === 'cancel'
+    ? 'Cancelled'
+    : s === 'paid' || x.got >= x.sum
+      ? 'Paid'
+      : x.got
+        ? 'Partly paid'
+        : 'Waiting for payment';
+};
+SHEETS.bill = ({ a: id }) => {
+  const i = INV.find((x) => x.id === id),
+    s = invState(id),
+    got = s === 'Paid' ? i.sum : i.got,
+    ks = stKeys.filter((k) => ST[k].co === i.co),
+    /* a part keeps how to say itself, so it follows the language */
+    parts = i.parts
+      ? i.parts.map((p) => p.map((x) => (typeof x === 'function' ? x() : x)))
+      : ks.length
+        ? ks.map((k, n) => [
+            nm(ST[k]),
+            n === ks.length - 1
+              ? i.sum - ks.slice(1).reduce((a) => a + +(i.sum / ks.length).toFixed(3), 0)
+              : +(i.sum / ks.length).toFixed(3),
+          ])
+        : RATES(i.co).map((r, n, a) => [word(r[0]), i.sum / a.length]);
+  return (
+    <>
+      <div className="bill" style={css('margin-bottom:22px')}>
+        <CoLogo co={i.co} s={56} />
+        <p>{ar() ? CO[i.co].legalAr || CO[i.co].ar : CO[i.co].legal || CO[i.co].en}</p>
+        <p
+          style={{
+            opacity: '.8',
+          }}
+        >
+          {t(i.m)}
+          {C()}
+          {i.no}
+        </p>
+        <p
+          className="tot num"
+          style={{
+            fontSize: '44px',
+            margin: '60px 0 6px',
+          }}
+        >
+          {kwd(i.sum)}
+        </p>
+        <b>{t(s)}</b>
+      </div>
+      <Sec h={t('What it covers')}>
+        {parts.map((p, at_) => (
+          <Li key={at_} a={p[0]} b={p[2]} end={kwd(p[1])} />
+        ))}
+      </Sec>
+      <Sec h={t('Payments')}>
+        <Li a={t('Received')} end={kwd(got)} />
+        <Li a={t('Left to pay')} end={kwd(s === 'Cancelled' ? 0 : i.sum - got)} hot={i.sum > got} />
+      </Sec>
+      <Go
+        x={[
+          [t('Print or save as PDF'), () => print()],
+          [t('Download as Excel'), () => save_(i.no, [['Part', 'KWD'], ...parts.map((p) => p.slice(0, 2))])],
+          canEdit() &&
+            s !== 'Paid' &&
+            s !== 'Cancelled' && [t('Money arrived'), () => mark(id, 'paid', t('Marked as paid')), 'hot'],
+          canEdit() &&
+            s === 'Waiting for payment' && [t('Cancel this bill'), () => mark(id, 'cancel', t('Bill cancelled'))],
+          !canEdit() && [t('Ask about this bill'), () => open('help')],
+        ]}
+      />
+    </>
+  );
+};
+SHEETS.bills = ({ a: c }) => {
+  const xs = INV.filter((i) => (c === 'dg' ? CO[i.co].group : i.co === c)),
+    left = xs.reduce((a, i) => a + (/Paid|Canc/.test(invState(i.id)) ? 0 : i.sum - i.got), 0);
+  return (
+    <>
+      <H
+        a={t('Bills and payments')}
+        b={
+          left
+            ? t('{n} KWD left to pay', {
+                n: kwd(left),
+              })
+            : t('Nothing left to pay')
+        }
+      />
+      <div className="lines">
+        {xs.map((i, at_) => (
+          <Li
+            key={at_}
+            pic={<Pic co={i.co} />}
+            a={t(i.m) + C() + nm(CO[i.co])}
+            b={t(invState(i.id))}
+            end={kwd(i.sum)}
+            f={() => open('bill', i.id)}
+          />
+        ))}
+      </div>
+      <Go
+        x={[
+          [t('The year in numbers'), () => open('year', c)],
+          [
+            t('Download statement'),
+            () => save_('statement', [['Bill', 'KWD', 'State'], ...xs.map((i) => [i.no, i.sum, invState(i.id)])]),
+          ],
+        ]}
+      />
+    </>
+  );
+};
+export const YEAR = (c) =>
+  ['Jul', 'Aug', 'Sep', 'Oct', 'Nov'].map((m, i) => [
+    ar()
+      ? {
+          Jul: 'يوليو',
+          Aug: 'أغسطس',
+          Sep: 'سبتمبر',
+          Oct: 'أكتوبر',
+          Nov: 'نوفمبر',
+        }[m]
+      : m,
+    Math.round((c === 'dg' ? 23140 : INV.find((x) => x.co === c).sum) * [0.7, 0.78, 0.84, 0.95, 1][i]),
+  ]);
+SHEETS.year = ({ a: c }) => (
+  <>
+    <H a={t('The year in numbers')} b={nm(GROUPS[c] || CO[c])} />
+    <h3>{t('Billed each month, KWD')}</h3>
+    <Bars x={YEAR(c)} label={t('Billed each month, KWD')} />
+    <h3
+      style={{
+        marginTop: '28px',
+      }}
+    >
+      {t('Why people left')}
+    </h3>
+    <Bars
+      x={[
+        [t('Season is over'), 9],
+        [t('They asked to leave'), 6],
+        [t('Studies'), 4],
+        [t('Not the right fit'), 2],
+      ]}
+      label={t('Why people left')}
+    />
+  </>
+);
+SHEETS.notes = ({ a: k }) => {
+  const base =
+      k[0] === 'p'
+        ? [['Prefers evenings during exams.', 'Maha', '3 Dec']]
+        : [
+            ['Wants two extra sales assistants for February.', 'Maha', '18 Dec'],
+            ['Asked for one bill per store. Explained why it stays per company.', 'Rana', '2 Dec'],
+          ],
+    xs = [...(S.f['nt' + k] || []), ...base];
+  return (
+    <>
+      <H a={t('Notes')} b={ctx() === 'co' ? t('Between you and StudentHub') : t('Only the team sees these')} />
+      <Form
+        id={'n' + k}
+        stay
+        save={t('Add note')}
+        done={t('Note added')}
+        fields={[['Write a note', '', 'area', 'must']]}
+        then={(v) => {
+          S.f['nt' + k] = [
+            [v['Write a note'], ctx() === 'co' ? nm(MGR[0]) : 'Maha', t('Today')],
+            ...(S.f['nt' + k] || []),
+          ];
+          S.f['n' + k] = undefined;
+        }}
+        key={xs.length}
+      />
+      <div
+        className="lines"
+        style={{
+          marginTop: '18px',
+        }}
+      >
+        {xs.map((n, i) => (
+          <div key={i}>
+            <span className="grow">
+              {t(n[0])}
+              <br />
+              <span className="sub sm">
+                {t(n[1])}
+                {C()}
+                {n[2]}
+              </span>
+            </span>
+            {i < xs.length - base.length && (
+              <button
+                className="link"
+                onClick={() => {
+                  const o = S.f['nt' + k];
+                  doit(
+                    () => {
+                      S.f['nt' + k] = o.filter((_, j) => j !== i);
+                    },
+                    () => {
+                      S.f['nt' + k] = o;
+                    },
+                    t('Note deleted'),
+                  );
+                }}
+              >
+                {t('Delete')}
+              </button>
+            )}
+          </div>
+        ))}
+      </div>
+    </>
+  );
+};
+
+const peopleAt = (k) => {
+  const n = P.filter((p) => p.active && storeOf(p) === k).length;
+  return n ? t('{n} people', { n }) : t('New, nobody works here yet');
+};
+/* the company's own page */
+export const Company = () => (
+  <>
+    <div className="head">
+      <div className="grow stackv">
+        <h1>{t('{n} stores, one group', { n: stKeys.length })}</h1>
+        <p className="sub">
+          {t('{n} people from StudentHub work with you.', {
+            n: P.filter((p) => p.active).length,
+          })}
+        </p>
+      </div>
+    </div>
+    <div className="split">
+      <section>
+        {['dana', 'burgan'].map((c, at_) => (
+          <div
+            key={at_}
+            style={{
+              marginBottom: '34px',
+            }}
+          >
+            <div
+              className="row"
+              style={{
+                marginBottom: '8px',
+              }}
+            >
+              <Pic co={c} s="56" />
+              <h2 className="grow">{nm(CO[c])}</h2>
+            </div>
+            <div className="lines">
+              {stKeys
+                .filter((k) => ST[k].co === c)
+                .map((k, at_) => {
+                  const g = BOARD.filter((b) => b.st === k && isGap(b)).length;
+                  return (
+                    <Li
+                      key={at_}
+                      a={nm(ST[k])}
+                      b={peopleAt(k)}
+                      end={g ? <Dots n={g} /> : <Ic n="check" s="18" />}
+                      f={() => open('store', k)}
+                    />
+                  );
+                })}
+              <button onClick={() => open('storeedit', 'new:' + c)}>
+                <Ic n="plus" />
+                <b>{t('Add a store')}</b>
+              </button>
+            </div>
+          </div>
+        ))}
+      </section>
+      <section className="sticky">
+        <div className="lines">
+          <Li pic={<Ic n="people" s="26" />} a={t('Everyone who works here')} f={() => open('staffof', 'all')} />
+          <Li pic={<Ic n="me" s="26" />} a={t('Who can do what')} b={team().map(nm).join(C())} f={() => open('team')} />
+          <Li
+            pic={<Ic n="sheet" s="26" />}
+            a={t('Contract and rates')}
+            b={t('Two contracts, one for each company')}
+            f={() => open('pickco', 'contract')}
+          />
+          <Li pic={<Ic n="bill" s="26" />} a={t('Bills and payments')} f={() => open('bills', 'dg')} />
+          <Li
+            pic={<Ic n="bag" s="26" />}
+            a={t('Company details')}
+            b={t('Names, licence, logo')}
+            f={() => open('pickco', 'orgedit')}
+          />
+          <Li
+            pic={<Ic n="ask" s="26" />}
+            a={t('Notes')}
+            b={t('Between you and StudentHub')}
+            f={() => open('notes', 'dana')}
+          />
+        </div>
+      </section>
+    </div>
+  </>
+);
+SHEETS.pickco = ({ a: n }) => (
+  <>
+    <H a={t('Which company?')} />
+    <div className="lines">
+      {['dana', 'burgan'].map((c, at_) => (
+        <Li key={at_} pic={<Pic co={c} />} a={nm(CO[c])} f={() => open(n, c)} />
+      ))}
+    </div>
+  </>
+);
+
+/* requests, interviews, scores */
+SHEETS.reqlist = () => (
+  <>
+    <H a={t('Your requests')} />
+    <div className="lines">
+      {mine() && (
+        <Li
+          pic={<Pic co={mine().co} />}
+          a={mine().n + ' × ' + word(mine().role)}
+          b={t('Open now')}
+          f={() => open('reqmore', mine().id)}
+        />
+      )}
+      {S.brief.trim() && !mine() && <Li a={S.brief} b={t('Not sent yet')} f={shut} />}
+      <Li
+        pic={<Pic co="dana" />}
+        a={'3 × ' + word('Sales assistant')}
+        b={t('Filled in 3 days') + C() + t('October')}
+        end={t('Again')}
+        f={() => {
+          S.brief = EX();
+          go('staffing');
+        }}
+      />
+      <Li pic={<Pic co="burgan" />} a={'2 × ' + word('Bookseller')} b={t('You cancelled it') + C() + t('September')} />
+    </div>
+  </>
+);
+SHEETS.meets = () => (
+  <>
+    <H a={t('Interviews')} />
+    <div className="lines">
+      <Li
+        pic={<Face p={P[0]} s="46" />}
+        a={nm(P[0]) + C() + word('Front desk')}
+        b={nm(CO.failaka) + C() + MEET().when}
+        end={S.ok.meet === 'yes' ? t('Confirmed') : S.ok.meet === 'no' ? t('Not coming') : ''}
+        f={() => open('meet', 'co')}
+      />
+      {S.f.meets &&
+        S.f.meets.map((m, at_) => (
+          <Li
+            key={at_}
+            pic={<Face p={P[m.id]} s="46" />}
+            a={nm(P[m.id])}
+            b={m.on + ' ' + m.at}
+            f={() => open('score', m.id)}
+          />
+        ))}
+      <Li
+        pic={<Face p={P[17]} s="46" />}
+        a={nm(P[17]) + C() + word('Event host')}
+        b={nm(CO.seef) + C() + t('Yesterday')}
+        end={
+          val('score17', 'Overall')
+            ? t('{a} of {b}', {
+                a: val('score17', 'Overall'),
+                b: 5,
+              })
+            : t('Write it up')
+        }
+        hot={!val('score17', 'Overall')}
+        f={() => open('score', 17)}
+      />
+    </div>
+  </>
+);
+SHEETS.meetnew = ({ a: id }) => (
+  <>
+    <H
+      a={t('Interview {n}', {
+        n: first(P[id]),
+      })}
+      pic={<Face p={P[id]} s="64" />}
+    />
+    <Form
+      id={'mn' + id}
+      save={t('Send the invite')}
+      done={t('{n} will confirm the time', {
+        n: first(P[id]),
+      })}
+      fields={[
+        ['Day', '2026-12-24', 'date', 'must'],
+        ['Time', '17:00', 'time', 'must'],
+        ['How', 'Video call', ['Video call', 'At the store', 'Phone']],
+        ['Something to prepare', '', 'area'],
+      ]}
+      then={(v) => {
+        S.f.meets = [
+          ...(S.f.meets || []),
+          {
+            id,
+            on: v.Day,
+            at: v.Time,
+          },
+        ];
+      }}
+    />
+  </>
+);
+SHEETS.score = ({ a: id }) => (
+  <>
+    <H
+      a={t('How did {n} do?', {
+        n: first(P[id]),
+      })}
+      pic={<Face p={P[id]} s="64" />}
+    />
+    <Form
+      id={'score' + id}
+      fields={[
+        ...(S.f.qs || QS).map((q) => [q, 0, 'dots']),
+        ['Overall', 0, 'dots', 'must'],
+        ['Your notes', '', 'area'],
+        ['Next step', 'Offer the job', ['Offer the job', 'Second interview', 'Not this time']],
+      ]}
+    />
+    <Go x={[[t('Print or save as PDF'), () => print()]]} />
+  </>
+);
+export const QS = ['On time and ready', 'Talks to customers well', 'Knows the work'];
+
+/* real downloads, as a plain table every spreadsheet opens */
+export const save_ = (name, rows) => {
+  try {
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(
+      new Blob(
+        ['\ufeff' + rows.map((r) => r.map((c) => '"' + String(c).replace(/"/g, '""') + '"').join(',')).join('\n')],
+        {
+          type: 'text/csv',
+        },
+      ),
+    );
+    a.download = 'demo-' + name + '.csv';
+    a.click();
+    setTimeout(() => URL.revokeObjectURL(a.href), 4000);
+  } catch (e) {}
+  toast(
+    t('File made: {n}', {
+      n: 'demo-' + name + '.csv',
+    }),
+  );
+};

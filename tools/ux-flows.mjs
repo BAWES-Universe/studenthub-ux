@@ -1,0 +1,1440 @@
+#!/usr/bin/env node
+/* Walks the journeys that matter from start to end, pressing what a person would press, and checks that the other side sees it.
+
+   npm run build --prefix packages/flows
+   node tools/ux-flows.mjs                all journeys, about a minute
+   node tools/ux-flows.mjs --only pay     journeys with "pay" in the name
+
+   Add a journey here whenever a fault is found that ux-check.mjs cannot see. */
+import { readFileSync } from 'node:fs';
+import { opt, start } from './ux-lib.mjs';
+
+const only = opt('--only');
+const { base, browser, stop } = await start();
+let failed = 0,
+  ran = 0;
+
+const journey = async (name, { fresh, width = 1440, view = 'today' } = {}, steps) => {
+  if (only && !name.toLowerCase().includes(only.toLowerCase())) return;
+  ran++;
+  const ctx = await browser.newContext({ viewport: { width, height: 900 }, acceptDownloads: true });
+  const page = await ctx.newPage();
+  page.setDefaultTimeout(9000);
+  const errors = [];
+  page.on('pageerror', (e) => errors.push(e.message));
+  await page.goto(`${base}?check${fresh ? '&state=new' : ''}#${fresh ? 'hello' : view}`);
+  await page.waitForFunction('window.sh');
+  const settle = (ms = 650) => page.waitForTimeout(ms);
+  await settle();
+  const at = {
+    page,
+    settle,
+    go: async (v) => (await page.evaluate((x) => sh.go(x), v), settle()),
+    open: async (n, a) => (await page.evaluate(([n, a]) => sh.open(n, a), [n, a]), settle()),
+    press: async (text, inside = '.pane:last-of-type') => (
+      await page.locator(`${inside} :is(button,summary):has-text("${text}")`).first().click(),
+      settle()
+    ),
+    send: async () => (await page.locator('.form button[type=submit]').click(), settle(900)),
+    sees: async (text) => {
+      if (!(await page.locator('body').innerText()).includes(text)) throw new Error(`does not see "${text}"`);
+    },
+    gone: async (text) => {
+      if ((await page.locator('body').innerText()).includes(text)) throw new Error(`still sees "${text}"`);
+    },
+  };
+  try {
+    await steps(at);
+    if (errors.length) throw new Error(errors[0]);
+    console.log('ok    ' + name);
+  } catch (e) {
+    failed++;
+    console.log('FAIL  ' + name + '\n      ' + e.message.split('\n')[0]);
+  }
+  await ctx.close();
+};
+
+await journey('A new person answers four questions and gets jobs that fit', { fresh: true, width: 390 }, async (u) => {
+  await u.press('Start', '.hello');
+  await u.page.locator('.field1').fill('Sara');
+  await u.press('Next', '.hello');
+  await u.press('Salmiya', '.hello');
+  await u.press('Next', '.hello');
+  await u.press('The till', '.hello');
+  await u.press('Next', '.hello');
+  await u.press('After classes', '.hello');
+  await u.press('Next', '.hello');
+  await u.sees('your week');
+  await u.press('See all jobs', '.hello');
+  await u.page.locator('.job').first().click();
+  await u.settle();
+  await u.press('Apply with your profile');
+  await u.go('today');
+  await u.sees('The store is reading your profile');
+});
+
+await journey('A new company gets ready while it is being checked', { fresh: true }, async (u) => {
+  await u.go('coverage');
+  await u.press('Write who you need', 'main');
+  await u.press('Use this example', 'main');
+  await u.press('Keep it ready', 'main');
+  await u.sees('We are checking your company');
+  await u.sees('Change who you need');
+  await u.go('desk');
+  await u.press('Approve', '.ask1');
+  await u.sees('Nothing is waiting');
+  await u.go('coverage');
+  await u.sees('You are approved');
+  await u.press('Look at your request', 'main');
+  await u.sees('She is checking who is free');
+});
+
+await journey('Hours someone forgot reach the team and their pay', { view: 'pay' }, async (u) => {
+  await u.open('addhours');
+  await u.page.locator('.form textarea').fill('My phone was off.');
+  await u.send();
+  await u.sees('Waiting for approval');
+  await u.page.keyboard.press('Escape');
+  await u.go('desk');
+  await u.sees('Noor forgot to clock in');
+  const pay = () => u.page.evaluate(() => sh.HOURS[0].h);
+  const was = await pay();
+  await u.press('Add the hours', '.ask1');
+  if ((await pay()) !== was + 5) throw new Error('5 hours were approved and the pay sheet does not have them');
+  await u.press('Undo', 'body');
+  if ((await pay()) !== was) throw new Error('Undo left the hours on the pay sheet');
+  await u.press('Add the hours', '.ask1');
+  await u.go('pay');
+  await u.sees('Monday, 21 Dec');
+  /* the day shows the times that were sent, not sample ones, and cannot be sent twice */
+  await u.open('day', [21, 2, '08:00', '10:00']);
+  await u.sees('8 AM');
+  await u.sees('10 AM');
+  await u.open('addhours');
+  await u.page.locator('.form textarea').fill('Again.');
+  await u.send();
+  await u.sees('That day already has a shift');
+});
+
+await journey('Escape closes only what is on top, and Tab stays in the sheet', { view: 'pay' }, async (u) => {
+  await u.open('addhours');
+  await u.page.keyboard.press('Control+k');
+  await u.settle();
+  await u.page.keyboard.press('Escape');
+  await u.settle();
+  if (!(await u.page.locator('.pane .form').count())) throw new Error('the form closed with the search');
+  for (let i = 0; i < 25; i++) {
+    await u.page.keyboard.press('Tab');
+    if (!(await u.page.evaluate(() => !!document.activeElement.closest('.pane'))))
+      throw new Error('Tab left the sheet');
+  }
+});
+
+await journey('A profile is read first, and changed only on request', { view: 'profile' }, async (u) => {
+  if (await u.page.locator('main :is(input,textarea)').count()) throw new Error('the profile opens as a form');
+  await u.press('Change', '.psec');
+  if (await u.page.locator('.pane input').count()) throw new Error('the record opens as a form');
+  await u.press('Change', '.pane .record');
+  await u.page.locator('.form textarea').last().fill('Weekend shifts in Hawalli.');
+  await u.send();
+  await u.page.keyboard.press('Escape');
+  await u.settle();
+  await u.sees('Weekend shifts in Hawalli.');
+});
+
+await journey('Clock in, then accept an offer', {}, async (u) => {
+  await u.page.locator('.slide').focus();
+  await u.page.keyboard.press('Enter');
+  await u.settle(900);
+  await u.sees("You're on shift");
+  await u.page.locator('.offers .offer').first().click();
+  await u.settle();
+  await u.press('Accept');
+  await u.sees("Accepted. It's in your week");
+});
+
+await journey('An open shift is offered and covered', { view: 'coverage' }, async (u) => {
+  await u.page.locator('.shift.open').first().click();
+  await u.settle();
+  await u.page.locator('.cand .btn').nth(1).click();
+  await u.settle(4600);
+  await u.sees('said yes');
+});
+
+await journey('Ask for three people in one sentence, and get them', { view: 'staffing' }, async (u) => {
+  await u.page
+    .locator('#brief')
+    .fill('Three sales assistants for Salmiya, Thursday to Saturday evenings, from 8 January at 3.250 an hour');
+  await u.press('Send to Maha', 'main');
+  await u.settle(7000);
+  await u.sees('Pick 3 people');
+  for (let i = 0; i < 3; i++) await u.page.locator('.card').nth(i).click();
+  await u.press('Invite', 'main');
+  await u.settle(6000);
+  await u.sees('All 3 said yes');
+});
+
+await journey('Disputed hours reach the team and are paid', { view: 'pay' }, async (u) => {
+  await u.press('Tuesday, 15 Dec', 'main');
+  await u.press('That is not right');
+  await u.send();
+  await u.sees('This is needed');
+  await u.page.locator('.form textarea').fill('I closed the store with Hassan at 10.');
+  await u.send();
+  await u.sees('StudentHub is looking at it');
+  await u.page.keyboard.press('Escape');
+  await u.go('desk');
+  await u.sees('Noor says she worked until 10');
+  await u.press('Pay 6 hours', '.ask1');
+  await u.go('pay');
+  await u.gone('Sent back by the store');
+});
+
+await journey('A company approves a day of hours, many at once', { view: 'coverage' }, async (u) => {
+  await u.page.locator('.dayline button').first().click();
+  await u.settle();
+  await u.press('Approve the', '.apr');
+  await u.press('Look at the others', '.apr');
+  for (let i = 0; i < 8 && (await u.page.locator('.pane .btn.hot').count()); i++) {
+    await u.page.locator('.pane .btn.hot').first().click();
+    await u.settle(500);
+  }
+  await u.sees('All hours are approved');
+});
+
+await journey('A company registers and the team approves it', { view: 'start' }, async (u) => {
+  await u.press('Get people', '.land');
+  for (const [label, value] of [
+    ['Company name', 'Palm Shoes'],
+    ['Your name', 'Sara'],
+    ['Email', 's@example.com'],
+    ['Licence number', 'D1'],
+  ])
+    await u.page.getByLabel(label, { exact: true }).fill(value);
+  await u.send();
+  await u.sees('Maha is checking Palm Shoes');
+  await u.press('See it as the StudentHub team');
+  await u.sees('Palm Shoes wants to join');
+  await u.press('Approve', '.ask1');
+  await u.gone('Palm Shoes wants to join');
+});
+
+/* the rows of the bank file that is made next */
+const HEAD = 'Payment ID,Account,KWD,Result,Reason';
+const madeFile = async (u, button = 'Make the bank file') => {
+  await u.press(button, 'main');
+  const file = u.page.waitForEvent('download');
+  await u.send();
+  return readFileSync(await (await file).path(), 'utf8')
+    .replace(/^\ufeff/, '')
+    .split('\n')
+    .slice(1)
+    .map((r) => r.slice(1, -1).split('","'));
+};
+const answers = (rows, said) =>
+  [HEAD, ...rows.map(([pay, , acct, sum], i) => `${pay},${acct},"${sum}",${said(i)},`)].join('\n');
+const asFile = (text, name = 'reply.csv') => ({ name, mimeType: 'text/csv', buffer: Buffer.from(text) });
+const bringReply = async (u, text) => {
+  await u.press('Bring ', 'main .sticky');
+  await u.page.locator('.pane input[type=file]').setInputFiles(asFile(text));
+  await u.settle(300);
+  await u.send();
+};
+
+await journey(
+  'Month end: check hours, clear holds, make the bank file, match the reply (pay)',
+  { view: 'hours' },
+  async (u) => {
+    await u.press('Load the December sample', 'main');
+    await u.settle(2200);
+    for (let i = 0; i < 6; i++) {
+      await u.page.keyboard.press('1');
+      await u.settle(700);
+    }
+    await u.press('Send to finance', 'main');
+    await u.press('Go on to pay people', 'main');
+    let off = '',
+      less = '';
+    for (const answer of ['Use the contract rate', 'Release', 'off this month', 'Try again']) {
+      const row = u.page.locator('main .lines button').first();
+      if (answer.startsWith('off')) off = await row.locator('b').first().innerText();
+      await row.click();
+      await u.settle();
+      if (off && !less) less = (await u.page.locator('.pane .facts b').last().innerText()).trim();
+      await u.press(answer);
+      await u.page.keyboard.press('Escape');
+      await u.settle();
+    }
+    await u.sees('Nothing is on hold');
+    await u.press('Make the bank file', 'main');
+    await u.page.locator('.form input[type=date]').fill('2027-01-04');
+    const file = u.page.waitForEvent('download');
+    await u.send();
+    const rows = readFileSync(await (await file).path(), 'utf8');
+    if (
+      !rows.includes(`"${off}"`) ||
+      !rows
+        .split('\n')
+        .find((r) => r.includes(off))
+        ?.includes(`"${less}"`)
+    )
+      throw new Error(`${off} should get ${less} after the double payment, and the bank file says otherwise`);
+    if (!rows.split('\n')[1].includes('"Kuwait Demo Bank","2027-01-04","StudentHub December 2026"'))
+      throw new Error('the file does not say what was chosen for it: ' + rows.split('\n')[1]);
+    /* the bank's reply: only what it names, for this file, for the right amount, is paid */
+    const made = rows
+      .replace(/^\ufeff/, '')
+      .split('\n')
+      .slice(1)
+      .map((r) => r.split('","').map((x) => x.replaceAll('"', '')));
+    const bring = async (text) => {
+      if (!(await u.page.locator('.pane input[type=file]').count())) await u.press('Bring ', 'main .sticky');
+      await u.page
+        .locator('.pane input[type=file]')
+        .setInputFiles({ name: 'reply.csv', mimeType: 'text/csv', buffer: Buffer.from(text) });
+      await u.settle(300);
+      await u.send();
+    };
+    const head = 'Payment ID,Account,KWD,Result,Reason';
+    const line = ([pay, , acct, sum], result, amount = sum) => [pay, acct, `"${amount}"`, result, ''].join(',');
+    const all = made.map((r) => line(r, 'Paid'));
+    await u.press("Bring the bank's reply", 'main');
+    await u.send();
+    await u.sees('This is needed');
+    for (const wrong of [
+      'not a bank reply',
+      '',
+      head,
+      [head, 'DEMO-2612-0-0001,1,3.000,Paid,'].join('\n'),
+      all.join('\n'),
+    ]) {
+      await bring(wrong || ' ');
+      await u.sees('Nobody was marked as paid');
+      if ((await u.page.locator('main h1').innerText()) !== 'Waiting for the bank')
+        throw new Error('a file that is not a reply changed the month');
+    }
+    await bring(
+      [
+        head,
+        line(made[0], 'Rejected'),
+        line(made[1], 'Held'),
+        line(made[2], 'Paid', '1.000'),
+        line(made[3], 'Paid'),
+        line(made[3], 'Paid'),
+        line(made[4], 'Maybe'),
+        line([made[5][0], '', 'DEMO 9999', made[5][3]], 'Paid'),
+        'DEMO-2612-1-NOBODY,1,3.000,Paid,',
+        ...all.slice(6),
+      ].join('\n'),
+    );
+    await u.sees(`${made.length - 6} of ${made.length} are paid`);
+    await u.sees('6 not paid yet');
+    await u.sees('6 lines did not match');
+    await u.sees('A different account');
+    await u.gone('December is paid');
+    await u.page.locator('main .lines button').first().click();
+    await u.settle();
+    await u.sees('Not paid yet');
+    await u.sees('Sent back: No reason given');
+    await u.page.keyboard.press('Escape');
+    await u.settle();
+    /* a payment the bank sent back is not paid by a later line about it: it needs a new payment */
+    await bring([head, ...all.slice(0, 6)].join('\n'));
+    await u.sees('1 not paid yet');
+    await u.sees('The bank already gave another answer');
+    await u.press('Undo', 'body');
+    await u.sees('6 not paid yet');
+    await bring([head, ...all.slice(1, 6)].join('\n'));
+    const again = await madeFile(u, 'Make a file for 1 more payment');
+    await bring([head, line(again[0], 'Paid')].join('\n'));
+    await u.sees('December is paid');
+  },
+);
+
+/* runs in the page: renames every company and manager, then opens pages, features and their buttons from `at` on.
+   One button turns the preview into someone's first day, which takes the records away: it stops there and says where to go on. */
+const asClinics = async ([lang, at]) => {
+  const S = sh.S,
+    names = [],
+    firsts = [],
+    found = new Set(),
+    swap = (o, n) => {
+      for (const k of ['en', 'ar', 'legal', 'legalAr']) if (o[k]) names.push(o[k]);
+      Object.assign(o, { en: `Clinic ${n}`, ar: `عيادة ${n}` });
+      if (o.legal) Object.assign(o, { legal: `Clinic ${n} Co.`, legalAr: `شركة عيادة ${n}` });
+      delete o.logo;
+    };
+  Object.values(sh.CO).forEach(swap);
+  swap(sh.GROUPS.dg, 'Group');
+  swap(sh.NEXTCO, 'Next');
+  names.push('Black shirt', 'قميص أسود');
+  sh.CO.dana.wear = '';
+  sh.MGR.forEach((m, i) => {
+    names.push(m.en, m.ar);
+    firsts.push(m.en.split(' ')[0], m.ar.split(' ')[0]);
+    Object.assign(m, { en: `Doctor${i} Demo`, ar: `طبيب${i} تجريبي` });
+  });
+  /* students may share a first name with a manager, so a first name counts only where a manager is meant */
+  const asManager = new RegExp(`(Ask for|اسأل عن|كتب) (${firsts.join('|')})|(${firsts.join('|')}) wrote`);
+  const look = (where) => {
+    const text = document.body.innerText;
+    names.forEach((n) => text.includes(n) && found.add(`${n} on ${where}`));
+    if (asManager.test(text)) found.add(`${asManager.exec(text)[0]} on ${where}`);
+  };
+  const wait = () => new Promise((r) => setTimeout(r));
+  const requests = [...sh.REQS];
+  const show = async (fn) => {
+    sh.REQS.splice(0, sh.REQS.length, ...requests); // some buttons cancel one
+    Object.assign(S, { stack: [], menu: false, palette: false, ok: {}, f: {}, scope: null, as: null, fl: {} });
+    Object.assign(S, { q: '', q1: null, qk: '', lost: null, gap: null });
+    fn();
+    sh.draw();
+    await wait();
+  };
+  window.print = () => {};
+  HTMLAnchorElement.prototype.click = () => {};
+  S.lang = lang;
+  if (!at) {
+    for (const v of Object.keys(sh.VIEWS)) {
+      await show(() => sh.go(v));
+      look(v);
+    }
+    for (const v of ['today', 'coverage', 'desk']) {
+      await show(() => (sh.go(v), sh.open('news')));
+      look('updates from ' + v);
+    }
+  }
+  const features = sh.EVERY.flatMap((g) => g[1]),
+    buttons = () =>
+      S.stack.length
+        ? [...document.querySelectorAll('.pane:last-of-type .pin button:not(.backb):not([type=submit])')].slice(0, 16)
+        : [];
+  let [i, k] = at || [0, -1];
+  for (; i < features.length; i++, k = -1) {
+    const [label, , run] = features[i];
+    for (; ; k++) {
+      await show(run);
+      let where = label;
+      if (k >= 0) {
+        const all = buttons(),
+          b = all[k];
+        if (k >= all.length) break;
+        if (b.disabled) continue;
+        where += ' > ' + b.innerText.trim().slice(0, 30);
+        b.click();
+        sh.draw();
+        await wait();
+      }
+      if (S.fresh) return { found: [...found], next: [i, k + 1], done: i };
+      look(where);
+    }
+  }
+  return { found: [...found], done: i, total: features.length };
+};
+await journey('Every request is cancelled, and the features list still opens', { view: 'every' }, async (u) => {
+  await u.page.evaluate(() => sh.REQS.splice(0));
+  const labels = [
+    'Change or cancel a request',
+    'Who looks after a request',
+    'Invites and answers',
+    'Put a job in Find work',
+  ];
+  for (const label of labels) {
+    await u.page.evaluate((l) => {
+      sh.S.stack = [];
+      sh.EVERY.flatMap((g) => g[1]).find((f) => f[0] === l)[2]();
+      sh.draw();
+    }, label);
+    await u.settle();
+    if (!(await u.page.locator('main h1, main h2').count())) throw new Error(`"${label}" leaves a blank page`);
+  }
+});
+
+for (const lang of ['en', 'ar'])
+  await journey(
+    `Every company becomes a clinic, and no page or panel remembers the old one (${lang})`,
+    {},
+    async (u) => {
+      await u.page.emulateMedia({ reducedMotion: 'reduce' });
+      const left = [];
+      let r = {};
+      do {
+        if (r.next) {
+          await u.page.goto(`${base}?check&again=${r.next.join('-')}#today`);
+          await u.page.waitForFunction('window.sh && !sh.S.fresh');
+          await u.settle();
+        }
+        r = await u.page.evaluate(asClinics, [lang, r.next]);
+        left.push(...r.found);
+      } while (r.next);
+      if (!r.total || r.done !== r.total) throw new Error(`stopped after ${r.done} of ${r.total} features`);
+      if (left.length) throw new Error(`${left.length} left: ${left.slice(0, 12).join(' | ')}`);
+      console.log(`      ${r.done} features, and the buttons in them`);
+    },
+  );
+
+await journey('Find people by typing, then by filter', { view: 'people' }, async (u) => {
+  await u.page.locator('#q').fill('cashier in salmiya');
+  await u.settle();
+  await u.gone('225 people');
+  await u.page.locator('#q').fill('');
+  await u.press('Filters', 'main');
+  await u.press('Nationality');
+  await u.press('Lebanese');
+  await u.press('Show ');
+  await u.gone('225 people');
+});
+
+await journey(
+  'A store you add has a page, a row on the board and a name Maha understands',
+  { view: 'company' },
+  async (u) => {
+    await u.press('Add a store', 'main');
+    await u.page.locator('.form input').first().fill('Mahboula');
+    await u.page.locator('.form label:has-text("Address") input').fill('Block 1, Coast Road');
+    await u.send();
+    await u.press('Mahboula', 'main');
+    await u.press('Name, address and hours');
+    await u.sees('Block 1, Coast Road');
+    await u.go('coverage');
+    await u.sees('Mahboula');
+    await u.go('bills');
+    await u.sees('December so far');
+    await u.go('staffing');
+    await u.page.locator('#brief').fill('6 cashiers for Mahboula, weekday mornings, 2.750 an hour');
+    await u.settle();
+    await u.sees('Maha has everything she needs');
+  },
+);
+
+await journey(
+  'Six people asked for, one says yes, and the rest can still be picked',
+  { view: 'staffing' },
+  async (u) => {
+    await u.page.locator('#brief').fill('6 cashiers for Kuwait City, weekends 3 to 9 pm, 2.750 an hour');
+    await u.press('Send to Maha', 'main');
+    await u.settle(7500);
+    const cards = await u.page.locator('.short .card').count();
+    if (cards < 6) throw new Error(`six places and only ${cards} people to pick from`);
+    await u.page.locator('.short .card').first().click();
+    await u.press('Invite', 'main');
+    await u.settle(2600);
+    await u.sees('1 said yes, pick 5 more');
+    await u.page.locator('.short .card').nth(1).click();
+    await u.press('Invite', 'main');
+  },
+);
+
+await journey(
+  'Someone asked for one shift is not offered another at the same time',
+  { view: 'coverage' },
+  async (u) => {
+    await u.page.evaluate(() => {
+      for (const id of ['t1', 't2'])
+        sh.BOARD.push({ id, d: 6, st: 'sharq', p: null, s: 17, e: 22, status: 'open', asked: [] });
+      sh.up({ day: 6, gap: 't1' });
+    });
+    await u.settle();
+    const who = await u.page.locator('.pane .cand b').nth(1).innerText();
+    await u.page.locator('.pane .cand button').nth(1).click();
+    await u.page.evaluate(() => sh.up({ gap: 't2' }));
+    await u.settle(300);
+    if ((await u.page.locator('.pane').innerText()).includes(who)) throw new Error(`${who} is offered both`);
+  },
+);
+
+await journey('Arabic hours are read as written', { view: 'staffing' }, async (u) => {
+  await u.page.locator('#brief').fill('4 كاشير في مدينة الكويت، عطلة نهاية الأسبوع من 3 إلى 9 مساء، 2.750 في الساعة');
+  await u.settle();
+  await u.sees('12 hours a week');
+});
+
+await journey('Changing a person changes them everywhere, and Undo puts it back', { view: 'people' }, async (u) => {
+  await u.open('pedit', 40);
+  await u.press('Change');
+  await u.page.locator('.form input').first().fill('Test Person');
+  await u.send();
+  await u.page.keyboard.press('Escape');
+  await u.page.locator('#q').fill('test person');
+  await u.settle();
+  await u.sees('1 person');
+  await u.page.locator('.toasts button:has-text("Undo")').click();
+  await u.settle();
+  await u.sees('Nobody matches all of that');
+});
+
+await journey('Someone the team adds is in the list', { fresh: true }, async (u) => {
+  await u.go('people');
+  await u.press('Add a person', 'main');
+  for (const [i, v] of ['Lina Test', 'lina@example.com', '+965 5000 0001'].entries())
+    await u.page.locator('.form input').nth(i).fill(v);
+  await u.send();
+  await u.sees('Lina Test');
+  await u.press('Lina Test', 'main');
+  await u.sees('ID not checked yet');
+});
+
+await journey('Looking as someone else leaves nothing behind', { view: 'people' }, async (u) => {
+  await u.open('actas', 9);
+  await u.page.locator('.form textarea').fill('They asked for help.');
+  await u.send();
+  await u.go('find');
+  await u.press('Apply with your profile', 'main');
+  await u.press('Stop', '.asbar');
+  const left = await u.page.evaluate(() => sh.S.applied.length);
+  if (left) throw new Error('an application made while looking as someone else is still there');
+});
+
+await journey('No work fits: a way on, not a broken page', { view: 'find' }, async (u) => {
+  await u.page.evaluate(() => sh.AVAIL.clear());
+  await u.press('Only what fits', 'main');
+  await u.sees('Nothing fits your week right now');
+  await u.press('Show all jobs', 'main');
+  await u.sees('Highest pay');
+});
+
+await journey('Different hours for a missed shift reach the pay (pay)', { view: 'desk' }, async (u) => {
+  const pay = () => u.page.evaluate(() => sh.HOURS[31].h);
+  const was = await pay();
+  await u.press('forgot to clock in', 'main');
+  await u.press('Different hours', '.ask1');
+  await u.page.locator('.form input').nth(1).fill('15:00');
+  await u.page.locator('.form textarea').fill('Left early.');
+  await u.send();
+  await u.sees('The end must be after the start');
+  await u.page.locator('.form input').nth(1).fill('19:30');
+  await u.send();
+  if ((await pay()) !== was + 3.5) throw new Error('3.5 hours were saved and the sheet does not have them');
+});
+
+await journey('A bill is worked out from hours, never from an old bill (pay)', { view: 'moneyin' }, async (u) => {
+  await u.press('Make a bill', 'main');
+  await u.press('Dana Fashion');
+  await u.send();
+  await u.sees('people, ');
+  await u.page.evaluate(() => sh.up({ lang: 'ar' }));
+  await u.settle();
+  await u.gone('people, ');
+  await u.page.evaluate(() => sh.up({ lang: 'en' }));
+  await u.go('moneyin');
+  await u.press('Make a bill', 'main');
+  await u.press('Marsa Market');
+  await u.send();
+  await u.sees('has no approved hours in December');
+});
+
+await journey(
+  "Someone else's account is checked first, and whoever was not paid goes in a new file (pay)",
+  { view: 'payout' },
+  async (u) => {
+    await u.page.evaluate(() => sh.up({ prepared: true }));
+    await u.open('hold', 'h4');
+    await u.press('Pay someone else instead');
+    await u.page.locator('.form input').nth(0).fill('Huda Example');
+    await u.page.locator('.form input').nth(1).fill('KW00 DEMO 0000 0000 0000 7777');
+    await u.send();
+    await u.page.evaluate(() => sh.up({ stack: [] }));
+    await u.sees('4 payments are on hold');
+    for (const [hold, answer] of [
+      ['h4', 'Checked, pay this account'],
+      ['h1', 'Use the contract rate'],
+      ['h3', 'It was not paid twice'],
+    ]) {
+      await u.open('hold', hold);
+      await u.press(answer);
+    }
+    const made = await madeFile(u);
+    if (made.find((r) => r[1] === 'Huda Example')?.[2] !== 'DEMO 7777')
+      throw new Error('the file does not pay the account that was checked');
+    /* a mark by hand does not outlive the bank saying no */
+    const id = await u.page.evaluate((pay) => sh.S.file.find((r) => r.pay === pay).id, made[2][0]);
+    await u.open('handpaid', id);
+    await u.page.locator('.form input').fill('R1');
+    await u.send();
+    const reply = answers(made, (i) => ['Rejected', 'Held', 'Rejected'][i] || 'Paid');
+    await bringReply(u, reply);
+    await u.sees('3 not paid yet');
+    /* released after the bank answered: it goes with the two that were sent back, and the one the bank holds is not sent twice */
+    await u.page.evaluate(() => (sh.S.ok = { ...sh.S.ok, h2: 'done' }) && sh.draw());
+    const again = await madeFile(u, 'Make a file for 3 more payments');
+    if (again.length !== 3) throw new Error(`the new file has ${again.length} payments, not 3`);
+    if (again.some((r) => made.some((x) => x[0] === r[0]))) throw new Error('a payment ID was used twice');
+    if (again.some((r) => r[1] === made[1][1])) throw new Error('a payment the bank is holding was sent again');
+    await u.press('Undo the new file', 'main');
+    const last = await madeFile(u, 'Make a file for 3 more payments');
+    const old = answers(again, () => 'Paid');
+    await bringReply(u, old);
+    await u.sees('Nobody was marked as paid');
+    await u.page.evaluate(() => sh.up({ stack: [] }));
+    const rest = answers([...last, made[1]], () => 'Paid');
+    await bringReply(u, rest);
+    await u.sees('December is paid');
+  },
+);
+
+await journey('A bank file being read cannot be sent, nor the one before it (pay)', { view: 'payout' }, async (u) => {
+  await u.page.evaluate(() => {
+    sh.up({ prepared: true });
+    const read = File.prototype.text;
+    File.prototype.text = async function () {
+      if (this.name === 'slow.csv') await new Promise((r) => setTimeout(r, 2500));
+      return read.call(this);
+    };
+  });
+  const made = await madeFile(u);
+  await u.press('Bring ', 'main .sticky');
+  const input = u.page.locator('.pane input[type=file]');
+  const paid = answers(made, () => 'Paid'),
+    held = answers(made, () => 'Held');
+  await input.setInputFiles(asFile(paid));
+  await u.settle(300);
+  await input.setInputFiles(asFile(held, 'slow.csv'));
+  if (!(await u.page.locator('.form button[type=submit]').isDisabled()))
+    throw new Error('it can be sent while it is read');
+  await u.page.evaluate(() => document.querySelector('.form').requestSubmit());
+  await u.settle(3000);
+  await u.send();
+  await u.sees(`0 of ${made.length + 4} are paid`);
+});
+
+await journey(
+  'An old reply read again changes nothing, and nobody is paid twice (pay)',
+  { view: 'payout' },
+  async (u) => {
+    await u.page.evaluate(() => {
+      ['h1', 'h2', 'h3', 'h4'].forEach((h) => (sh.S.ok[h] = 'done'));
+      sh.S.ok.pd9 = true;
+      sh.up({ prepared: true });
+    });
+    const made = await madeFile(u),
+      everyone = made.length + 1,
+      ids = await u.page.evaluate(() => sh.S.file.map((r) => r.id)),
+      first = answers(made, (i) => ['Rejected', 'Held', 'Rejected'][i] || 'Paid');
+    await bringReply(u, first);
+    await u.sees(`${everyone - 3} of ${everyone} are paid`);
+    /* sent back, then paid by hand: the same reply again does not send them a second payment */
+    await u.open('handpaid', ids[0]);
+    await u.page.locator('.form input').fill('R1');
+    await u.send();
+    await u.page.evaluate(() => sh.up({ stack: [] }));
+    await bringReply(u, first);
+    await u.sees('Make a file for 1 more payment');
+    /* paid stays paid when an older answer turns up */
+    await bringReply(
+      u,
+      answers([made[5]], () => 'Rejected'),
+    );
+    await u.sees('The bank already gave another answer');
+    await u.sees(`${everyone - 2} of ${everyone} are paid`);
+    /* a word about another payment does not take away the way back from a file nobody has answered */
+    await madeFile(u, 'Make a file for 1 more payment');
+    await bringReply(
+      u,
+      answers([made[1]], () => 'Paid'),
+    );
+    await u.sees(`${everyone - 1} of ${everyone} are paid`);
+    await u.press('Undo the new file', 'main');
+    await u.sees(`${everyone - 1} of ${everyone} are paid`);
+    const last = await madeFile(u, 'Make a file for 1 more payment');
+    await bringReply(
+      u,
+      answers(last, () => 'Paid'),
+    );
+    await u.sees('December is paid');
+    await u.gone('Undo the new file');
+    /* the bank paid it and sent it back later: it can be paid again */
+    await u.open('pay1', ids[9]);
+    await u.gone('It was not paid');
+    await u.press('The bank returned it');
+    await u.page.evaluate(() => sh.up({ stack: [] }));
+    const back = await madeFile(u, 'Make a file for 1 more payment');
+    await bringReply(
+      u,
+      answers(back, () => 'Paid'),
+    );
+    await u.sees('December is paid');
+    /* more hours after they were paid: the month is not finished until the difference has a place */
+    await u.page.evaluate((x) => sh.up(() => sh.setHours(x, sh.HOURS[x].h + 2)), ids[7]);
+    await u.gone('December is paid');
+    await u.sees('1 amount changed after it was paid');
+    await u.open('pay1', ids[7]);
+    await u.press('Settle the difference with January');
+    await u.page.evaluate(() => sh.up({ stack: [] }));
+    await u.sees('December is paid');
+  },
+);
+
+await journey('Each bank file can be undone until the bank answers for it (pay)', { view: 'payout' }, async (u) => {
+  await u.page.evaluate(() => {
+    ['h1', 'h2', 'h3', 'h4'].forEach((h) => (sh.S.ok[h] = 'done'));
+    sh.up({ prepared: true });
+  });
+  const made = await madeFile(u);
+  await bringReply(
+    u,
+    answers(made, (i) => ['Rejected', 'Held'][i] || 'Paid'),
+  );
+  const second = await madeFile(u, 'Make a file for 1 more payment');
+  /* the one on hold is refused while the second file has no answer: it goes in a third */
+  await bringReply(
+    u,
+    answers([made[1]], () => 'Rejected'),
+  );
+  const third = await madeFile(u, 'Make a file for 1 more payment');
+  if (second[0][2] === third[0][2] && second[0][1] === third[0][1]) throw new Error('the same person was sent twice');
+  await u.press('Undo the new file', 'main');
+  await u.sees('Make a file for 1 more payment');
+  await u.press('Undo the new file', 'main');
+  await u.sees('Make a file for 2 more payments');
+  await u.gone('Undo the new file');
+  const last = await madeFile(u, 'Make a file for 2 more payments');
+  await bringReply(
+    u,
+    answers(last, () => 'Paid'),
+  );
+  await u.sees('December is paid');
+});
+
+await journey('Hours added after someone was paid by hand keep the month open (pay)', { view: 'payout' }, async (u) => {
+  await u.page.evaluate(() => {
+    ['h1', 'h2', 'h3', 'h4'].forEach((h) => (sh.S.ok[h] = 'done'));
+    sh.up({ prepared: true });
+  });
+  /* the person the team is asked about on Today */
+  const was = await u.page.evaluate(() => sh.HOURS[31].h * sh.HOURS[31].pay);
+  await u.open('handpaid', 31);
+  await u.page.locator('.form input').fill('R1');
+  await u.send();
+  await u.page.evaluate(() => sh.up({ stack: [] }));
+  await bringReply(
+    u,
+    answers(await madeFile(u), () => 'Paid'),
+  );
+  await u.sees('December is paid');
+  await u.go('desk');
+  await u.press('forgot to clock in', 'main');
+  await u.press('Different hours', '.ask1');
+  await u.page.locator('.form input').nth(1).fill('19:30');
+  await u.page.locator('.form textarea').fill('Left early.');
+  await u.send();
+  const more = (await u.page.evaluate(() => sh.HOURS[31].h * sh.HOURS[31].pay)) - was;
+  await u.go('payout');
+  await u.gone('December is paid');
+  await u.sees('1 amount changed after it was paid');
+  await u.sees('+' + more.toFixed(3));
+  await u.open('pay1', 31);
+  await u.press('Settle the difference with January');
+  await u.page.evaluate(() => sh.up({ stack: [] }));
+  await u.sees('December is paid');
+});
+
+await journey(
+  'Pasted hours are read cell by cell, and what is unclear is left alone (pay)',
+  { view: 'hours' },
+  async (u) => {
+    await u.press('Load the December sample', 'main');
+    await u.settle(2200);
+    const [code, name, other, otherName] = await u.page.evaluate(() => [
+        sh.P[60].code,
+        sh.P[60].en,
+        sh.P[61].code,
+        sh.P[61].en,
+      ]),
+      was = await u.page.evaluate(() => sh.HOURS[60].h),
+      paste = async (text) => {
+        await u.page.evaluate((x) => {
+          const d = new DataTransfer();
+          d.setData('text', x);
+          dispatchEvent(new ClipboardEvent('paste', { clipboardData: d }));
+        }, text);
+        await u.settle();
+        return u.page.evaluate(() => sh.HOURS[60].h);
+      };
+    for (const [text, want, says, left] of [
+      [`${code}\t46,5`, was, 'These hours cannot be read'],
+      [`${code};46,5`, was, 'These hours cannot be read'],
+      [`${code},46,5`, was, 'These hours cannot be read'],
+      [`${code}\t46x`, was, '1 row was not changed'],
+      [`${code}\t4650`, was, '1 row was not changed'],
+      [`${code}\t40\n${code}\t41`, was, 'Listed more than once'],
+      [`${code}\t40\n${code}\t46,5\n${other}\t33`, was, '2 rows were not changed'],
+      [`${name}\t\n${code}\t40`, was, 'Listed more than once'],
+      [`${code}\t40\n${code}\n${other}\t33`, was, '2 rows were not changed'],
+      [`${code}\t40\n${code} 41\n${other}\t33`, was, 'Listed more than once'],
+      [`${code}\t40\n${code}: 41`, was, 'Listed more than once'],
+      [`${code}\t40\n${name} (late)\t46,5`, was, 'Listed more than once'],
+      [code, was, 'There are no hours on this row'],
+      [`${code}\t`, was, 'There are no hours on this row'],
+      [`${code} ${name}\t40`, was, 'not in a column of its own'],
+      [`Nobody Known\t46,5\n${other}\t33`, was, 'Nobody here has this name or ID'],
+      [`Name\tHours\n${other}\t33`, was, '1 row updated from your paste'],
+      /* headings and blank lines are nobody's hours, in either language and with either line ending */
+      [
+        `\nStaff ID\tFull name\tHours worked\tNotes\r\n\t\t\r\n${other}\t\t33\t\r\n\n`,
+        was,
+        '1 row updated from your paste',
+        0,
+      ],
+      [`الاسم\tالساعات\tملاحظات\n${other}\t33\t\n`, was, '1 row updated from your paste', 0],
+      /* the hours are the ones under "Hours". What cannot be read there is never replaced by the rate beside it. */
+      [`Staff ID\tHours worked\tRate\n${code}\t46,5\t3.250\n${other}\t33\t3.250`, was, 'These hours cannot be read', 1],
+      [`الرقم\tالساعات\tالأجر\n${code}\t46,5\t3.250\n${other}\t33\t3.250`, was, 'These hours cannot be read', 1],
+      [`Staff ID\tHours worked\tRate\n${code}\t\t3.250`, was, 'There are no hours on this row', 1],
+      [`Staff ID\tRate per hour\n${code}\t3.250`, was, 'It is not clear which number is the hours', 1],
+      [`Staff ID\tHours\tTotal hours\n${code}\t40\t41`, was, 'It is not clear which number is the hours', 1],
+      [`Staff ID\tContract hours\tRate\n${code}\t46,5\t3.250`, was, 'It is not clear which number is the hours', 2],
+      [`Staff ID\tSalary\n${code}\t3.250`, was, 'It is not clear which number is the hours', 2],
+      [`Staff ID\tHours\tRate\n${code}\t3.250`, was, 'It is not clear which number is the hours', 1],
+      [`Name\tHours\n${code}\t46,5\t3.250`, was, 'It is not clear which number is the hours', 1],
+      [`Staff ID,Hours,Rate\n${code},46,5,3.250`, was, '1 row was not changed', 1],
+      [`Staff ID,Hours,Note\n${code},46,5`, was, '1 row was not changed', 1],
+      [`${code}\t46,5\t3.250`, was, 'It is not clear which number is the hours', 1],
+      [`${code}\t\t3.250`, was, 'It is not clear which number is the hours', 1],
+      [`${code}\t46x\t3.250`, was, 'It is not clear which number is the hours', 1],
+      /* and any other row is somebody's, wherever its number is and also without one */
+      [`${other}\t33\nNobody Known\t47.5\tEvening shift`, was, 'Nobody here has this name or ID', 1],
+      [`${other}\t33\nNobody Known\t47.5\t`, was, 'Nobody here has this name or ID', 1],
+      [`${other}\t33\nNobody Known\t\t`, was, 'Nobody here has this name or ID', 1],
+      [`${other}\t33\nNobody Known 47.5`, was, 'Nobody here has this name or ID', 1],
+      [`${other}\t33\nNobody Known`, was, 'Nobody here has this name or ID', 1],
+      [`${other}\t33\n47.5\t`, was, 'Nobody here has this name or ID', 1],
+      [`Nobody Known\t47.5\tEvening shift`, was, 'Nobody here has this name or ID', 1],
+      ['a line from somewhere else', was, 'No StudentHub names or IDs in that paste', 0],
+      [`${code}\t${other} (evening store)\t47.5`, was, 'This fits more than one person'],
+      [`${code}\tcovers for ${otherName}\t47.5`, was, 'This fits more than one person'],
+      [`${code}\tC-9999\t47.5`, was, 'One of the IDs on this row is nobody here'],
+      [`${code}\t40\t3.250`, was, 'It is not clear which number is the hours'],
+      [`${code}\t${otherName}\t40`, was, 'This fits more than one person'],
+      [`${code}\t${name}\t${otherName}\t40`, was, 'This fits more than one person'],
+      [Array.from({ length: 14 }, (_, i) => `Nobody ${i + 1}\t40`).join('\n'), was, 'Nobody 14'],
+      [`Nobody Known\t40`, was, 'Nobody here has this name or ID'],
+      [`${code}\tShop, first floor\t46.5`, 46.5, '1 row updated from your paste'],
+      [`${code}\t(evening store)\t48.5`, 48.5, '1 row updated from your paste'],
+      [`${code},47.5`, 47.5, '1 row updated from your paste'],
+      [`Staff ID\tHours worked\tRate\n${code}\t45.5\t3.250`, 45.5, '1 row updated from your paste', 0],
+      [`الرقم\tالاسم\tساعات العمل\tالأجر\n${code}\t${name}\t44.5\t3.250`, 44.5, '1 row updated from your paste', 0],
+      [`Hours\tRate\tStaff ID\n43.5\t3.250\t${code}`, 43.5, '1 row updated from your paste', 0],
+    ]) {
+      const got = await paste(text);
+      if (got !== want) throw new Error(`${JSON.stringify(text)} gave ${got} hours, not ${want}`);
+      await u.sees(says);
+      if (text.includes(`${other}\t33`) && (await u.page.evaluate(() => sh.HOURS[61].h)) !== 33)
+        throw new Error('a clear row was held back by an unclear one');
+      const waits = await u.page.evaluate(() => (sh.S.unread || []).length);
+      if (left !== undefined && waits !== left)
+        throw new Error(`${JSON.stringify(text)} left ${waits} rows to look at, not ${left}`);
+      await u.page.evaluate(() => sh.up({ unread: [] }));
+    }
+    if ((await u.page.evaluate(() => sh.HOURS[61].h)) !== 33)
+      throw new Error('a row for two people changed the second');
+    /* the whole month at once, by ID and name and then by name alone: nobody is mistaken for somebody else */
+    for (const by of ['both', 'name']) {
+      const all = await u.page.evaluate(
+        (b) =>
+          sh.HOURS.map((r) => [...(b === 'both' ? [sh.P[r.id].code] : []), sh.P[r.id].en, r.h].join('\t')).join('\n'),
+        by,
+      );
+      await paste((by === 'both' ? 'ID\tName\tHours\n' : 'Name\tHours\n') + all);
+      const [n, odd] = await u.page.evaluate(() => [sh.HOURS.length, sh.S.unread]);
+      if (odd.length) throw new Error(`${odd.length} of ${n} rows by ${by} were refused: ${odd[0].join(' ')}`);
+    }
+    await u.gone('was not changed');
+    /* a box left as it was does not round what is under it */
+    await u.page.evaluate(() => sh.up(() => sh.setHours(60, 46.555)));
+    await u.settle();
+    await u.page.evaluate((q) => sh.up({ rowsQ: q }), code);
+    await u.settle();
+    const box = u.page.locator('td input').first();
+    if ((await box.inputValue()) !== '46.56') throw new Error('the row is not on the page');
+    await box.focus();
+    await box.blur();
+    await u.settle();
+    if ((await u.page.evaluate(() => sh.HOURS[60].h)) !== 46.555) throw new Error('looking at a row changed its hours');
+  },
+);
+
+await journey(
+  'Hours nobody could work in a month are asked about before finance gets them (pay)',
+  { view: 'hours' },
+  async (u) => {
+    await u.press('Load the December sample', 'main');
+    await u.settle(2200);
+    for (let i = 0; i < 6; i++) {
+      await u.page.keyboard.press('1');
+      await u.settle(700);
+    }
+    await u.sees('Nothing left to check');
+    const [code, other] = await u.page.evaluate(() => [sh.P[60].code, sh.P[61].code]),
+      h = (id) => u.page.evaluate((x) => sh.HOURS[x].h, id),
+      was = await h(60),
+      wasOther = await h(61),
+      noFinance = async () => {
+        await u.gone('Nothing left to check');
+        await u.gone('Send to finance');
+        if (await u.page.evaluate(() => sh.S.prepared)) throw new Error('finance has hours nobody has looked at');
+      },
+      paste = async (text) => {
+        await u.page.evaluate((x) => {
+          const d = new DataTransfer();
+          d.setData('text', x);
+          dispatchEvent(new ClipboardEvent('paste', { clipboardData: d }));
+        }, text);
+        await u.settle(700);
+      },
+      type = async (v) => {
+        await u.page.evaluate((q) => sh.up({ rowsQ: q }), code);
+        await u.settle();
+        const box = u.page.locator('td input').first();
+        await box.fill(v);
+        await box.blur();
+        await u.settle(700);
+        return box.inputValue();
+      };
+    /* pasted: the clear row goes in, the other waits with the hours it had */
+    await paste(`${code}\t744\n${other}\t43`);
+    if ((await h(60)) !== was || (await h(61)) !== 43) throw new Error('744 hours were taken, or 43 were not');
+    await u.sees('hours look too high');
+    await noFinance();
+    await u.press('Undo', 'body');
+    await u.sees('Nothing left to check');
+    if ((await h(61)) !== wasOther) throw new Error('Undo left the pasted hours');
+    await paste(`${code}\t744\n${other}\t43`);
+    /* keys and pastes meant for a panel over the page do not reach the question behind it */
+    const waits = async (what) => {
+      if ((await h(60)) !== was || (await h(61)) !== 43) throw new Error(`${what} changed hours behind it`);
+      await noFinance();
+    };
+    await u.page.getByRole('button', { name: /^Updates/ }).click();
+    await u.settle();
+    await u.page.keyboard.press('2');
+    await u.settle(700);
+    await waits('a key in Updates');
+    await paste(`${other}\t50`);
+    await waits('a paste in Updates');
+    await u.page.keyboard.press('Escape');
+    await u.settle();
+    /* nor from another button, nor when the question is scrolled away */
+    await u.page.keyboard.press('2');
+    await u.settle(700);
+    await waits('a key on the bell');
+    await u.page.evaluate(() => (document.activeElement.blur(), scrollTo(0, 3000)));
+    await u.settle();
+    await u.page.keyboard.press('2');
+    await u.settle(700);
+    await waits('a key further down the page');
+    await u.page.evaluate(() => scrollTo(0, 0));
+    await u.settle();
+    await u.page.locator('.fix button').first().focus();
+    await u.page.keyboard.press('2');
+    await u.settle(700);
+    if ((await h(60)) !== 744) throw new Error('the question cannot be answered with its own keys');
+    await u.press('Undo', 'body');
+    await waits('Undo');
+    /* hours approved while the question waits are not lost by saying no to the new ones */
+    await u.page.evaluate((x) => sh.up(() => sh.setHours(60, x)), was + 5);
+    await u.press(`Leave it at ${was + 5} hours`, '.fix');
+    await u.settle(700);
+    if ((await h(60)) !== was + 5) throw new Error('saying no changed the hours the row had');
+    await u.press('Send to finance', 'main');
+    await u.sees('Sent to finance');
+    /* typed, also after it was sent: finance waits again */
+    if (+(await type('200')) !== was + 5) throw new Error('the row shows hours that were not taken');
+    await noFinance();
+    await u.go('payout');
+    await u.sees('December is still being checked');
+    await u.open('mkfile');
+    await u.sees('after the hours are sent to finance');
+    await u.page.evaluate(() => sh.up({ stack: [] }));
+    await u.press('Make the bank file', 'main');
+    await u.sees('hours look too high');
+    /* right hours typed over it answer the question, and so does a person who says the high ones are right */
+    await type('50');
+    await u.sees('Nothing left to check');
+    await type('200');
+    await noFinance();
+    await u.press('Keep 200 hours', '.fix');
+    await u.settle(700);
+    if ((await h(60)) !== 200) throw new Error('hours someone confirmed were not taken');
+    await u.press('Send to finance', 'main');
+    await u.go('payout');
+    await u.sees('Ready to pay');
+  },
+);
+
+await journey(
+  'Pasted rows nobody could read are answered before finance gets the month (pay)',
+  { view: 'hours' },
+  async (u) => {
+    await u.press('Load the December sample', 'main');
+    await u.settle(2200);
+    for (let i = 0; i < 6; i++) {
+      await u.page.keyboard.press('1');
+      await u.settle(700);
+    }
+    await u.sees('Nothing left to check');
+    const [code, other] = await u.page.evaluate(() => [sh.P[60].code, sh.P[61].code]),
+      h = (id) => u.page.evaluate((x) => sh.HOURS[x].h, id),
+      was = await h(60),
+      paste = async (text) => {
+        await u.page.evaluate((x) => {
+          const d = new DataTransfer();
+          d.setData('text', x);
+          dispatchEvent(new ClipboardEvent('paste', { clipboardData: d }));
+        }, text);
+        await u.settle(700);
+      },
+      held = async () => {
+        await u.gone('Nothing left to check');
+        await u.gone('Send to finance');
+        if (await u.page.evaluate(() => sh.S.prepared)) throw new Error('finance has a month with open rows');
+      },
+      box = u.page.locator('td input').first(),
+      type = async (v) => {
+        await u.page.evaluate((q) => sh.up({ rowsQ: q }), code);
+        await u.settle();
+        await box.fill(v);
+        await box.blur();
+        await u.settle(700);
+      };
+    await paste(`${code}\t46,5`);
+    await u.sees('1 row was not changed');
+    await held();
+    /* another paste does not make it go away, and corrected hours do */
+    await paste(`${other}\t43`);
+    await u.sees('1 row was not changed');
+    await held();
+    await paste(`${code}\t46.5`);
+    await u.gone('was not changed');
+    if ((await h(60)) !== 46.5) throw new Error('the corrected hours were not taken');
+    await u.press('Undo', 'body');
+    await u.sees('1 row was not changed');
+    if ((await h(60)) !== was) throw new Error('Undo left the corrected hours');
+    await paste(`${code}\t46.5`);
+    await u.press('Send to finance', 'main');
+    await u.sees('Sent to finance');
+    /* the same in a box, also after the month was sent */
+    await type('46,8');
+    await u.sees('1 row was not changed');
+    if ((await box.inputValue()) !== '46.5') throw new Error('the box shows hours the row does not have');
+    await held();
+    await box.focus();
+    await box.blur();
+    await held();
+    await type('46.5');
+    await u.press('Send to finance', 'main');
+    /* a rate beside hours nobody can read does not become the hours, in either language */
+    for (const heads of ['Staff ID\tHours worked\tRate', 'الرقم\tالساعات\tالأجر']) {
+      await paste(`${heads}\n${code}\t46,5\t3.250`);
+      await u.sees('1 row was not changed');
+      if ((await h(60)) !== 46.5) throw new Error('the rate was taken as the hours');
+      await held();
+      await paste(`${code}\t46.5`);
+      await u.gone('was not changed');
+      await u.press('Send to finance', 'main');
+      await u.sees('Sent to finance');
+    }
+    /* a row about nobody can only be left out, and with a reason */
+    await paste(`Name\tHours\tNote\n\n${other}\t48.5\t\nNobody Known\t47.5\tEvening shift\n`);
+    if ((await h(61)) !== 48.5) throw new Error('the clear row beside it was not taken');
+    await u.sees('1 row was not changed');
+    await held();
+    await u.press('Leave them out', 'main');
+    await u.send();
+    await u.sees('This is needed');
+    await u.page.locator('.form textarea').fill('Left in October.');
+    await u.send();
+    await u.sees('Nothing left to check');
+    await u.sees('Left in October.');
+    await u.press('Undo', 'body');
+    await held();
+    await u.press('Leave them out', 'main');
+    await u.page.locator('.form textarea').fill('Left in October.');
+    await u.send();
+    await u.press('Send to finance', 'main');
+    await u.go('payout');
+    await u.sees('Ready to pay');
+    await u.sees('Left in October.');
+  },
+);
+
+await journey('A rate with a comma is asked again, not replaced', { view: 'requests' }, async (u) => {
+  const n = () => u.page.evaluate(() => sh.REQS.length),
+    was = await n();
+  await u.open('reqedit', null);
+  await u.page.getByLabel('Pay an hour, KWD').fill('3,250');
+  await u.send();
+  await u.sees('Write numbers like 3.250');
+  if ((await n()) !== was) throw new Error('the request was made with a rate nobody wrote');
+  await u.page.getByLabel('Pay an hour, KWD').fill('3.250');
+  await u.send();
+  if ((await u.page.evaluate(() => sh.REQS[0].rate)) !== 3.25) throw new Error('3.250 was not kept');
+});
+
+await journey('Hours missed on a first day are paid, whatever the sample month had', { fresh: true }, async (u) => {
+  const h = () => u.page.evaluate(() => sh.HOURS[0].h),
+    was = await h();
+  await u.page.evaluate(() => {
+    sh.S.f.missed = [{ 'Which day?': '2026-12-03', From: '16:00', To: '21:00', 'Why was it missed?': 'Phone died' }];
+    sh.go('desk');
+  });
+  await u.settle();
+  await u.press('Add the hours', '.ask1');
+  if (Math.abs((await h()) - was - 5) > 0.001) throw new Error('approved, and the 5 hours are not on the sheet');
+  await u.press('Undo', 'body');
+  if ((await h()) !== was) throw new Error('Undo left the hours on the sheet');
+  const days = await u.page.evaluate(() => {
+    sh.setHours(0, 0.05);
+    return sh.byDay(0).reduce((a, x) => a + x[1], 0);
+  });
+  if (Math.abs(days - 0.05) > 0.0001) throw new Error(`0.05 hours show as ${days} day by day`);
+});
+
+await journey('Only the sheet on top is printed', { view: 'coverage' }, async (u) => {
+  await u.page.evaluate(() => sh.up({ gap: sh.BOARD.find((b) => b.d === sh.S.day && b.p !== null).id }));
+  await u.settle();
+  await u.open('worker', 5);
+  await u.page.emulateMedia({ media: 'print' });
+  const n = await u.page.evaluate(() => {
+    const all = [...document.querySelectorAll('.pane')];
+    return [all.length, all.filter((x) => x.getClientRects().length).length];
+  });
+  await u.page.emulateMedia({ media: 'screen' });
+  if (String(n) !== '2,1') throw new Error(`${n[0]} sheets are open and ${n[1]} would be printed`);
+});
+
+await journey('A damaged reply pays nobody (pay)', {}, async (u) => {
+  for (const [end, want] of [
+    ['p1,,3.250,"Paid"', 1],
+    ['p1,,3.250,Paid,"two\nlines, and ""quotes"""', 1],
+    ['p1,,3.250,"Paid', null],
+    ['p1,,3.250,"Paid"x', null],
+    ['p1,,3.250,Pa"id"', null],
+    ['p1,,"0,003.250",Paid', 1],
+    ['p1,,"3,.250",Paid', 0],
+    ['p1,,"0,3.250",Paid', 0],
+    ['p1,,3.25x,Paid', 0],
+    ['p1,,3,250,Paid,', 0],
+    ['p1,,3.250,Paid,,x', 0],
+    ['p2,,"1,45.178",Paid\np1,,3.250,Paid', 1],
+    ['p1,DEMO 4821,3.250,Paid', 1],
+    ['p1,demo4821,3.250,Paid', 1],
+    ['p1,DEMO 9999,3.250,Paid', 0],
+    ['p1,4821,3.250,Paid', 0],
+  ]) {
+    const got = await u.page.evaluate(
+      (x) =>
+        sh.readReply(x, [
+          { id: 1, pay: 'p1', sum: 3.25, to: { acct: '4821' } },
+          { id: 2, pay: 'p2', sum: 145.178 },
+        ])?.paid.length ?? null,
+      `${HEAD}\n${end}`,
+    );
+    if (got !== want) throw new Error(`${JSON.stringify(end)} gave ${got}, not ${want}`);
+  }
+});
+
+await journey('More hours never pay less, and a file explains its own amounts (pay)', { view: 'payout' }, async (u) => {
+  const wrong = await u.page.evaluate(() => {
+    const r = sh.HOURS[40];
+    Object.assign(r, { h: 26.5, paySplit: [3.25, 10, 15] });
+    const dates = () => String(sh.byDay(40).map((x) => x[0]));
+    const first = dates();
+    let was = 0;
+    for (let h = 26.5; h <= 80; h += 0.25) {
+      sh.setHours(40, h);
+      if (h * r.pay < was) return `${h} hours pay ${h * r.pay}, less than ${was}`;
+      if (dates() !== first) return 'the days they worked moved';
+      if (Math.abs(sh.byDay(40).reduce((a, x) => a + x[1], 0) - h) > 0.001) return 'the days do not add up';
+      was = h * r.pay;
+    }
+    sh.up({ prepared: true });
+  });
+  if (wrong) throw new Error(wrong);
+  const made = await madeFile(u);
+  const id = await u.page.evaluate((pay) => sh.S.file.find((r) => r.pay === pay).id, made[5][0]);
+  const was = await u.page.evaluate((x) => sh.HOURS[x].h, id);
+  await u.page.evaluate((x) => sh.setHours(x, sh.HOURS[x].h + 7), id);
+  await u.open('pay1', id);
+  const row = await u.page.locator('.pane .lines > *', { hasText: 'Hours' }).first().innerText();
+  if (!row.includes(String(was))) throw new Error('the payment is explained with hours that came later');
+  await u.sees('Hours or rate changed after the file');
+});
+
+const register = async (u, name) => {
+  await u.go('start');
+  await u.press('Get people', '.land');
+  for (const [label, value] of [
+    ['Company name', name],
+    ['Your name', 'Sara'],
+    ['Email', 's@example.com'],
+    ['Licence number', 'D1'],
+  ])
+    await u.page.getByLabel(label, { exact: true }).fill(value);
+  await u.send();
+  await u.press('Write who you need');
+};
+await journey(
+  'One approval lets a company in: more is asked, a store is renamed, and the next company waits its own turn',
+  { view: 'start' },
+  async (u) => {
+    await register(u, 'Palm Shoes');
+    await u.open('storeedit', 'new:dana');
+    await u.page.locator('.form input').first().fill('Mahboula');
+    await u.page.locator('.form label:has-text("Address") input').fill('Block 1');
+    await u.send();
+    await u.page.evaluate(() => sh.go('staffing'));
+    await u.settle();
+    await u.page.locator('#brief').fill('2 cashiers for Mahboula, weekday mornings, 2.750 an hour');
+    await u.press('Keep it ready', 'main');
+    await u.page.evaluate(() => sh.open('storeedit', sh.stKeys.at(-1), true));
+    await u.settle();
+    await u.page.locator('.form input').first().fill('Fahaheel Mall');
+    await u.send();
+    await u.go('desk');
+    await u.sees('One thing needs a decision');
+    await u.press('Ask for more', '.ask1');
+    await u.page.locator('.form textarea').fill('Which mall is the store in?');
+    await u.send();
+    await u.sees('Waiting for their answer');
+    await u.go('coverage');
+    await u.sees('We need one more thing from you');
+    await u.sees('Which mall is the store in?');
+    await u.press('Answer Maha', 'main');
+    await u.page.locator('.form textarea').fill('Next to the cinema.');
+    await u.send();
+    /* now it is the team's turn, on both sides, and nobody is let in yet */
+    await u.sees('Maha has your answer');
+    await u.gone('We need one more thing from you');
+    await u.go('staffing');
+    await u.gone('Send to Maha');
+    await u.go('desk');
+    await u.sees('They answered. Check it.');
+    await u.sees('Next to the cinema.');
+    await u.gone('Waiting for their answer');
+    await u.press('Approve', '.ask1');
+    await u.sees('Nothing is waiting');
+    await u.go('coverage');
+    await u.sees('You are approved');
+    await u.press('Look at your request', 'main');
+    await u.sees('Fahaheel Mall');
+    await register(u, 'Second Shop');
+    await u.page.locator('#brief').fill('2 cashiers for Kuwait City, weekday mornings, 2.750 an hour');
+    await u.settle();
+    await u.sees('Keep it ready');
+    await u.gone('Send to Maha');
+    await u.gone('Fahaheel Mall');
+    /* what the second wrote is still there, and goes out, after a third one registers */
+    await u.press('Keep it ready', 'main');
+    await register(u, 'Third Shop');
+    await u.go('desk');
+    await u.page.locator('main button', { hasText: 'Second Shop' }).first().click();
+    await u.settle();
+    await u.sees('2 cashiers for Kuwait City');
+    await u.press('Approve', '.ask1');
+    await u.settle(7000);
+    await u.go('requests');
+    await u.sees('Second Shop');
+    await u.page.locator('.rq', { hasText: 'Second Shop' }).click();
+    await u.settle();
+    if (!(await u.page.locator('main .btn.hot:has-text("Share shortlist")').count()))
+      throw new Error('nobody can share a shortlist with the second company');
+    if (await u.page.evaluate(() => sh.REQS.some((r) => r.by?.en === 'Second Shop' && r.shared)))
+      throw new Error('its shortlist counts as shared, and nobody was shared');
+
+    await u.sees('Palm Shoes');
+    await u.go('staffing');
+    await u.gone('Kuwait City');
+    await u.sees('Keep it ready');
+  },
+);
+
+await journey('Renaming a store leaves a longer name that starts the same alone', { fresh: true }, async (u) => {
+  const add = async (name) => {
+    await u.open('storeedit', 'new:dana');
+    await u.page.locator('.form input').first().fill(name);
+    await u.page.locator('.form label:has-text("Address") input').fill('Block 1');
+    await u.send();
+    return u.page.evaluate(() => sh.stKeys.at(-1));
+  };
+  const short = await add('Mahboula');
+  await add('Mahboula North');
+  await u.page.evaluate(() => sh.up({ stack: [], brief: '2 cashiers for Mahboula North, weekends' }));
+  await u.page.evaluate((k) => sh.open('storeedit', k, true), short);
+  await u.settle();
+  await u.page.locator('.form input').first().fill('Fahaheel');
+  await u.send();
+  const brief = await u.page.evaluate(() => sh.S.brief);
+  if (!brief.includes('Mahboula North')) throw new Error(`the request now says: ${brief}`);
+});
+
+await journey('Undo gives back the name they told us on the first day', { fresh: true }, async (u) => {
+  await u.page.evaluate(() => {
+    Object.assign(sh.P[0], { en: 'Sara', ar: 'Sara', fe: 'Sara', fa: 'Sara' });
+    sh.S.f.hello = { name: 'Sara', at: 9 };
+  });
+  await u.open('about');
+  if (await u.page.locator('.pane .record').count()) await u.press('Change', '.pane .record');
+  for (const [i, x] of ['Sara Two', 'سارة', '+965 5000 0001'].entries())
+    await u.page.locator('.form input').nth(i).fill(x);
+  await u.send();
+  const name = () => u.page.evaluate(() => sh.P[0].en);
+  if ((await name()) !== 'Sara Two') throw new Error('the new name was not kept');
+  await u.press('Undo', 'body');
+  if ((await name()) !== 'Sara') throw new Error(`Undo gave them the name ${await name()}`);
+});
+
+await journey('Someone added after a shortlist was shared can be shared too', { view: 'requests' }, async (u) => {
+  await u.page.evaluate(() => {
+    const r = sh.REQS.find((x) => !x.mine && x.n - x.yes.length > 1);
+    r.list = [];
+    sh.up({ req: r.id });
+  });
+  await u.settle();
+  await u.page.locator('.cand button').first().click();
+  await u.press('Share shortlist', 'main');
+  await u.page.locator('.cand button[aria-pressed=false]').first().click();
+  await u.settle(4500);
+  if (await u.page.locator('main .btn.hot:has-text("Share shortlist")').isDisabled())
+    throw new Error('someone was added and cannot be shared');
+});
+
+await journey('Asking Maha for more people says how many she added', { view: 'staffing' }, async (u) => {
+  await u.press('Use this example', 'main');
+  await u.press('Send to Maha', 'main');
+  await u.settle(7500);
+  const list = () => u.page.evaluate(() => sh.REQS.find((r) => r.mine).list.length);
+  await u.page.evaluate(() => sh.REQS.find((r) => r.mine).list.splice(1) && sh.draw());
+  await u.settle();
+  const was = await list();
+  await u.press('more', 'main');
+  const now = await list();
+  if (now <= was) throw new Error('nobody was added');
+  await u.sees(`Maha added ${now - was} more`);
+});
+
+await journey('Two links never share an address', { view: 'setup' }, async (u) => {
+  await u.open('links_');
+  for (const x of ['sale 3', 'sale', 'sale', 'sale', 'sale']) {
+    await u.page.locator('.form input').fill(x);
+    await u.send();
+  }
+  const urls = await u.page.evaluate(() => sh.S.f.utms.map((x) => x.url));
+  if (new Set(urls).size !== 5) throw new Error('two links have the same address: ' + urls.join(' '));
+});
+
+await journey('A job opened inside the page prints, and only the job', { view: 'find', width: 390 }, async (u) => {
+  await u.page.locator('.job').first().click();
+  await u.settle();
+  await u.page.emulateMedia({ media: 'print' });
+  const { inside, others } = await u.page.evaluate(() => ({
+    inside: document.querySelector('.pane h2')?.getBoundingClientRect().height,
+    others: [...document.querySelectorAll('.job')].filter((x) => !x.closest('.pane') && x.offsetHeight).length,
+  }));
+  if (!inside) throw new Error('the job is missing on paper');
+  if (others) throw new Error('the page behind is printed too');
+});
+
+await stop();
+if (!ran) console.log(`\nNo journey has "${only}" in its name. Nothing was checked.`);
+else console.log(failed ? `\n${failed} failed.` : '\nAll journeys work.');
+process.exit(failed || !ran ? 1 : 0);
