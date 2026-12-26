@@ -918,7 +918,7 @@ const whoIs = (cells) => {
   const has = (x) => cells.some((c) => c.toLowerCase() === x.toLowerCase()),
     ids = P.filter((p) => has(p.code)),
     names = P.filter((p) => has(p.en) || has(p.ar));
-  return ids.length ? [...new Set([...ids, ...(names.includes(ids[0]) ? [] : names)])] : names;
+  return ids.length ? [...ids, ...names.filter((p) => p.en !== ids[0].en)] : names;
 };
 export const pasteRows = (text) => {
   /* first who each row is about, then how often, and only then the hours: a second row counts even when it cannot be read */
@@ -963,7 +963,7 @@ const Unread = () =>
         {S.unread.length === 1 ? t('1 row was not changed') : t('{n} rows were not changed', { n: S.unread.length })}
       </h2>
       <div className="lines" style={{ margin: '8px 0 14px' }}>
-        {S.unread.slice(0, 12).map(([c, why], i) => (
+        {S.unread.map(([c, why], i) => (
           <Li key={i} a={<bdi>{c.join(' · ')}</bdi>} b={t(why)} />
         ))}
       </div>
@@ -1006,6 +1006,8 @@ export const Hours = () => {
       (!S.rowsQ || (P[r.id].en + P[r.id].ar + P[r.id].code).toLowerCase().includes(S.rowsQ.toLowerCase())),
   );
   const set = (r, v) => {
+    /* leaving the box as it was is not a change, also when it shows fewer decimals than the sheet has */
+    if (String(v).trim() === String(num(r.h))) return;
     const h = hoursIn(v);
     if (!(h >= 0)) toast(t('These hours cannot be read. Write them like 46.5'));
     if (!(h >= 0) || h === r.h) return draw();

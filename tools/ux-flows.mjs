@@ -737,6 +737,17 @@ await journey(
     );
     await u.sees('December is paid');
     await u.gone('Undo the new file');
+    /* the bank paid it and sent it back later: it can be paid again */
+    await u.open('pay1', ids[9]);
+    await u.gone('It was not paid');
+    await u.press('The bank returned it');
+    await u.page.evaluate(() => sh.up({ stack: [] }));
+    const back = await madeFile(u, 'Make a file for 1 more payment');
+    await bringReply(
+      u,
+      answers(back, () => 'Paid'),
+    );
+    await u.sees('December is paid');
     /* more hours after they were paid: the month is not finished until the difference has a place */
     await u.page.evaluate((x) => sh.up(() => sh.setHours(x, sh.HOURS[x].h + 2)), ids[7]);
     await u.gone('December is paid');
@@ -747,6 +758,37 @@ await journey(
     await u.sees('December is paid');
   },
 );
+
+await journey('Each bank file can be undone until the bank answers for it (pay)', { view: 'payout' }, async (u) => {
+  await u.page.evaluate(() => {
+    ['h1', 'h2', 'h3', 'h4'].forEach((h) => (sh.S.ok[h] = 'done'));
+    sh.up({ prepared: true });
+  });
+  const made = await madeFile(u);
+  await bringReply(
+    u,
+    answers(made, (i) => ['Rejected', 'Held'][i] || 'Paid'),
+  );
+  const second = await madeFile(u, 'Make a file for 1 more payment');
+  /* the one on hold is refused while the second file has no answer: it goes in a third */
+  await bringReply(
+    u,
+    answers([made[1]], () => 'Rejected'),
+  );
+  const third = await madeFile(u, 'Make a file for 1 more payment');
+  if (second[0][2] === third[0][2] && second[0][1] === third[0][1]) throw new Error('the same person was sent twice');
+  await u.press('Undo the new file', 'main');
+  await u.sees('Make a file for 1 more payment');
+  await u.press('Undo the new file', 'main');
+  await u.sees('Make a file for 2 more payments');
+  await u.gone('Undo the new file');
+  const last = await madeFile(u, 'Make a file for 2 more payments');
+  await bringReply(
+    u,
+    answers(last, () => 'Paid'),
+  );
+  await u.sees('December is paid');
+});
 
 await journey('Hours added after someone was paid by hand keep the month open (pay)', { view: 'payout' }, async (u) => {
   await u.page.evaluate(() => {
@@ -813,6 +855,8 @@ await journey(
       [`${code}\t40\n${code}\t46,5\n${other}\t33`, was, '2 rows were not changed'],
       [`${name}\t\n${code}\t40`, was, 'Listed more than once'],
       [`${code}\t${otherName}\t40`, was, 'This fits more than one person'],
+      [`${code}\t${name}\t${otherName}\t40`, was, 'This fits more than one person'],
+      [Array.from({ length: 14 }, (_, i) => `Nobody ${i + 1}\t40`).join('\n'), was, 'Nobody 14'],
       [`Nobody Known\t40`, was, 'Nobody here has this name or ID'],
       [`${code}\tShop, first floor\t46.5`, 46.5, '1 row updated from your paste'],
       [`${code},47.5`, 47.5, '1 row updated from your paste'],
@@ -824,6 +868,17 @@ await journey(
         throw new Error('a clear row was held back by an unclear one');
     }
     await u.gone('was not changed');
+    /* a box left as it was does not round what is under it */
+    await u.page.evaluate(() => sh.up(() => sh.setHours(60, 46.555)));
+    await u.settle();
+    await u.page.evaluate((q) => sh.up({ rowsQ: q }), code);
+    await u.settle();
+    const box = u.page.locator('td input').first();
+    if ((await box.inputValue()) !== '46.56') throw new Error('the row is not on the page');
+    await box.focus();
+    await box.blur();
+    await u.settle();
+    if ((await u.page.evaluate(() => sh.HOURS[60].h)) !== 46.555) throw new Error('looking at a row changed its hours');
   },
 );
 
@@ -997,8 +1052,16 @@ await journey(
     await u.settle();
     await u.sees('2 cashiers for Kuwait City');
     await u.press('Approve', '.ask1');
+    await u.settle(7000);
     await u.go('requests');
     await u.sees('Second Shop');
+    await u.page.locator('.rq', { hasText: 'Second Shop' }).click();
+    await u.settle();
+    if (!(await u.page.locator('main .btn.hot:has-text("Share shortlist")').count()))
+      throw new Error('nobody can share a shortlist with the second company');
+    if (await u.page.evaluate(() => sh.REQS.some((r) => r.by?.en === 'Second Shop' && r.shared)))
+      throw new Error('its shortlist counts as shared, and nobody was shared');
+
     await u.sees('Palm Shoes');
     await u.go('staffing');
     await u.gone('Kuwait City');

@@ -853,9 +853,9 @@ export const sendBrief = (b, owner = side(), by = S.fresh && { ...NEWCO }) => {
     S.req = r.id;
   });
   setTimeout(() => {
-    if (!r.shared && REQS.includes(r) && S.view !== 'requests') {
+    if (r.mine && !r.shared && REQS.includes(r) && S.view !== 'requests') {
       morph(() => share(r));
-      if (r.mine && S.view !== 'staffing') toast(t('Your shortlist is ready'), () => go('staffing'), t('Look'));
+      if (S.view !== 'staffing') toast(t('Your shortlist is ready'), () => go('staffing'), t('Look'));
     }
   }, 6500);
 };
