@@ -33,7 +33,7 @@ import {
 } from '../ui';
 import { reqCo, reqMatches, share } from '../company/pages';
 import { around, setHours, word } from '../data/more';
-import { Empty, open, said } from '../kit';
+import { Empty, open, said, Li } from '../kit';
 import { FOK, PayNav, PersonLinks, flOn } from './sheets';
 
 /* ---------- the StudentHub team: Requests, People, Hours ---------- */
@@ -904,29 +904,71 @@ export const Fix = ({ x }) => {
     </section>
   );
 };
-/* hours are a plain number or they are not hours: 46.5, never 46,5 or 46x read as 46 */
-const hoursIn = (x) => (/^\d+(\.\d+)?$/.test(String(x).trim()) ? +x : NaN);
+/* Hours are a plain number a month can hold, or they are not hours: 46.5, never 46,5 or 46x read as 46 */
+const hoursIn = (x) => (/^\d+(\.\d+)?$/.test(String(x).trim()) && +x <= 744 ? +x : NaN);
+/* A copied sheet has tabs between its cells, so a comma there is part of a cell. Only a line without tabs or semicolons is
+   split at commas, and then two numbers at its end could be one number with a decimal comma: that is asked, not guessed. */
+const cellsOf = (line) => {
+  const mark = ['\t', ';', ','].find((x) => line.includes(x)),
+    c = line.split(mark).map((x) => x.trim());
+  return [c, mark === ',' && c.length > 2 && c.slice(-2).every((x) => /^\d+(\.\d+)?$/.test(x))];
+};
 export const pasteRows = (text) => {
-  const ch = [];
+  const ch = [],
+    odd = [];
   text.split(/\r?\n/).forEach((l) => {
-    const c = l.split(/\t|,|;/).map((x) => x.trim()),
+    const [c, unsure] = cellsOf(l),
       h = hoursIn(c[c.length - 1]);
-    if (c.length < 2 || !(h >= 0)) return;
+    if (c.length < 2) return;
     const p = P.find((p) =>
       c.some(
         (x) => x && (x.toLowerCase() === p.code.toLowerCase() || x.toLowerCase() === p.en.toLowerCase() || x === p.ar),
       ),
     );
-    if (p) ch.push([p.id, h]);
+    if (!p || !HOURS[p.id]) return h >= 0 && odd.push([c, 'Nobody here has this name or ID']);
+    if (unsure || !(h >= 0)) return odd.push([c, 'These hours cannot be read. Write them like 46.5']);
+    ch.push([p.id, h, c]);
   });
-  if (!ch.length)
+  /* someone listed twice has no one right number */
+  const once = ch.filter(([id, , c]) => {
+    const more = ch.filter((x) => x[0] === id).length > 1;
+    if (more) odd.push([c, 'Listed more than once']);
+    return !more;
+  });
+  if (!once.length && !odd.length)
     return toast(t('No StudentHub names or IDs in that paste. Copy the name and hours columns together.'));
-  const undo = kept([...new Set(ch.map(([id]) => id))]);
-  ch.forEach(([id, h]) => typed(id, h));
-  if (S.sheet === 'none') S.sheet = 'ready';
+  const undo = kept(once.map(([id]) => id)),
+    was = S.unread;
+  once.forEach(([id, h]) => typed(id, h));
+  S.unread = odd;
+  if (once.length && S.sheet === 'none') S.sheet = 'ready';
   draw();
-  said(t('{n} rows updated from your paste', { n: ch.length }), undo);
+  if (!once.length) return toast(t('Nothing was changed. See which rows need a look.'));
+  said(
+    once.length === 1 ? t('1 row updated from your paste') : t('{n} rows updated from your paste', { n: once.length }),
+    () => {
+      undo();
+      S.unread = was;
+    },
+  );
 };
+/* rows of a paste that were left alone, and why, until someone has seen to them */
+const Unread = () =>
+  S.unread?.length > 0 && (
+    <section style={{ marginBottom: '28px' }}>
+      <h2>
+        {S.unread.length === 1 ? t('1 row was not changed') : t('{n} rows were not changed', { n: S.unread.length })}
+      </h2>
+      <div className="lines" style={{ margin: '8px 0 14px' }}>
+        {S.unread.slice(0, 12).map(([c, why], i) => (
+          <Li key={i} a={<bdi>{c.join(' · ')}</bdi>} b={t(why)} />
+        ))}
+      </div>
+      <button className="btn pale" onClick={() => up({ unread: [] })}>
+        {t('I have seen to these')}
+      </button>
+    </section>
+  );
 export const Hours = () => {
   const iss = openIssues(),
     cur = iss[0],
@@ -962,6 +1004,7 @@ export const Hours = () => {
   );
   const set = (r, v) => {
     const h = hoursIn(v);
+    if (!(h >= 0)) toast(t('These hours cannot be read. Write them like 46.5'));
     if (!(h >= 0) || h === r.h) return draw();
     const undo = kept([r.id]);
     typed(r.id, h);
@@ -986,6 +1029,7 @@ export const Hours = () => {
       <div className="head">
         <h1 className="grow">{title}</h1>
       </div>
+      <Unread />
       <div className="hz">
         <div>
           {/* a picture of everyone, not 225 tiny buttons: the ones that need you are asked about beside it, everyone is in the list below */}

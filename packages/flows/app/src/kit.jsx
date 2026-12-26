@@ -231,6 +231,9 @@ export const Form = ({ id, fields, save, done, then, sync, check, stay, rec: rec
     const o = S.f[id],
       v = {};
     fields.forEach((f) => (v[f[0]] = get(f[0], f[1])));
+    /* a number is written as one, like 3.250. Anything else is asked again, never read as something near it. */
+    if (fields.some((f) => f[2] === 'num' && !/^(\d+(\.\d+)?)?$/.test(String(v[f[0]] ?? '').trim())))
+      return setWrong(t('Write numbers like 3.250, with a point and no commas'));
     const no = check && check(v);
     if (no) return setWrong(no);
     morph(() => {

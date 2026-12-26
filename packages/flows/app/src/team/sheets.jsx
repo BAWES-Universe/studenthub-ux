@@ -2313,8 +2313,11 @@ const isPaid = (id) => {
   const byHand = S.ok['pd' + id];
   return byHand !== undefined ? byHand : !!S.ok.file && !!S.reply?.paid.includes(id);
 };
-/* paid from a file, and what they are owed changed since: the difference is owed too until someone says where it goes */
-const changed = (r) => isPaid(r.id) && r.sum !== owed(r.id) && S.ok['cf' + r.id] !== owed(r.id);
+/* what someone was paid, and what it was worked out from: the line in the bank file, or what was owed when it was marked by hand */
+const payment = (id) => (S.ok['pd' + id] === true && S.f.byHand?.[id]) || (theFile() || []).find((r) => r.id === id);
+/* paid, and what they are owed changed since: the difference is owed too until someone says where it goes */
+const settled = (r) => S.ok['cf' + r.id] === r.sum + '>' + owed(r.id);
+const changed = (r) => isPaid(r.id) && r.sum !== owed(r.id) && !settled(r);
 /* what a reply says is added to what the bank said before: only the payments it names change */
 const answered = (old, now) => {
   const told = new Set([...now.paid, ...now.held, ...Object.keys(now.back).map(Number)]),
@@ -2346,7 +2349,7 @@ export const Payout = () => {
     unpaid = rows.filter((r) => !isPaid(r.id)),
     more = rest(),
     left = [...unpaid, ...more.filter((r) => !rows.some((x) => x.id === r.id))],
-    diff = S.ok.file === 'read' ? rows.filter(changed) : [],
+    diff = HOURS.map((r) => payment(r.id)).filter((r) => r && changed(r)),
     st = S.ok.file === 'read' ? (left.length || hs.length || diff.length ? 'part' : 'paid') : S.ok.file,
     odd = (st && S.reply?.odd) || [],
     moved = st === 'made' && Math.abs(total(inFile()) - sum) > 0.0005,
@@ -2776,8 +2779,8 @@ SHEETS.reply = () => {
 };
 SHEETS.pay1 = ({ a: id }) => {
   const p = P[id],
-    row = (theFile() || []).find((r) => r.id === id),
-    /* a payment in a file is explained by what it was worked out from then */
+    row = payment(id),
+    /* a payment is explained by what it was worked out from then */
     h = row ? row.by : basis(id),
     to = row ? row.to : payTo(id),
     s = isPaid(id);
@@ -2802,23 +2805,27 @@ SHEETS.pay1 = ({ a: id }) => {
           <Li key={'w' + i} a={t('{h} hours added', { h: num(n) })} b={why} />
         ))}
         {row && row.sum !== owed(id) && (
-          <Li a={t('Hours or rate changed after the file')} b={t('What it comes to now')} end={kwd(amt(id))} hot />
+          <Li
+            a={row.ref ? t('Hours or rate changed after it was paid') : t('Hours or rate changed after the file')}
+            b={t('What it comes to now')}
+            end={kwd(amt(id))}
+            hot
+          />
         )}
-        {row && s && S.ok['cf' + id] === owed(id) && (
+        {row && s && row.sum !== owed(id) && settled(row) && (
           <Li a={t('Settled with January')} end={plusMinus(owed(id) - row.sum)} />
         )}
         <Li a={t('To')} b={to.other ? to.name : undefined} end={p.bank || to.other ? '•••• ' + to.acct : '–'} />
         <Li a={t('Bank reference')} end={val('pr' + id, 'Bank reference', '–')} />
         <Li a={t('State')} end={!s ? t('Not paid yet') : S.ok['pd' + id] ? t('Paid, marked by hand') : t('Paid')} />
-        {row && S.reply && <Li a={t('What the bank said')} end={bankSaid(id)} />}
+        {theFile() && S.reply && <Li a={t('What the bank said')} end={bankSaid(id)} />}
       </div>
       <Go
         x={[
           row &&
-            S.ok.file === 'read' &&
             changed(row) && [
               t('Settle the difference with January'),
-              () => mark('cf' + id, owed(id), t('Settled with January')),
+              () => mark('cf' + id, row.sum + '>' + owed(id), t('Settled with January')),
               'hot',
             ],
           s
@@ -2833,12 +2840,17 @@ SHEETS.pay1 = ({ a: id }) => {
 };
 SHEETS.handpaid = ({ a: id }) => (
   <>
-    <H a={t('Mark as paid by hand')} />
+    <H
+      a={t('Mark as paid by hand')}
+      b={t('{n} KWD to {p}. If the hours change later, the difference is shown.', { n: kwd(owed(id)), p: nm(P[id]) })}
+    />
     <Form
       id={'pr' + id}
       done={t('Marked as paid')}
       fields={[['Bank reference', '', 'text', 'must']]}
-      then={() => {
+      then={(v) => {
+        const paid = { id, sum: owed(id), by: basis(id), to: payTo(id), ref: v['Bank reference'] };
+        S.f = { ...S.f, byHand: { ...S.f.byHand, [id]: paid } };
         S.ok = {
           ...S.ok,
           ['pd' + id]: true,

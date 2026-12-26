@@ -748,6 +748,88 @@ await journey(
   },
 );
 
+await journey('Hours added after someone was paid by hand keep the month open (pay)', { view: 'payout' }, async (u) => {
+  await u.page.evaluate(() => {
+    ['h1', 'h2', 'h3', 'h4'].forEach((h) => (sh.S.ok[h] = 'done'));
+    sh.up({ prepared: true });
+  });
+  /* the person the team is asked about on Today */
+  const was = await u.page.evaluate(() => sh.HOURS[31].h * sh.HOURS[31].pay);
+  await u.open('handpaid', 31);
+  await u.page.locator('.form input').fill('R1');
+  await u.send();
+  await u.page.evaluate(() => sh.up({ stack: [] }));
+  await bringReply(
+    u,
+    answers(await madeFile(u), () => 'Paid'),
+  );
+  await u.sees('December is paid');
+  await u.go('desk');
+  await u.press('forgot to clock in', 'main');
+  await u.press('Different hours', '.ask1');
+  await u.page.locator('.form input').nth(1).fill('19:30');
+  await u.page.locator('.form textarea').fill('Left early.');
+  await u.send();
+  const more = (await u.page.evaluate(() => sh.HOURS[31].h * sh.HOURS[31].pay)) - was;
+  await u.go('payout');
+  await u.gone('December is paid');
+  await u.sees('1 amount changed after it was paid');
+  await u.sees('+' + more.toFixed(3));
+  await u.open('pay1', 31);
+  await u.press('Settle the difference with January');
+  await u.page.evaluate(() => sh.up({ stack: [] }));
+  await u.sees('December is paid');
+});
+
+await journey(
+  'Pasted hours are read cell by cell, and what is unclear is left alone (pay)',
+  { view: 'hours' },
+  async (u) => {
+    await u.press('Load the December sample', 'main');
+    await u.settle(2200);
+    const code = await u.page.evaluate(() => sh.P[60].code),
+      was = await u.page.evaluate(() => sh.HOURS[60].h),
+      paste = async (text) => {
+        await u.page.evaluate((x) => {
+          const d = new DataTransfer();
+          d.setData('text', x);
+          dispatchEvent(new ClipboardEvent('paste', { clipboardData: d }));
+        }, text);
+        await u.settle();
+        return u.page.evaluate(() => sh.HOURS[60].h);
+      };
+    for (const [text, want, says] of [
+      [`${code}\t46,5`, was, 'These hours cannot be read'],
+      [`${code};46,5`, was, 'These hours cannot be read'],
+      [`${code},46,5`, was, 'These hours cannot be read'],
+      [`${code}\t46x`, was, '1 row was not changed'],
+      [`${code}\t4650`, was, '1 row was not changed'],
+      [`${code}\t40\n${code}\t41`, was, 'Listed more than once'],
+      [`Nobody Known\t40`, was, 'Nobody here has this name or ID'],
+      [`${code}\tShop, first floor\t46.5`, 46.5, '1 row updated from your paste'],
+      [`${code},47.5`, 47.5, '1 row updated from your paste'],
+    ]) {
+      const got = await paste(text);
+      if (got !== want) throw new Error(`${JSON.stringify(text)} gave ${got} hours, not ${want}`);
+      await u.sees(says);
+    }
+    await u.gone('was not changed');
+  },
+);
+
+await journey('A rate with a comma is asked again, not replaced', { view: 'requests' }, async (u) => {
+  const n = () => u.page.evaluate(() => sh.REQS.length),
+    was = await n();
+  await u.open('reqedit', null);
+  await u.page.getByLabel('Pay an hour, KWD').fill('3,250');
+  await u.send();
+  await u.sees('Write numbers like 3.250');
+  if ((await n()) !== was) throw new Error('the request was made with a rate nobody wrote');
+  await u.page.getByLabel('Pay an hour, KWD').fill('3.250');
+  await u.send();
+  if ((await u.page.evaluate(() => sh.REQS[0].rate)) !== 3.25) throw new Error('3.250 was not kept');
+});
+
 await journey('Hours missed on a first day are paid, whatever the sample month had', { fresh: true }, async (u) => {
   const h = () => u.page.evaluate(() => sh.HOURS[0].h),
     was = await h();
