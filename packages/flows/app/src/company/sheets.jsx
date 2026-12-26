@@ -1,5 +1,5 @@
 import { css } from '../css';
-import { BOARD, CO, HOURS, NEWCO, P, ST, TODAY, stKeys } from '../data/data';
+import { BOARD, CO, GROUPS, HOURS, NEWCO, P, ST, TODAY, stKeys } from '../data/data';
 import {
   CoLogo,
   Cover,
@@ -967,7 +967,7 @@ export const YEAR = (c) =>
   ]);
 SHEETS.year = ({ a: c }) => (
   <>
-    <H a={t('The year in numbers')} b={c === 'dg' ? 'Dana Group' : nm(CO[c])} />
+    <H a={t('The year in numbers')} b={nm(GROUPS[c] || CO[c])} />
     <h3>{t('Billed each month, KWD')}</h3>
     <Bars x={YEAR(c)} label={t('Billed each month, KWD')} />
     <h3
@@ -1008,7 +1008,7 @@ SHEETS.notes = ({ a: k }) => {
         fields={[['Write a note', '', 'area', 'must']]}
         then={(v) => {
           S.f['nt' + k] = [
-            [v['Write a note'], ctx() === 'co' ? 'Dana Al-Sabti' : 'Maha', t('Today')],
+            [v['Write a note'], ctx() === 'co' ? nm(MGR[0]) : 'Maha', t('Today')],
             ...(S.f['nt' + k] || []),
           ];
           S.f['n' + k] = undefined;

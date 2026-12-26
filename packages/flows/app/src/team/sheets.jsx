@@ -26,6 +26,7 @@ import {
 } from '../ui';
 import {
   Bars,
+  Empty,
   Facts,
   Form,
   Go,
@@ -46,11 +47,27 @@ import {
   shut,
   val,
 } from '../kit';
-import { AVAIL, BOARD, CO, HOURS, MAHA, MYSHIFTS, NEWCO, P, REQS, ROLES, ST, stKeys } from '../data/data';
+import {
+  AVAIL,
+  BOARD,
+  CO,
+  GROUPS,
+  HOURS,
+  MAHA,
+  MYSHIFTS,
+  NEWCO,
+  NEXTCO,
+  P,
+  REQS,
+  ROLES,
+  ST,
+  stKeys,
+} from '../data/data';
 import { MEET, dec } from '../worker/sheets';
-import { CORE, FILTERS, INV, TEAM, around, blend, fval, opts, setHours, word } from '../data/more';
+import { CORE, FILTERS, INV, MGR, TEAM, around, blend, fval, opts, setHours, word } from '../data/more';
 import { PASTD, dayName } from '../worker/pages';
 import { PersonMore, search } from './pages';
+import { HEAD, readReply } from './reply';
 import { mine, parse, sendBrief } from '../company/pages';
 import { RATES, invState, newStores, save_, storeOf, team, until } from '../company/sheets';
 
@@ -207,7 +224,7 @@ const everyday = () =>
       kind: 'Hours',
       p: P[0],
       a: t('Noor says she worked until 10'),
-      b: t('Dana Fashion counted until 8:40'),
+      b: t('{c} counted until 8:40', { c: nm(CO.dana) }),
       facts: [
         [t('Store says'), '4.67 ' + t('h')],
         [t('Noor says'), '6 ' + t('h')],
@@ -248,7 +265,7 @@ const everyday = () =>
         n: first(P[m.id]),
         s: nm(ST[m.to]),
       }),
-      b: t('Dana Group asked'),
+      b: t('{c} asked', { c: nm(GROUPS.dg) }),
       facts: [
         [t('Now'), nm(ST[P[m.id].store])],
         [t('To'), nm(ST[m.to])],
@@ -272,9 +289,9 @@ const everyday = () =>
     {
       id: 'q1',
       kind: 'Companies',
-      nu: t('Rawda Bakery'),
+      nu: nm(NEXTCO),
       a: t('{n} wants to join', {
-        n: t('Rawda Bakery'),
+        n: nm(NEXTCO),
       }),
       b: t('Registered yesterday'),
       facts: [
@@ -1643,7 +1660,7 @@ SHEETS.reqmore = ({ a: id }) => {
       <Sec h={t('What happened')}>
         <Li
           a={t('Asked by {n}', {
-            n: r.mine ? 'Dana Al-Sabti' : t('the company'),
+            n: r.mine ? nm(MGR[0]) : t('the company'),
           })}
           end={dec(r.mine ? 22 : 18)}
         />
@@ -2183,10 +2200,15 @@ export const holds = () => HOLD.filter((h) => S.ok[h.id] !== 'done');
 const hoursFor = (id) => HOURS[id] || { h: 0, pay: 0, bill: 0 };
 /* what someone gets this month: hours at their rate, less anything taken off */
 export const amt = (i) => Math.max(0, hoursFor(i).h * hoursFor(i).pay - (hoursFor(i).less || 0));
-/* who is paid by the next file. Once a file is made it is what it is: later changes to hours do not rewrite it. */
+/* who is paid by the next file, in whole fils because that is what a bank can send. Once a file is made it is what it is: later changes to hours do not rewrite it. */
 export const inFile = () => {
   const out = new Set(holds().map((h) => h.p));
-  return HOURS.filter((r) => !out.has(r.id)).map((r) => ({ id: r.id, sum: amt(r.id) }));
+  return HOURS.filter((r) => !out.has(r.id)).map((r) => ({ id: r.id, sum: Math.round(amt(r.id) * 1000) / 1000 }));
+};
+/* paid means the bank said so for this payment, or someone marked it by hand with a reference */
+const isPaid = (id) => {
+  const byHand = S.ok['pd' + id];
+  return byHand !== undefined ? byHand : !!S.ok.file && !!S.reply?.paid.includes(id);
 };
 export const theFile = () => (S.ok.file ? S.file : null);
 const total = (rows) => rows.reduce((a, r) => a + r.sum, 0);
@@ -2194,7 +2216,9 @@ export const Payout = () => {
   const hs = holds(),
     rows = theFile() || inFile(),
     sum = total(rows),
-    st = S.ok.file,
+    unpaid = rows.filter((r) => !isPaid(r.id)),
+    st = S.ok.file === 'read' ? (unpaid.length ? 'part' : 'paid') : S.ok.file,
+    odd = (st && S.reply?.odd) || [],
     moved = st === 'made' && Math.abs(total(inFile()) - sum) > 0.0005,
     banks = [...new Set(P.map((p) => p.bank).filter(Boolean))].map((b) => [b, rows.filter((r) => P[r.id].bank === b)]);
   return (
@@ -2205,18 +2229,22 @@ export const Payout = () => {
           <h1>
             {st === 'paid'
               ? t('December is paid')
-              : st === 'made'
-                ? t('Waiting for the bank')
-                : !S.prepared
-                  ? t('December is still being checked')
-                  : t('Ready to pay {n} people', {
-                      n: rows.length,
-                    })}
+              : st === 'part'
+                ? t('{a} of {b} are paid', { a: rows.length - unpaid.length, b: rows.length })
+                : st === 'made'
+                  ? t('Waiting for the bank')
+                  : !S.prepared
+                    ? t('December is still being checked')
+                    : t('Ready to pay {n} people', {
+                        n: rows.length,
+                      })}
           </h1>
           <p className="sub">
             {st === 'made'
               ? t('Upload the file on the bank website, then bring back its reply.')
-              : t('StudentHub makes the file. The bank sends the money.')}
+              : st === 'part'
+                ? t('Nobody else shows as paid until the bank says so.')
+                : t('StudentHub makes the file. The bank sends the money.')}
           </p>
         </div>
       </div>
@@ -2236,12 +2264,48 @@ export const Payout = () => {
         }}
       >
         <section>
+          {st === 'part' && (
+            <>
+              <h2>{t('{n} not paid yet', { n: unpaid.length })}</h2>
+              <div className="lines" style={{ margin: '8px 0 28px' }}>
+                {[...unpaid]
+                  .sort((a, b) => !!S.reply.back[b.id] - !!S.reply.back[a.id])
+                  .slice(0, 12)
+                  .map((r) => (
+                    <Li
+                      key={r.id}
+                      pic={<Face p={P[r.id]} s="46" />}
+                      a={nm(P[r.id])}
+                      b={bankSaid(r.id)}
+                      end={kwd(r.sum)}
+                      hot={!!S.reply.back[r.id]}
+                      f={() => open('pay1', r.id)}
+                    />
+                  ))}
+              </div>
+              {unpaid.length > 12 && (
+                <Note>{t('And {n} more. Find any payment shows them all.', { n: unpaid.length - 12 })}</Note>
+              )}
+            </>
+          )}
+          {odd.length > 0 && (
+            <>
+              <h2>{t('{n} lines did not match', { n: odd.length })}</h2>
+              <div className="lines" style={{ margin: '8px 0 28px' }}>
+                {odd.slice(0, 12).map(([pay, why], i) => (
+                  <Li key={i} a={<bdi dir="ltr">{pay}</bdi>} b={t(why)} />
+                ))}
+              </div>
+            </>
+          )}
           <h2>
-            {hs.length
-              ? t('{n} payments are on hold', {
-                  n: hs.length,
-                })
-              : t('Nothing is on hold')}
+            {hs.length === 1
+              ? t('1 payment is on hold')
+              : hs.length
+                ? t('{n} payments are on hold', {
+                    n: hs.length,
+                  })
+                : t('Nothing is on hold')}
           </h2>
           <div
             className="lines"
@@ -2276,6 +2340,7 @@ export const Payout = () => {
             x={[
               !st && [t('Make the bank file'), () => (S.prepared ? open('mkfile') : go('hours')), 'hot'],
               st === 'made' && [t("Bring the bank's reply"), () => open('reply'), 'hot'],
+              st === 'part' && [t('Bring another reply'), () => open('reply'), 'hot'],
               st === 'made' && [t('Undo the file'), () => mark('file', 0, t('File cancelled'))],
               st === 'paid' && [t('Next month'), () => toast(t('January opens on 1 January'))],
             ]}
@@ -2394,43 +2459,106 @@ SHEETS.mkfile = () => (
         ['Add the payment advice', true, 'yes'],
       ]}
       then={() => {
-        S.file = inFile();
+        S.batch = (S.batch || 0) + 1;
+        S.reply = null;
+        S.file = inFile().map((r) => ({ ...r, pay: `DEMO-2612-${S.batch}-${P[r.id].code}` }));
         S.ok = {
           ...S.ok,
           file: 'made',
         };
-        const rows = S.file.map((r) => [P[r.id].en, 'DEMO ' + P[r.id].acct, kwd(r.sum)]);
-        setTimeout(() => save_('bank-file', [['Name', 'Account', 'KWD'], ...rows]));
+        const rows = S.file.map((r) => [r.pay, P[r.id].en, 'DEMO ' + P[r.id].acct, kwd(r.sum)]);
+        setTimeout(() => save_('bank-file', [['Payment ID', 'Name', 'Account', 'KWD'], ...rows]));
       }}
     />
   </>
 );
-SHEETS.reply = () => (
-  <>
-    <H a={t("Bring the bank's reply")} b={t('Nobody shows as paid until the bank says so.')} />
-    <Form
-      id="rp"
-      save={t('Match it')}
-      done={t('Everyone in the file is marked as paid')}
-      fields={[
-        ["The bank's file", '', 'file', 'must'],
-        ['Paid on', '2027-01-03', 'date', 'must'],
-      ]}
-      then={() => {
-        S.ok = {
-          ...S.ok,
-          file: 'paid',
-        };
-      }}
-    />
-    <Note>{t('In this preview any file stands in for the reply, and everyone in it was paid.')}</Note>
-  </>
-);
+/* what the bank answered for one payment in the file */
+const bankSaid = (id) =>
+  S.reply?.back[id]
+    ? t('Sent back: {r}', { r: t(S.reply.back[id]) })
+    : S.reply?.held.includes(id)
+      ? t('The bank is holding it')
+      : t('No answer yet');
+/* there is no bank behind a preview, so these write the reply one would send for the file that was made */
+const practice = (mixed) =>
+  save_(mixed ? 'bank-reply-some-sent-back' : 'bank-reply-all-paid', [
+    HEAD,
+    ...S.file.map((r, i) => [
+      r.pay,
+      'DEMO ' + P[r.id].acct,
+      kwd(r.sum),
+      ...(mixed && i === 1
+        ? ['Rejected', 'The account is closed']
+        : mixed && i === 2
+          ? ['Rejected', 'The name does not match']
+          : mixed && i === 3
+            ? ['Held', '']
+            : ['Paid', '']),
+    ]),
+  ]);
+SHEETS.reply = () => {
+  if (!theFile())
+    return (
+      <Empty
+        a={t('Make the bank file first')}
+        b={t('The reply is matched to it, line by line.')}
+        x={[[t('Pay people'), () => go('payout'), 'hot']]}
+      />
+    );
+  return (
+    <>
+      <H a={t("Bring the bank's reply")} b={t('Nobody shows as paid until the bank says so.')} />
+      <Form
+        id="rp"
+        save={t('Match it')}
+        done=""
+        check={() =>
+          !readReply(S.text?.rp, theFile()) && t('This is not a reply to the file you made. Nobody was marked as paid.')
+        }
+        fields={[
+          ["The bank's file", '', 'csv', 'must'],
+          ['Paid on', '2027-01-03', 'date', 'must'],
+        ]}
+        then={() => {
+          const was = { ok: S.ok, reply: S.reply },
+            now = readReply(S.text.rp, theFile()),
+            old = S.reply || { paid: [], back: {}, held: [] },
+            told = new Set([...now.paid, ...now.held, ...Object.keys(now.back).map(Number)]);
+          /* a second reply adds to the first: only the payments it names change */
+          S.reply = {
+            paid: [...old.paid.filter((x) => !told.has(x)), ...now.paid],
+            held: [...old.held.filter((x) => !told.has(x)), ...now.held],
+            back: { ...Object.fromEntries(Object.entries(old.back).filter(([x]) => !told.has(+x))), ...now.back },
+            odd: now.odd,
+          };
+          S.ok = { ...S.ok, file: 'read' };
+          S.f = { ...S.f, rp: undefined };
+          S.text = {};
+          const left = theFile().filter((r) => !isPaid(r.id)).length;
+          setTimeout(() =>
+            said(left ? t('Matched. {n} are not paid yet.', { n: left }) : t('Everyone in the file is paid'), () =>
+              Object.assign(S, was),
+            ),
+          );
+        }}
+      />
+      <Note>
+        {t('There is no bank behind this preview. Download a practice reply for your file, then bring it back here.')}
+      </Note>
+      <Go
+        x={[
+          [t('Practice reply: all paid'), () => practice(false)],
+          [t('Practice reply: some sent back'), () => practice(true)],
+        ]}
+      />
+    </>
+  );
+};
 SHEETS.pay1 = ({ a: id }) => {
   const p = P[id],
     row = (theFile() || []).find((r) => r.id === id),
     h = hoursFor(id),
-    s = S.ok['pd' + id] !== undefined ? S.ok['pd' + id] : S.ok.file === 'paid' && !!row;
+    s = isPaid(id);
   return (
     <>
       <H
@@ -2459,12 +2587,14 @@ SHEETS.pay1 = ({ a: id }) => {
         <Li a={t('To')} end={p.bank ? '•••• ' + p.acct : '–'} />
         <Li a={t('Bank reference')} end={val('pr' + id, 'Bank reference', '–')} />
         <Li a={t('State')} end={s ? t('Paid') : t('Not paid yet')} />
+        {!s && row && S.reply && <Li a={t('What the bank said')} end={bankSaid(id)} />}
       </div>
       <Go
         x={[
           s
             ? [t('It was not paid'), () => mark('pd' + id, false, t('Back to not paid'))]
             : [t('Mark as paid by hand'), () => open('handpaid', id)],
+          !s && S.ok.file && S.reply?.back[id] && [t('Fix the account'), () => open('bankof', id, true)],
           [t('Open their page'), () => open('person', id)],
         ]}
       />
@@ -2597,8 +2727,8 @@ SHEETS.file1 = ({ a: [m, n, b] }) => (
 export const MoneyIn = () => {
   const left = INV.reduce((a, i) => a + (/^Paid|Canc/.test(invState(i.id)) ? 0 : i.sum - i.got), 0),
     pays = [
-      ['b1', 'Seef Events', 2480, 'i3'],
-      ['b2', 'Marsa Market', 3365.4, 'i5'],
+      ['b1', 2480, 'i3'],
+      ['b2', 3365.4, 'i5'],
     ].filter((b) => !S.ok[b[0]]);
   return (
     <>
@@ -2660,7 +2790,7 @@ export const MoneyIn = () => {
                 })
               : t('All bank payments are matched')}
           </h2>
-          {pays.map(([id, n, a, inv], at_) => (
+          {pays.map(([id, a, inv], at_) => (
             <div key={at_} className="row">
               <span className="grow">
                 <b className="num">{kwd(a)}</b>
@@ -2789,7 +2919,7 @@ SHEETS.newbill = () => (
 );
 export const COST = [
   ['e1', 'Office rent', 650, 'Paid'],
-  ['e2', 'Uniforms for Seef Events', 184.5, 'Waiting'],
+  ['e2', 'Uniforms', 184.5, 'Waiting', 'seef'],
 ];
 const SALARY = [850, 820, 900];
 const salary = (i) =>
@@ -2848,7 +2978,7 @@ export const Costs = () => (
           {COST.map((e, at_) => (
             <Li
               key={at_}
-              a={t(e[1])}
+              a={t(e[1]) + (e[4] ? C() + nm(CO[e[4]]) : '')}
               b={t(S.ok[e[0]] || e[3])}
               end={kwd(val('co' + e[0], 'Amount, KWD', e[2]))}
               f={() => open('cost', e)}

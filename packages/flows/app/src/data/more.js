@@ -54,6 +54,8 @@ export const L10 = {
 export const word = (w) => {
   if (ar()) {
     for (const k in L10) if (L10[k][w]) return L10[k][w];
+    const named = Object.values(CO).find((c) => c.en === w);
+    if (named) return named.ar;
     return AREAS[w] || SKILLS[w] || UNIS[w] || ROLES[w] || t(w);
   }
   return w;
@@ -69,7 +71,7 @@ export const CATS = () => [
   ['Skills', Object.keys(SKILLS)],
   ['Tags', Object.keys(L10.Tag)],
   ['Malls', Object.keys(L10.Mall)],
-  ['Brands', ['Dana Fashion', 'Burgan Books']],
+  ['Brands', Object.values(CO).flatMap((c) => (c.group ? [c.en] : []))],
   ['Currencies', ['KWD']],
 ];
 /* the choices a form offers: added ones are in, hidden ones are out, and what the record already says stays */
@@ -232,6 +234,8 @@ export const MGR = [
     },
   },
 ];
+/* who runs a store: its own manager, or the owner when it has none */
+export const boss = (k) => MGR.find((m) => Array.isArray(m.stores) && m.stores.includes(k)) || MGR[0];
 export const CANS = [
   ['cover', 'Fill shifts and move people'],
   ['hire', 'Ask for new people'],

@@ -20,6 +20,7 @@ import {
   clock,
   dt,
   draw,
+  first,
   go,
   kwd,
   nm,
@@ -832,7 +833,10 @@ export const Start = () => (
         maxWidth: '60ch',
       }}
     >
-      {t('Noor clocks in. Dana Fashion sees the store covered. StudentHub pays the right hours. It is the same shift.')}
+      {t('{n} clocks in. {c} sees the store covered. StudentHub pays the right hours. It is the same shift.', {
+        n: first(P[0]),
+        c: nm(CO.dana),
+      })}
     </p>
     <div className="jumps">
       <button className="btn" onClick={() => go('today')}>

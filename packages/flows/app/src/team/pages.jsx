@@ -1,6 +1,6 @@
 import { useEffect } from 'react';
 import { css } from '../css';
-import { AREAS, CO, DAYS, HOURS, ISSUES, P, REQS, ROLES, SKILLS, ST, UNIS, stKeys } from '../data/data';
+import { AREAS, CO, DAYS, GROUPS, HOURS, ISSUES, P, REQS, ROLES, SKILLS, ST, UNIS, stKeys } from '../data/data';
 import {
   Fig,
   JobPic,
@@ -58,7 +58,7 @@ export const Requests = () => {
     morph(() => share(r));
     toast(
       r.mine
-        ? t('Shared. Dana Group can choose now.')
+        ? t('Shared. {c} can choose now.', { c: nm(GROUPS.dg) })
         : t('Shared with {c}', {
             c: nm(CO[r.co]),
           }),

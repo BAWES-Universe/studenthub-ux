@@ -12,6 +12,8 @@ export const DAYS = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Fr
 export const TODAY = 2; // Tuesday 22 December 2026
 export const WEEK = [20, 21, 22, 23, 24, 25, 26];
 /* A company is a name and the logo it uploaded. No colour, no drawing: nothing here needs a designer when a new one joins. */
+/* a group of companies that one person runs */
+export const GROUPS = { dg: { en: 'Dana Group', ar: 'مجموعة دانة' } };
 export const CO = {
   dana: {
     en: 'Dana Fashion',
@@ -20,6 +22,7 @@ export const CO = {
     legalAr: 'شركة أزياء دانة',
     logo: 'pearl',
     group: 'dg',
+    wear: 'Black shirt and your name badge',
   },
   burgan: {
     en: 'Burgan Books',
@@ -34,6 +37,8 @@ export const CO = {
   marsa: { en: 'Marsa Market', ar: 'سوق المرسى', logo: 'wave' },
 };
 /* the company that has only just registered, for the first-day view */
+/* a company waiting for the team to let it in */
+export const NEXTCO = { en: 'Rawda Bakery', ar: 'مخبز الروضة' };
 export const NEWCO = { en: 'Nahda Shoes', ar: 'أحذية النهضة' };
 export const ST = {
   salmiya: {

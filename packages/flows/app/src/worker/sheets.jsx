@@ -1,9 +1,9 @@
 import { css } from '../css';
-import { Back, C, Cover, JobPic, Face, Ic, S, ar, clock, ctx, go, kwd, morph, nm, t, toast } from '../ui';
+import { Back, C, CoLogo, Cover, JobPic, Face, Ic, S, ar, clock, ctx, go, kwd, morph, nm, t, toast } from '../ui';
 import { Empty, Facts, Form, Go, H, Li, Note, Pic, SHEETS, Sec, back, mark, open, val } from '../kit';
 import { JobMore, PASTD, dayName, job } from './pages';
-import { CO, MAHA, P, ST } from '../data/data';
-import { opts, word } from '../data/more';
+import { CO, MAHA, NEXTCO, P, ST } from '../data/data';
+import { INV, boss, opts, word } from '../data/more';
 
 /* ---------- the worker: everything behind Today, Find work, Pay and Profile ---------- */
 /* a sample answer, or nothing for someone who has just joined */
@@ -48,7 +48,7 @@ SHEETS.day = ({ a: [d, h] }) => {
               padding: '20px',
             }}
           >
-            <b>{t('Hassan wrote')}</b>
+            <b>{t('{n} wrote', { n: nm(boss('salmiya')).split(' ')[0] })}</b>
             <p>{t(BACK15.store)}</p>
           </div>
           <Go
@@ -129,10 +129,11 @@ SHEETS.addhours = () => (
     )}
   </>
 );
+/* month, hours, day it was sent, the store it was earned in, the rate */
 export const PASTM = [
-  ['November', 'نوفمبر', 71.5, '2 Dec'],
-  ['October', 'أكتوبر', 64, '2 Nov'],
-  ['September', 'سبتمبر', 38, '4 Oct'],
+  ['November', 'نوفمبر', 71.5, '2 Dec', 'salmiya', 3.25],
+  ['October', 'أكتوبر', 64, '2 Nov', 'salmiya', 3.25],
+  ['September', 'سبتمبر', 38, '4 Oct', 'salmiya', 3.25],
 ];
 SHEETS.payslip = ({ a: m }) => (
   <>
@@ -144,17 +145,17 @@ SHEETS.payslip = ({ a: m }) => (
         letterSpacing: '-.04em',
       }}
     >
-      {kwd(m[2] * 3.25)}
+      {kwd(m[2] * m[5])}
     </p>
     <p className="sub">{t('KWD')}</p>
     <Sec>
       <Li
-        a={t('Dana Fashion, Salmiya')}
+        a={nm(CO[ST[m[4]].co]) + C() + nm(ST[m[4]])}
         b={t('{h} hours at {r}', {
           h: m[2],
-          r: kwd(3.25),
+          r: kwd(m[5]),
         })}
-        end={kwd(m[2] * 3.25)}
+        end={kwd(m[2] * m[5])}
       />
       <Li a={t('Sent on')} end={m[3]} />
       <Li a={t('To')} end={word(P[0].bank) + ' •••• ' + P[0].acct} />
@@ -319,7 +320,11 @@ SHEETS.links = () => {
         <Back />
         <Face p={P[0]} s="84" />
         <h2>{nm(P[0])}</h2>
-        <p>{S.fresh ? t('Your first shift goes here') : t('41 shifts at Dana Fashion')}</p>
+        <p>
+          {S.fresh
+            ? t('Your first shift goes here')
+            : t('{n} shifts at {c}', { n: JOBSPAST[0][4], c: nm(CO[JOBSPAST[0][0]]) })}
+        </p>
         <p dir="ltr" className="sm">
           studenthub.example/{u}
         </p>
@@ -472,14 +477,27 @@ SHEETS.help = () => (
 );
 
 /* updates, interviews, applications */
+const owed = INV.find((i) => i.id === 'i2');
 export const NEWS = () =>
   S.fresh
     ? S.news
     : {
         me: [
           ...S.news,
-          ['n1', t('Dana Fashion sent back a shift'), dayName(15) + C() + dec(15), 'dana', () => open('day', [15, 6])],
-          ['n2', t('Interview with Failaka Fitness'), t('Thursday, 11:00 AM'), 'failaka', () => open('meet', 'me')],
+          [
+            'n1',
+            t('{c} sent back a shift', { c: nm(CO.dana) }),
+            dayName(15) + C() + dec(15),
+            'dana',
+            () => open('day', [15, 6]),
+          ],
+          [
+            'n2',
+            t('Interview with {c}', { c: nm(CO.failaka) }),
+            t('Thursday, 11:00 AM'),
+            'failaka',
+            () => open('meet', 'me'),
+          ],
           ['n3', t('Your November pay was sent'), t('2 December'), 'dana', () => open('payslip', PASTM[0])],
         ],
         co: [
@@ -495,14 +513,14 @@ export const NEWS = () =>
           ],
           [
             'c2',
-            t('Your Burgan Books bill is partly paid'),
-            t('3,930.250 KWD left'),
+            t('Your {c} bill is partly paid', { c: nm(CO[owed.co]) }),
+            t('{k} KWD left', { k: kwd(owed.sum - owed.got) }),
             'burgan',
-            () => open('bill', 'i2'),
+            () => open('bill', owed.id),
           ],
         ],
         sh: [
-          ['s1', t('A new company wants to join'), t('Rawda Bakery'), 'marsa', () => go('desk')],
+          ['s1', t('A new company wants to join'), nm(NEXTCO), NEXTCO, () => go('desk')],
           ['s2', t('2 payments came back from the bank'), t('November'), 'dana', () => go('payout')],
         ],
       }[ctx()] || [];
@@ -515,7 +533,7 @@ SHEETS.news = () => (
       {NEWS().map((n) => (
         <Li
           key={n[0]}
-          pic={<Pic co={n[3]} />}
+          pic={n[3].en ? <CoLogo name={nm(n[3])} /> : <Pic co={n[3]} />}
           a={n[1]}
           b={n[2]}
           end={

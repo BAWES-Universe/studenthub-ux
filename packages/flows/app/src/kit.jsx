@@ -308,7 +308,7 @@ export const Form = ({ id, fields, save, done, then, sync, check, stay, rec: rec
               <i />
             </label>
           );
-        if (type === 'file')
+        if (type === 'file' || type === 'csv')
           return (
             <div key={k}>
               <span className="flab" id={fid}>
@@ -320,7 +320,14 @@ export const Form = ({ id, fields, save, done, then, sync, check, stay, rec: rec
                   aria-labelledby={fid}
                   aria-describedby={fid + 'v'}
                   aria-invalid={miss}
-                  onChange={(e) => e.target.files[0] && set(k, e.target.files[0].name)}
+                  accept={type === 'csv' ? '.csv,text/csv' : undefined}
+                  onChange={async (e) => {
+                    const file = e.target.files[0];
+                    if (!file) return;
+                    /* a csv is read, not only named, so what is in it can be checked */
+                    if (type === 'csv') S.text = { ...S.text, [id]: await file.text() };
+                    set(k, file.name);
+                  }}
                 />
                 <Ic n={cur ? 'check' : 'plus'} />
                 <span className="grow" id={fid + 'v'}>

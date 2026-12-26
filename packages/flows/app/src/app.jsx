@@ -21,7 +21,7 @@ import {
   t,
   up,
 } from './ui';
-import { BOARD, CO, NEWCO, P, REQS, ST, TODAY } from './data/data';
+import { BOARD, CO, GROUPS, NEWCO, P, REQS, ST, TODAY } from './data/data';
 import { Bills, Coverage, Staffing, dayRows, mine } from './company/pages';
 import { AsBar, Companies, Costs, Desk, MoneyIn, Payout, QUEUE } from './team/sheets';
 import { Hours, People, Requests, openIssues } from './team/pages';
@@ -51,8 +51,12 @@ export const SPACES = {
     ],
   },
   co: {
-    en: 'Dana Group',
-    ar: 'مجموعة دانة',
+    get en() {
+      return GROUPS.dg.en;
+    },
+    get ar() {
+      return GROUPS.dg.ar;
+    },
     sub: '5 stores, 2 companies',
     first: 'Registered today',
     icon: () => <CoLogo co={S.fresh ? null : 'dana'} name={nm(NEWCO)} s={46} />,

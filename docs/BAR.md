@@ -18,7 +18,7 @@ One person can be more than one of these. Nobody picks a role: the same sign-in 
 |---|---|---|
 | **V1** owner | Shop work comes first in examples, words and pictures. | The first screen of each side shows a store, a shift or a shop job. |
 | **V2** owner | Every picture means one thing, from the short list below. Nothing is decoration for its own sake. | Point at any picture and name its row in "What each picture means". |
-| **V3** owner | Nothing needs a designer when a company, a job or an industry is added. | Do the **swap test**: change a company and a role in `data/data.js` to a clinic, a courier or a school. No new drawing, no new colour, nothing looks wrong. |
+| **V3** owner | Nothing needs a designer when a company, a job or an industry is added. | Do the **swap test**: change a company and a role in `data/data.js` to a clinic, a courier or a school. No new drawing, no new colour, nothing looks wrong. `ux-flows.mjs --only clinic` renames every company and manager and fails if any page, panel or button still shows an old name. |
 
 ### Brand and light
 
@@ -63,7 +63,7 @@ One person can be more than one of these. Nobody picks a role: the same sign-in 
 | **S3** | Few tabs. Rare work opens from the record it is about, or from search. No page that is only a menu. | |
 | **S4** | Anything that can be undone happens at once, with Undo. Only what cannot be undone asks first. | |
 | **S5** | Money, hours and who decided are never guessed. Show what they were worked out from. A penalty or a refusal always comes from a rule you can read or a named person. | |
-| **S6** | StudentHub makes the bank file. It never says it sent money until the bank's reply says so. | |
+| **S6** | StudentHub makes the bank file. It never says it sent money until the bank's reply says so. | Bring back a file that is not a reply: nobody is paid. Bring one that names some payments: only those, for the right amount, are paid. |
 
 ### Coverage, language, quality
 

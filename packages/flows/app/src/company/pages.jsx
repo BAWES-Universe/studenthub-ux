@@ -761,18 +761,18 @@ export const Say = ({ value, onInput }) => {
 };
 export const EX = () =>
   ar()
-    ? 'ثلاثة مساعدي مبيعات في السالمية، من الخميس إلى السبت مساء، من 8 يناير، 3.250 في الساعة'
-    : 'Three sales assistants for Salmiya, Thursday to Saturday evenings, from 8 January at 3.250 an hour';
+    ? `ثلاثة مساعدي مبيعات في ${ST.salmiya.ar}، من الخميس إلى السبت مساء، من 8 يناير، 3.250 في الساعة`
+    : `Three sales assistants for ${ST.salmiya.en}, Thursday to Saturday evenings, from 8 January at 3.250 an hour`;
 export const AGAIN = () =>
   ar()
     ? [
-        '4 كاشير في مدينة الكويت، عطلة نهاية الأسبوع من 3 إلى 9 مساء، 2.750 في الساعة',
-        '2 مساعد مبيعات في الأفنيوز، أيام الأسبوع الصباح، 3.000 في الساعة',
+        `4 كاشير في ${ST.city.ar}، عطلة نهاية الأسبوع من 3 إلى 9 مساء، 2.750 في الساعة`,
+        `2 مساعد مبيعات في ${ST.avenues.ar}، أيام الأسبوع الصباح، 3.000 في الساعة`,
       ]
     : [
-        '4 cashiers for Kuwait City, weekends 3 to 9 pm, 2.750 an hour',
-        'Two sales assistants for The Avenues, weekday mornings, 3.000 an hour',
-        'One supervisor for Sharq, Sunday to Thursday 2 to 8 pm, 4.500 an hour',
+        `4 cashiers for ${ST.city.en}, weekends 3 to 9 pm, 2.750 an hour`,
+        `Two sales assistants for ${ST.avenues.en}, weekday mornings, 3.000 an hour`,
+        `One supervisor for ${ST.sharq.en}, Sunday to Thursday 2 to 8 pm, 4.500 an hour`,
       ];
 export const mine = () => REQS.find((r) => r.mine);
 /* wider: the right skill and a checked ID, whatever hours they said they are free */

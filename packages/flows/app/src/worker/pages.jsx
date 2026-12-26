@@ -38,6 +38,7 @@ import {
   up,
   useTick,
 } from '../ui';
+import { boss } from '../data/more';
 import { MeetCard, PASTM, STATE, dayHours, dayState, dec } from './sheets';
 import { Empty, Li, open } from '../kit';
 
@@ -127,7 +128,7 @@ export const clockOut = () => {
     onBoard().status = 'done';
   });
   toast(
-    t('Shift sent to Dana Fashion for approval'),
+    t('Shift sent to {c} for approval', { c: nm(CO[MYDAY().co]) }),
     () =>
       morph(() => {
         S.clockOut = null;
@@ -207,11 +208,11 @@ export const Hero = () => {
           <Crew m={m} />
           <div className="need">
             <Ic n="ask" s={22} />
-            <span>{t('Ask for Hassan, the store manager')}</span>
+            <span>{t('Ask for {n}, the manager there', { n: nm(boss(m.st)).split(' ')[0] })}</span>
           </div>
           <div className="need">
             <RoleIc r="Fitting rooms" s={24} />
-            <span>{t('Black shirt and your name badge')}</span>
+            <span>{t(CO[m.co].wear || 'Your name badge')}</span>
           </div>
         </div>
       )}
@@ -870,7 +871,7 @@ export const Pay = () => {
                 key={at_}
                 a={ar() ? m[1] : m[0]}
                 b={t('Paid to your bank') + C() + m[2] + ' ' + t('hours')}
-                end={kwd(m[2] * 3.25)}
+                end={kwd(m[2] * m[5])}
                 f={() => open('payslip', m)}
               />
             ))}

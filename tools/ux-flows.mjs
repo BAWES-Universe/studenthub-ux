@@ -242,16 +242,168 @@ await journey(
         ?.includes(`"${less}"`)
     )
       throw new Error(`${off} should get ${less} after the double payment, and the bank file says otherwise`);
+    /* the bank's reply: only what it names, for this file, for the right amount, is paid */
+    const made = rows
+      .replace(/^\ufeff/, '')
+      .split('\n')
+      .slice(1)
+      .map((r) => r.split('","').map((x) => x.replaceAll('"', '')));
+    const bring = async (text) => {
+      if (!(await u.page.locator('.pane input[type=file]').count())) await u.press('Bring ', 'main .sticky');
+      await u.page
+        .locator('.pane input[type=file]')
+        .setInputFiles({ name: 'reply.csv', mimeType: 'text/csv', buffer: Buffer.from(text) });
+      await u.settle(300);
+      await u.send();
+    };
+    const head = 'Payment ID,Account,KWD,Result,Reason';
+    const line = ([pay, , acct, sum], result, amount = sum) => [pay, acct, `"${amount}"`, result, ''].join(',');
+    const all = made.map((r) => line(r, 'Paid'));
     await u.press("Bring the bank's reply", 'main');
     await u.send();
     await u.sees('This is needed');
-    await u.page
-      .locator('.pane input[type=file]')
-      .setInputFiles({ name: 'reply.csv', mimeType: 'text/csv', buffer: Buffer.from('demo') });
-    await u.send();
+    for (const wrong of [
+      'not a bank reply',
+      '',
+      head,
+      [head, 'DEMO-2612-0-0001,1,3.000,Paid,'].join('\n'),
+      all.join('\n'),
+    ]) {
+      await bring(wrong || ' ');
+      await u.sees('Nobody was marked as paid');
+      if ((await u.page.locator('main h1').innerText()) !== 'Waiting for the bank')
+        throw new Error('a file that is not a reply changed the month');
+    }
+    await bring(
+      [
+        head,
+        line(made[0], 'Rejected'),
+        line(made[1], 'Held'),
+        line(made[2], 'Paid', '1.000'),
+        line(made[3], 'Paid'),
+        line(made[3], 'Paid'),
+        line(made[4], 'Maybe'),
+        'DEMO-2612-1-NOBODY,1,3.000,Paid,',
+        ...all.slice(6),
+      ].join('\n'),
+    );
+    await u.sees(`${made.length - 6} of ${made.length} are paid`);
+    await u.sees('6 not paid yet');
+    await u.sees('5 lines did not match');
+    await u.gone('December is paid');
+    await u.page.locator('main .lines button').first().click();
+    await u.settle();
+    await u.sees('Not paid yet');
+    await u.sees('Sent back: No reason given');
+    await u.page.keyboard.press('Escape');
+    await u.settle();
+    await bring([head, ...all.slice(0, 6)].join('\n'));
     await u.sees('December is paid');
+    await u.press('Undo', 'body');
+    await u.sees('6 not paid yet');
   },
 );
+
+for (const lang of ['en', 'ar'])
+  await journey(
+    `Every company becomes a clinic, and no page or panel remembers the old one (${lang})`,
+    {},
+    async (u) => {
+      await u.page.emulateMedia({ reducedMotion: 'reduce' });
+      const left = await u.page.evaluate(async (lang) => {
+        const S = sh.S,
+          old = [],
+          found = new Set();
+        const swap = (o, n) => {
+          for (const k of ['en', 'ar', 'legal', 'legalAr']) if (o[k]) old.push(o[k]);
+          Object.assign(o, { en: `Clinic ${n}`, ar: `عيادة ${n}` });
+          if (o.legal) Object.assign(o, { legal: `Clinic ${n} Co.`, legalAr: `شركة عيادة ${n}` });
+          delete o.logo;
+        };
+        Object.values(sh.CO).forEach(swap);
+        swap(sh.GROUPS.dg, 'Group');
+        swap(sh.NEXTCO, 'Next');
+        old.push('Black shirt', 'قميص أسود');
+        sh.CO.dana.wear = '';
+        sh.MGR.forEach((m, i) => {
+          old.push(m.en, m.ar, m.en.split(' ')[0] + ' ', m.ar.split(' ')[0] + ' ');
+          Object.assign(m, { en: `Doctor${i} Demo`, ar: `طبيب${i} تجريبي` });
+        });
+        /* people on the staff list may share a first name with a manager, so first names count only where a manager is meant */
+        const firsts = new Set(old.filter((x) => x.endsWith(' ')));
+        const names = old.filter((x) => !firsts.has(x));
+        const look = (where) => {
+          const text = document.body.innerText;
+          names.forEach((n) => text.includes(n) && found.add(`${n} on ${where}`));
+          firsts.forEach(
+            (n) =>
+              new RegExp(`(Ask for|اسأل عن) ${n.trim()}|${n}wrote|كتب ${n.trim()}`).test(text) &&
+              found.add(`${n}on ${where}`),
+          );
+        };
+        const wait = () => new Promise((r) => setTimeout(r));
+        const reset = () =>
+          Object.assign(S, {
+            stack: [],
+            menu: false,
+            palette: false,
+            ok: {},
+            f: {},
+            scope: null,
+            as: null,
+            fl: {},
+            q: '',
+            q1: null,
+            qk: '',
+            lost: null,
+            gap: null,
+          });
+        window.print = () => {};
+        HTMLAnchorElement.prototype.click = () => {};
+        S.lang = lang;
+        for (const v of Object.keys(sh.VIEWS)) {
+          reset();
+          sh.go(v);
+          await wait();
+          look(v);
+        }
+        for (const v of ['today', 'coverage', 'desk']) {
+          reset();
+          sh.go(v);
+          sh.open('news');
+          await wait();
+          look('updates from ' + v);
+        }
+        for (const [, list] of sh.EVERY)
+          for (const [label, , run] of list) {
+            reset();
+            run();
+            sh.draw();
+            await wait();
+            if (S.fresh) break;
+            look(label);
+            const buttons = () =>
+              S.stack.length
+                ? [...document.querySelectorAll('.pane:last-of-type .pin button:not(.backb):not([type=submit])')]
+                : [];
+            for (let k = 0; k < Math.min(buttons().length, 16); k++) {
+              reset();
+              run();
+              sh.draw();
+              const b = buttons()[k];
+              if (!b || b.disabled) continue;
+              const name = b.innerText.trim().slice(0, 30);
+              b.click();
+              sh.draw();
+              await wait();
+              look(`${label} > ${name}`);
+            }
+          }
+        return [...found];
+      }, lang);
+      if (left.length) throw new Error(`${left.length} left: ${left.slice(0, 12).join(' | ')}`);
+    },
+  );
 
 await journey('Find people by typing, then by filter', { view: 'people' }, async (u) => {
   await u.page.locator('#q').fill('cashier in salmiya');

@@ -2,9 +2,10 @@
 import * as core from './core';
 import * as kit from './kit';
 import * as data from './data/data';
+import * as more from './data/more';
 import { EVERY, OUT } from './every';
 import { FIRST } from './first/pages';
 
 export const expose = () => {
-  window.sh = { ...core, ...kit, ...data, EVERY, OUT, FIRST };
+  window.sh = { ...core, ...kit, ...data, MGR: more.MGR, EVERY, OUT, FIRST };
 };

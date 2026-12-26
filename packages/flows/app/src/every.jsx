@@ -1,5 +1,5 @@
-import { BOARD, P, REQS } from './data/data';
-import { Ic, S, go, t, toast, up } from './ui';
+import { BOARD, NEXTCO, P, REQS } from './data/data';
+import { Ic, S, go, nm, t, toast, up } from './ui';
 import { Empty, nextId } from './kit';
 import { flip } from './first/reset';
 import { innerPhone } from './core';
@@ -107,7 +107,7 @@ export const EVERY = [
     'Companies',
     [
       ['Register a company', 'E5', () => at('start', 'register')],
-      ['Waiting for approval', 'E47', () => at('start', 'checking', t('Rawda Bakery'))],
+      ['Waiting for approval', 'E47', () => at('start', 'checking', nm(NEXTCO))],
       ['Company details and logo', 'E14', () => at('company', 'orgedit', 'dana')],
       ['More than one company', 'E15', () => go('company')],
       ['Stores', 'E17', () => go('company')],
