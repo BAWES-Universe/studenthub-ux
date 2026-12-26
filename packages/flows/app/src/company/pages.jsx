@@ -817,11 +817,11 @@ export const share = (r) => {
   r.shared = true;
 };
 const moreFor = (r) => {
-  let n = 0;
+  /* the change may run a moment later, so what is said about it is worked out with it */
   morph(() => {
-    n = add(r) || add(r, true);
+    const n = add(r) || add(r, true);
+    toast(n ? t('Maha added {n} more', { n }) : t('Nobody else has the right skill yet. Maha keeps looking.'));
   });
-  toast(n ? t('Maha added {n} more', { n }) : t('Nobody else has the right skill yet. Maha keeps looking.'));
 };
 export const sendBrief = (b) => {
   const r = {
@@ -854,7 +854,8 @@ export const sendBrief = (b) => {
 };
 /* a company still being checked: what they wrote waits with them, and goes out when they are approved */
 const keepBrief = (text) => {
-  S.f = { ...S.f, waiting: text };
+  /* what was read is kept too: a store renamed in the meantime is still the same store */
+  S.f = { ...S.f, waiting: text, kept: parse(text) };
   go('coverage');
   toast(t('Kept. It goes to Maha the moment you are approved.'));
 };

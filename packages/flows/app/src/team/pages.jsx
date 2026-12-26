@@ -73,7 +73,8 @@ export const Requests = () => {
             morph(() => {
               r.yes.push(id);
               r.list = r.list.filter((x) => x !== id);
-              if (!r.list.length) r.shared = false;
+              /* everyone who was shared has answered: whoever was added since can be shared or taken off */
+              if (i === ids.length - 1) r.shared = false;
             }),
           2600 + i * 1100,
         ),

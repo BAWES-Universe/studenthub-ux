@@ -90,25 +90,37 @@ const Pay = () => (
 
 /* a company that has just registered */
 const stores = () => newStores('dana');
+/* StudentHub asked this company for something more before it can say yes */
+const asked = () => !S.approved && S.ok[S.f.me || 'jnew'] === 'asked';
 const Coverage = () => (
   <div className="firstp">
     <section className="welcome">
       <Back />
       <Egg step={S.approved ? 3 : S.f.waiting ? 2 : 1} s={120} />
-      <h1>{S.approved ? t('You are approved') : t('We are checking your company')}</h1>
+      <h1>
+        {S.approved
+          ? t('You are approved')
+          : asked()
+            ? t('We need one more thing from you')
+            : t('We are checking your company')}
+      </h1>
       <p>
-        {!S.approved
-          ? t('Usually the same day. Get ready now and it all starts the moment you are approved.')
-          : mine()
-            ? t('What you wrote is with Maha. She is picking people for it now.')
-            : t('Say who you need and Maha finds them.')}
+        {asked()
+          ? t('Maha is waiting for your answer. She approves you once she has it.')
+          : !S.approved
+            ? t('Usually the same day. Get ready now and it all starts the moment you are approved.')
+            : mine()
+              ? t('What you wrote is with Maha. She is picking people for it now.')
+              : t('Say who you need and Maha finds them.')}
       </p>
-      <button className="btn hot" onClick={() => go('staffing')}>
-        {S.approved && mine()
-          ? t('Look at your request')
-          : S.f.waiting
-            ? t('Change who you need')
-            : t('Write who you need')}
+      <button className="btn hot" onClick={() => (asked() ? open('help') : go('staffing'))}>
+        {asked()
+          ? t('Answer Maha')
+          : S.approved && mine()
+            ? t('Look at your request')
+            : S.f.waiting
+              ? t('Change who you need')
+              : t('Write who you need')}
       </button>
     </section>
     <div>
@@ -116,9 +128,14 @@ const Coverage = () => (
       <Todo
         xs={[
           [
-            S.approved || 'wait',
+            S.approved || (asked() ? false : 'wait'),
             'StudentHub checks your licence',
-            S.approved ? '' : 'Nothing to do. We write to you when it is done.',
+            S.approved
+              ? ''
+              : asked()
+                ? 'Waiting for you: answer Maha'
+                : 'Nothing to do. We write to you when it is done.',
+            asked() ? () => open('help') : undefined,
           ],
           [
             stores().length > 0,
@@ -254,13 +271,14 @@ const Companies = () => {
       </div>
       <div className="lines">
         {xs.map((c) => {
-          const wait = S.ok[c.id] !== 'done';
+          const wait = S.ok[c.id] !== 'done',
+            asked = S.ok[c.id] === 'asked';
           return (
             <Li
               key={c.id}
               pic={<CoLogo name={c['Company name']} s="46" />}
               a={c['Company name']}
-              b={wait ? t('Being checked') : t('Checked')}
+              b={asked ? t('Waiting for their answer') : wait ? t('Being checked') : t('Checked')}
               f={wait ? () => open('q', c.id) : undefined}
             />
           );

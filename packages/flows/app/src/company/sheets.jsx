@@ -304,6 +304,7 @@ SHEETS.hoursof = ({ a: id }) => {
   return (
     <>
       <H a={t('Hours by day')} b={nm(p)} pic={<Face p={p} s="56" />} />
+      {!xs.length && <p className="sub">{t('No hours this month')}</p>}
       <div className="lines">
         {xs.map(([d, h], i) => (
           <Li
@@ -482,7 +483,18 @@ export const newStores = (c) => stKeys.filter((k) => ST[k].co === c && ST[k].add
 const keepStore = (k) => {
   const s = ST[k],
     was = (s.was = s.was || { en: s.en, ar: s.ar, area: s.area }),
-    name = val('store' + k, 'Name', was.en);
+    name = val('store' + k, 'Name', was.en),
+    old = [s.en.replace(/^The /, ''), s.ar],
+    /* what a company already wrote follows the new name */
+    follow = (text) =>
+      old.reduce(
+        (x, o) => x && x.replace(new RegExp(o.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'), 'gi'), () => name),
+        text,
+      );
+  if (s.added && name !== s.en) {
+    S.brief = follow(S.brief);
+    S.f = { ...S.f, waiting: follow(S.f.waiting) };
+  }
   Object.assign(s, { en: name, ar: name === was.en ? was.ar : name, area: val('store' + k, 'Area', was.area) });
 };
 const coName = (c) => nm(S.fresh && c === 'dana' ? NEWCO : CO[c]);
@@ -854,8 +866,9 @@ SHEETS.bill = ({ a: id }) => {
     s = invState(id),
     got = s === 'Paid' ? i.sum : i.got,
     ks = stKeys.filter((k) => ST[k].co === i.co),
+    /* a part keeps how to say itself, so it follows the language */
     parts = i.parts
-      ? i.parts
+      ? i.parts.map((p) => p.map((x) => (typeof x === 'function' ? x() : x)))
       : ks.length
         ? ks.map((k, n) => [
             nm(ST[k]),

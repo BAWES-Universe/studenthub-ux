@@ -2903,8 +2903,17 @@ kbd {
   height: 84px;
 }
 @media print {
-  body:has(.pane) #app > *:not(.pane) {
+  /* only the open sheet and what it sits inside */
+  body:has(.pane) #app *:not(:has(.pane), .pane, .pane *) {
     display: none !important;
+  }
+  #app :has(.pane) {
+    display: block !important;
+    margin: 0 !important;
+    padding: 0 !important;
+    overflow: visible !important;
+    height: auto !important;
+    transform: none !important;
   }
   body * {
     visibility: hidden;

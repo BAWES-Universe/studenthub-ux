@@ -5,7 +5,19 @@ import * as data from './data/data';
 import * as more from './data/more';
 import { EVERY, OUT } from './every';
 import { FIRST } from './first/pages';
+import { readReply } from './team/reply';
 
 export const expose = () => {
-  window.sh = { ...core, ...kit, ...data, MGR: more.MGR, EVERY, OUT, FIRST };
+  window.sh = {
+    ...core,
+    ...kit,
+    ...data,
+    MGR: more.MGR,
+    byDay: more.byDay,
+    setHours: more.setHours,
+    readReply,
+    EVERY,
+    OUT,
+    FIRST,
+  };
 };

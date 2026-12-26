@@ -6,6 +6,11 @@ import { CO, MAHA, NEXTCO, P, ST } from '../data/data';
 import { INV, boss, opts, word } from '../data/more';
 
 /* ---------- the worker: everything behind Today, Find work, Pay and Profile ---------- */
+/* "16:30" to 16.5 */
+export const hourOf = (s) => {
+  const [h, m] = String(s).split(':');
+  return +h + (+m || 0) / 60;
+};
 /* a sample answer, or nothing for someone who has just joined */
 const had = (v, none = '') => (S.fresh ? none : v);
 export const dec = (d) => d + ' ' + (ar() ? 'ديسمبر' : 'Dec');
@@ -23,15 +28,16 @@ export const STATE = {
   kept: 'Settled at 4.67 hours',
 };
 export const dayHours = (d, h) => (d === 15 && S.ok.d15 !== 'yes' ? 4.67 : h);
-SHEETS.day = ({ a: [d, h] }) => {
+/* from, to: the times someone gave for a shift they forgot to clock */
+SHEETS.day = ({ a: [d, h, from, to] }) => {
   const s = dayState(d);
   return (
     <>
       <H a={dayName(d) + C() + dec(d)} b={nm(CO.dana) + C() + nm(ST.salmiya)} pic={<Pic co="dana" />} />
       <Facts
         x={[
-          [t('Clocked in'), clock(16)],
-          [t('Clocked out'), clock(d === 15 && s !== 'yes' ? 20.6667 : 16 + h)],
+          [from ? t('From') : t('Clocked in'), clock(from ? hourOf(from) : 16)],
+          [to ? t('To') : t('Clocked out'), clock(to ? hourOf(to) : d === 15 && s !== 'yes' ? 20.6667 : 16 + h)],
           [t('Pay'), kwd(dayHours(d, h) * 3.25)],
         ]}
       />
@@ -110,6 +116,15 @@ SHEETS.addhours = () => (
         ['To', '21:00', 'time', 'must'],
         ['Why was it missed?', '', 'area', 'must'],
       ]}
+      check={(v) => {
+        const day = v['Which day?'];
+        if (day < '2026-12-01' || day > '2026-12-21')
+          return t('Pick a day in December before today. For an earlier month, ask for help.');
+        const sent = (S.f.missed || []).some((m, i) => m['Which day?'] === day && S.ok['ms' + i + 'a'] !== 'no');
+        if (sent || (!S.fresh && PASTD.some((x) => x[0] === +day.slice(8))))
+          return t('That day already has a shift. Open it to say the hours are wrong.');
+        return v.From === v.To && t('The end must be after the start');
+      }}
       then={(v) => {
         S.f.missed = [...(S.f.missed || []), v];
         S.f.addhours = undefined;
@@ -174,7 +189,7 @@ export const DONE = () => [
   ['bank', 1],
 ];
 /* the name on the profile is the one saved here */
-const ME = { en: P[0].en, ar: P[0].ar, fe: P[0].fe, fa: P[0].fa };
+const ME = {};
 const named = () => {
   const en = val('about', 'Name in English', ME.en),
     arabic = val('about', 'Name in Arabic', ME.ar);
@@ -185,29 +200,33 @@ const named = () => {
     fa: arabic === ME.ar ? ME.fa : arabic.split(' ')[0],
   });
 };
-SHEETS.about = () => (
-  <>
-    <H a={t('About you')} />
-    <Form
-      rec
-      sync={named}
-      id="about"
-      fields={[
-        ['Name in English', (S.f.hello || {}).name || had('Noor Salem'), 'text', 'must'],
-        ['Name in Arabic', had('نور سالم'), 'text', 'must'],
-        ['Phone', had('+965 5000 0000'), 'tel', 'must'],
-        ['Date of birth', had('2006-05-14'), 'date'],
-        ['Gender', had('Woman'), ['Woman', 'Man']],
-        ['Nationality', had('Kuwaiti'), opts('Nationalities', val('about', 'Nationality', had('Kuwaiti')))],
-        ['Kuwaiti mother', had(true, false), 'yes'],
-        ['Home area', had('Salmiya'), opts('Areas', val('about', 'Home area', had('Salmiya')))],
-        ['Street and block', had('Block 4, Street 12')],
-        ['Driving licence', had(true, false), 'yes'],
-        ['What you are looking for', had('Evening work near home, in a shop if possible.'), 'area'],
-      ]}
-    />
-  </>
-);
+SHEETS.about = () => {
+  /* until this form is saved, they are called what they told us before: that is what Undo goes back to */
+  if (!S.f.about) ['en', 'ar', 'fe', 'fa'].forEach((k) => (ME[k] = P[0][k]));
+  return (
+    <>
+      <H a={t('About you')} />
+      <Form
+        rec
+        sync={named}
+        id="about"
+        fields={[
+          ['Name in English', (S.f.hello || {}).name || had('Noor Salem'), 'text', 'must'],
+          ['Name in Arabic', had('نور سالم'), 'text', 'must'],
+          ['Phone', had('+965 5000 0000'), 'tel', 'must'],
+          ['Date of birth', had('2006-05-14'), 'date'],
+          ['Gender', had('Woman'), ['Woman', 'Man']],
+          ['Nationality', had('Kuwaiti'), opts('Nationalities', val('about', 'Nationality', had('Kuwaiti')))],
+          ['Kuwaiti mother', had(true, false), 'yes'],
+          ['Home area', had('Salmiya'), opts('Areas', val('about', 'Home area', had('Salmiya')))],
+          ['Street and block', had('Block 4, Street 12')],
+          ['Driving licence', had(true, false), 'yes'],
+          ['What you are looking for', had('Evening work near home, in a shop if possible.'), 'area'],
+        ]}
+      />
+    </>
+  );
+};
 SHEETS.studies = () => (
   <>
     <H a={t('Studies and experience')} />

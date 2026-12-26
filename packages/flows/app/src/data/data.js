@@ -515,12 +515,25 @@ export const BOARD = [];
 /* ---------- December attendance sheet: 225 assignments ---------- */
 export const HOURS = P.map((p) => ({
   id: p.id,
-  h: p.id === ME ? 46 : 20 + Math.floor(R() * 60) + pick([0, 0.5, 0.25, 0.75]),
+  h: p.id === ME ? 44.67 : 20 + Math.floor(R() * 60) + pick([0, 0.5, 0.25, 0.75]),
   pay: p.rate,
   bill: +(p.rate * 1.18 + 0.15).toFixed(3),
   state: 'none',
 }));
-HOURS[0].h = 46;
+/* Noor's own days, as she sees them. The store counted 4.67 hours on the 15th, and she can disagree. */
+Object.assign(HOURS[0], {
+  h: 44.67,
+  on: [
+    [20, 5],
+    [17, 5],
+    [15, 4.67],
+    [12, 6],
+    [10, 6],
+    [8, 6],
+    [5, 6],
+    [3, 6],
+  ],
+});
 export const byStoreP = (st, k) => P.filter((p) => p.store === st && p.id > 5)[k].id;
 export const ISSUES = [
   {

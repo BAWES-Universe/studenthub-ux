@@ -1,6 +1,6 @@
 import { css } from '../css';
 import { AR } from '../words/ar';
-import { CO, HOURS, JOBS, MAHA, NEWCO, P, ST } from '../data/data';
+import { CO, HOURS, JOBS, MAHA, NEWCO, P, ST, stKeys } from '../data/data';
 import { CATS, INV, TEAM, word } from '../data/more';
 import { Bars, Facts, Form, Go, H, Li, Note, SHEETS, Sec, doit, mark, open, nextId, val } from '../kit';
 import { flip, startFresh } from '../first/reset';
@@ -30,7 +30,7 @@ import {
   up,
 } from '../ui';
 import { dec } from '../worker/sheets';
-import { QS, save_ } from '../company/sheets';
+import { QS, newStores, save_ } from '../company/sheets';
 import { FOK } from './sheets';
 import { job } from '../worker/pages';
 import { Sq } from '../app';
@@ -359,7 +359,9 @@ SHEETS.links_ = () => (
             .toLowerCase()
             .replace(/[^a-z0-9]+/g, '-')
             .replace(/^-|-$/g, ''),
-          tag = slug && !xs.some((x) => x.tag === slug) ? slug : (slug || 'link') + '-' + (xs.length + 1);
+          used = (x) => xs.some((y) => y.tag === x);
+        let tag = slug || 'link';
+        for (let i = 2; used(tag); i++) tag = (slug || 'link') + '-' + i;
         S.f.utms = [...xs, { n, tag, url: 'https://studenthub.example/join?from=' + tag }];
         S.f.utm = undefined;
       }}
@@ -937,14 +939,15 @@ SHEETS.register = ({ a: team_ }) => (
         ['Who do you need?', '', 'area'],
       ]}
       then={(v) => {
-        S.f.joined = [{ ...v, id: 'jn' + nextId() }, ...(S.f.joined || [])];
+        const id = 'jn' + nextId();
+        S.f.joined = [{ ...v, id }, ...(S.f.joined || [])];
         S.f.rg = undefined;
         if (team_) toast(t('Added. Approve it in Today.'));
         else
           S.stack = [
             {
               n: 'checking',
-              a: v['Company name'],
+              a: id,
               k: nextId(),
               deep: true,
             },
@@ -953,40 +956,49 @@ SHEETS.register = ({ a: team_ }) => (
     />
   </>
 );
-SHEETS.checking = ({ a: n }) => (
-  <>
-    <div className="win">
-      <Face p={MAHA} s="132" />
-      <h2>
-        {t('Maha is checking {n}', {
-          n,
-        })}
-      </h2>
-      <p className="sub">{t('You can already write down who you need. It is sent when you are approved.')}</p>
-    </div>
-    <Go
-      x={[
-        [
-          t('Write who you need'),
-          () => {
-            /* they are a new company now: nothing of the sample company, and nothing goes out before approval */
-            startFresh();
-            Object.assign(NEWCO, { en: n, ar: n });
-            go('staffing');
-          },
-          'hot',
-        ],
-        [
-          t('See it as the StudentHub team'),
-          () =>
-            go('desk', {
-              q1: 'jn0',
-            }),
-        ],
-      ]}
-    />
-  </>
-);
+/* From here on this is their company: nothing of the sample one, nothing of one registered before it,
+   and nothing goes out before the approval of this registration. */
+const become = (c, name) => {
+  const me = c && c.id;
+  if (!S.fresh || S.f.me !== me) {
+    startFresh();
+    newStores('dana').forEach((k) => stKeys.splice(stKeys.indexOf(k), 1));
+    S.f = { ...S.f, me, waiting: undefined, kept: undefined, invited: undefined };
+    S.brief = '';
+  }
+  S.approved = !!me && S.ok[me] === 'done';
+  Object.assign(NEWCO, { en: name, ar: name });
+  go('staffing');
+};
+SHEETS.checking = ({ a }) => {
+  const c = (S.f.joined || []).find((x) => x.id === a),
+    n = c ? c['Company name'] : a;
+  return (
+    <>
+      <div className="win">
+        <Face p={MAHA} s="132" />
+        <h2>
+          {t('Maha is checking {n}', {
+            n,
+          })}
+        </h2>
+        <p className="sub">{t('You can already write down who you need. It is sent when you are approved.')}</p>
+      </div>
+      <Go
+        x={[
+          [t('Write who you need'), () => become(c, n), 'hot'],
+          [
+            t('See it as the StudentHub team'),
+            () =>
+              go('desk', {
+                q1: a,
+              }),
+          ],
+        ]}
+      />
+    </>
+  );
+};
 
 /* when something goes wrong */
 export const LOST = {

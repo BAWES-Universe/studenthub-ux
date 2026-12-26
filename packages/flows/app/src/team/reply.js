@@ -2,28 +2,40 @@
    No screen code here: it takes text and the rows of the file that was made, and says what the bank decided. */
 export const HEAD = ['Payment ID', 'Account', 'KWD', 'Result', 'Reason'];
 
-const cells = (line) => {
-  const out = [''];
-  let quoted = false;
-  for (let i = 0; i < line.length; i++) {
-    const c = line[i];
-    if (quoted && c === '"' && line[i + 1] === '"') out[out.length - 1] += line[++i];
-    else if (c === '"') quoted = !quoted;
-    else if (c === ',' && !quoted) out.push('');
-    else out[out.length - 1] += c;
+/* A csv as rows of cells, or null when its quotes do not add up: a file cut short or damaged is not evidence of anything. */
+const table = (text) => {
+  const rows = [['']];
+  let state = 'plain'; /* plain, quoted, closed */
+  for (let i = 0; i < text.length; i++) {
+    const c = text[i],
+      row = rows[rows.length - 1],
+      at = row.length - 1;
+    if (state === 'quoted') {
+      if (c !== '"') row[at] += c;
+      else if (text[i + 1] === '"') row[at] += text[++i];
+      else state = 'closed';
+    } else if (c === ',') {
+      row.push('');
+      state = 'plain';
+    } else if (c === '\n') {
+      rows.push(['']);
+      state = 'plain';
+    } else if (c === '"') {
+      if (state === 'closed' || row[at].trim()) return null;
+      row[at] = '';
+      state = 'quoted';
+    } else if (state === 'plain') row[at] += c;
+    else if (c.trim()) return null;
   }
-  return out.map((x) => x.trim());
+  return state === 'quoted' ? null : rows.map((r) => r.map((x) => x.trim())).filter((r) => r.some(Boolean));
 };
 
 /* rows: [{ id, sum, pay }]. Gives back { paid: [id], back: { id: reason }, held: [id], odd: [[payment, why]] },
-   or null when nothing in the text belongs to this file. */
+   or null when the text is damaged or nothing in it belongs to this file. */
 export const readReply = (text, rows) => {
-  const lines = String(text || '')
-      .replace(/^\ufeff/, '')
-      .split(/\r?\n/)
-      .filter((l) => l.trim())
-      .map(cells),
-    head = (lines.shift() || []).map((x) => x.toLowerCase()),
+  const lines = table(String(text || '').replace(/^\ufeff/, ''));
+  if (!lines) return null;
+  const head = (lines.shift() || []).map((x) => x.toLowerCase()),
     [pay, , kwd, result, reason] = HEAD.map((h) => head.indexOf(h.toLowerCase()));
   if (pay < 0 || kwd < 0 || result < 0) return null;
   const times = {},

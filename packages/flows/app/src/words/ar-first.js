@@ -183,8 +183,6 @@ Object.assign(AR, {
   'Pay and bill are amounts in KWD': 'الأجر والفاتورة مبالغ بالدينار',
   'Send again': 'إرسال مرة أخرى',
   'Mark as paid': 'تسجيل كمدفوع',
-  'Hours or holds changed after this file was made. Undo the file and make a new one to include them.':
-    'تغيرت الساعات أو الدفعات الموقوفة بعد إعداد هذا الملف. ألغِ الملف وأعدّ ملفاً جديداً ليشملها.',
   'Paid twice': 'دُفع مرتين',
   'Take {k} off this month': 'خصم {k} من هذا الشهر',
   'It was not paid twice': 'لم يُدفع مرتين',
@@ -256,4 +254,33 @@ Object.assign(AR, {
     'لا يوجد بنك خلف هذه المعاينة. نزّل رداً تجريبياً لملفك ثم أحضره هنا.',
   'Practice reply: all paid': 'رد تجريبي: دُفع للجميع',
   'Practice reply: some sent back': 'رد تجريبي: أُعيد بعضها',
+  'No hours this month': 'لا ساعات هذا الشهر',
+  'Waiting for their answer': 'بانتظار ردهم',
+  'We need one more thing from you': 'نحتاج منك شيئاً واحداً بعد',
+  'Maha is waiting for your answer. She approves you once she has it.':
+    'مها بانتظار ردك. ستوافق على شركتك حالما يصلها.',
+  'Answer Maha': 'رد على مها',
+  'Waiting for you: answer Maha': 'بانتظارك: رد على مها',
+  'This file could not be read. Choose it again.': 'تعذرت قراءة هذا الملف. اختره مرة أخرى.',
+  'Reading the file': 'نقرأ الملف',
+  'Pick a day in December before today. For an earlier month, ask for help.':
+    'اختر يوماً من ديسمبر قبل اليوم. للأشهر السابقة اطلب المساعدة.',
+  'That day already has a shift. Open it to say the hours are wrong.':
+    'لهذا اليوم وردية مسجلة. افتحها لتقول إن الساعات غير صحيحة.',
+  'Worked until 10': 'عملت حتى العاشرة',
+  'Upload the new file on the bank website, then bring back its reply.':
+    'ارفع الملف الجديد على موقع البنك، ثم أحضر رده.',
+  'Make a file for 1 more payment': 'أنشئ ملفاً لدفعة واحدة إضافية',
+  'Make a file for {n} more payments': 'أنشئ ملفاً لدفعات إضافية: {n}',
+  'Undo the new file': 'تراجع عن الملف الجديد',
+  'Something changed after this file was made. Undo the file and make a new one to include it.':
+    'تغير شيء بعد إنشاء هذا الملف. تراجع عن الملف وأنشئ ملفاً جديداً ليشمله.',
+  'Someone else is paid. Check it first.': 'الدفع لشخص آخر. تحقق منه أولاً.',
+  'Checked, pay this account': 'تم التحقق، ادفع لهذا الحساب',
+  'Keep their own account': 'أبقِ حسابهم',
+  'Not in a file yet': 'ليست في ملف بعد',
+  'Hours or rate changed after the file': 'تغيرت الساعات أو الأجر بعد الملف',
+  'What it comes to now': 'المبلغ الآن',
+  'Paid, marked by hand': 'مدفوع، سُجل يدوياً',
+  Kept: 'لم يتغير شيء',
 });

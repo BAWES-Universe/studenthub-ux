@@ -380,16 +380,30 @@ export const INV = [
   },
 ];
 
-/* a month of someone's hours, day by day, newest first */
+/* the days on someone's sheet, newest first, each with its share of the hours */
+const sheetDays = (h) =>
+  Array.from({ length: Math.max(3, Math.min(11, Math.round(h / 6))) }, (_, i) => [Math.max(1, 21 - i * 2), 1]);
+const sum = (xs) => xs.reduce((a, x) => a + x, 0);
+/* A month of someone's hours, day by day, newest first. The days stay the days they worked: when the total changes,
+   each keeps its share. Hours added for a day (plus) stay on that day. */
 export const byDay = (id) => {
-  const h = HOURS[id].h,
-    n = Math.max(3, Math.min(11, Math.round(h / 6)));
-  let l = h;
-  return Array.from({ length: n }, (_, i) => {
-    const x = i === n - 1 ? +l.toFixed(2) : +(h / n).toFixed(2);
-    l -= x;
-    return [21 - i * 2 > 0 ? 21 - i * 2 : 1, x];
+  const r = HOURS[id],
+    plus = Object.entries(r.plus || {}),
+    sheet = Math.max(0, r.h - sum(plus.map((x) => x[1])));
+  if (!r.on && sheet > 0) r.on = sheetDays(sheet);
+  const on = r.on || [],
+    all = sum(on.map((x) => x[1])),
+    days = {};
+  let left = sheet;
+  on.forEach(([d, w], i) => {
+    days[d] = i === on.length - 1 ? left : +((sheet * w) / all).toFixed(2);
+    left -= days[d];
   });
+  plus.forEach(([d, h]) => (days[d] = (days[d] || 0) + h));
+  return Object.entries(days)
+    .map(([d, h]) => [+d, +h.toFixed(2)])
+    .filter((x) => x[1] > 0)
+    .sort((a, b) => b[0] - a[0]);
 };
 /* the hours before a day of the month, and from it on */
 export const around = (id, day) => {
@@ -401,9 +415,13 @@ export const blend = (id, old, now, day) => {
   const [a, b] = around(id, day);
   return a + b ? (a * old + b * now) / (a + b) : now;
 };
-/* every change of hours goes through here, so the pay follows */
-export const setHours = (id, h) => {
-  const r = HOURS[id];
+/* every change of hours goes through here, so the pay follows. day: the day of the month the change is about, when it is known. */
+export const setHours = (id, h, day) => {
+  const r = HOURS[id],
+    plus = r.plus || {};
+  byDay(id); /* the days are settled before the total moves */
+  if (day) r.plus = { ...plus, [day]: +((plus[day] || 0) + h - r.h).toFixed(2) };
+  else if (h < sum(Object.values(plus))) r.plus = {};
   Object.assign(r, { h, fixed: true });
   if (r.paySplit) r.pay = blend(id, ...r.paySplit);
   if (r.billSplit) r.bill = blend(id, ...r.billSplit);

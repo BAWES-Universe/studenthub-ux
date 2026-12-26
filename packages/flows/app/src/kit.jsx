@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Chip, CoLogo, Egg, Ic, Pane, S, ar, dt, morph, num, t, toast } from './ui';
 import { word } from './data/more';
 
@@ -202,13 +202,31 @@ export const Form = ({ id, fields, save, done, then, sync, check, stay, rec: rec
     set = (k, v) => {
       setBad(false);
       setWrong('');
-      setD({
-        ...d,
+      setD((was) => ({
+        ...was,
         [k]: v,
-      });
-    };
+      }));
+    },
+    [reading, setReading] = useState(false),
+    turn = useRef(0);
+  useEffect(() => () => void turn.current++, []);
+  /* A csv is read, not only named, so what is in it can be checked. Until the newest choice is read there is no file:
+     the one before it is gone, and a slow read that was replaced is ignored. */
+  const read = async (k, file) => {
+    const mine = ++turn.current;
+    S.text = { ...S.text, [id]: undefined };
+    set(k, '');
+    setReading(true);
+    const text = await file.text().catch(() => null);
+    if (mine !== turn.current) return;
+    setReading(false);
+    if (text === null) return setWrong(t('This file could not be read. Choose it again.'));
+    S.text = { ...S.text, [id]: text };
+    set(k, file.name);
+  };
   const send = (e) => {
     e.preventDefault();
+    if (reading) return;
     if (fields.some((f) => f[3] === 'must' && !String(get(f[0], f[1]) || '').trim())) return setBad(true);
     const o = S.f[id],
       v = {};
@@ -321,17 +339,14 @@ export const Form = ({ id, fields, save, done, then, sync, check, stay, rec: rec
                   aria-describedby={fid + 'v'}
                   aria-invalid={miss}
                   accept={type === 'csv' ? '.csv,text/csv' : undefined}
-                  onChange={async (e) => {
+                  onChange={(e) => {
                     const file = e.target.files[0];
-                    if (!file) return;
-                    /* a csv is read, not only named, so what is in it can be checked */
-                    if (type === 'csv') S.text = { ...S.text, [id]: await file.text() };
-                    set(k, file.name);
+                    if (file) type === 'csv' ? read(k, file) : set(k, file.name);
                   }}
                 />
                 <Ic n={cur ? 'check' : 'plus'} />
                 <span className="grow" id={fid + 'v'}>
-                  {cur || t('Choose a file')}
+                  {cur || (type === 'csv' && reading ? t('Reading the file') : t('Choose a file'))}
                 </span>
               </label>
               {need}
@@ -390,7 +405,7 @@ export const Form = ({ id, fields, save, done, then, sync, check, stay, rec: rec
         </p>
       )}
       <div className="row">
-        <button className="btn hot grow" type="submit">
+        <button className="btn hot grow" type="submit" disabled={reading}>
           {save || t('Save')}
         </button>
         {rec && filled && (

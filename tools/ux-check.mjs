@@ -136,6 +136,10 @@ for (const fresh of [false, true])
     for (const width of [360, 390, 500, 960, 1280, 1440]) {
       if (quick && (width === 360 || width === 1440)) continue;
       let page = await openApp(width, lang, fresh);
+      /* words the page asked for in Arabic and did not find; taken before a page is closed */
+      const words = async () => {
+        if (lang === 'ar') (await page.evaluate(() => [...sh.untranslated.seen])).forEach((w) => missing.add(w));
+      };
       const views = await page.evaluate(() =>
         Object.keys(sh.VIEWS).filter((v) => !(sh.S.fresh && ['lost', 'setup'].includes(v))),
       );
@@ -309,12 +313,13 @@ for (const fresh of [false, true])
           for (const [rule, what, more] of found) fault(rule, `${label}${more} ${width} ${lang}`, what);
           /* one button turns the preview into someone's first day, which takes the sample records away: start over */
           if (await page.evaluate(() => sh.S.fresh)) {
+            await words();
             await page.context().close();
             page = await openApp(width, lang, false);
           }
         }
       }
-      if (lang === 'ar') (await page.evaluate(() => [...sh.untranslated.seen])).forEach((w) => missing.add(w));
+      await words();
       await page.context().close();
     }
 await stop();
