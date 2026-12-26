@@ -2681,7 +2681,7 @@ SHEETS.mkfile = () => {
           ['Pay on', '2027-01-03', 'date', 'must'],
           ['Add the payment advice', true, 'yes'],
         ]}
-        then={() => {
+        then={(v) => {
           const again = S.ok.file === 'read',
             /* never used before, also after the page is opened again: a reply to an older file cannot match this one */
             batch = Date.now().toString(36).toUpperCase(),
@@ -2713,8 +2713,11 @@ SHEETS.mkfile = () => {
             S.reply = null;
             S.ok = { ...S.ok, file: 'made' };
           }
-          const rows = made.map((r) => [r.pay, r.to.name, toAccount(r), kwd(r.sum)]);
-          setTimeout(() => save_('bank-file', [['Payment ID', 'Name', 'Account', 'KWD'], ...rows]));
+          const all = [v['Pay from'], v['Pay on'], v['Add the payment advice'] ? 'StudentHub December 2026' : ''],
+            rows = made.map((r) => [r.pay, r.to.name, toAccount(r), kwd(r.sum), ...all]);
+          setTimeout(() =>
+            save_('bank-file', [['Payment ID', 'Name', 'Account', 'KWD', 'Pay from', 'Pay on', 'Advice'], ...rows]),
+          );
         }}
       />
     </>

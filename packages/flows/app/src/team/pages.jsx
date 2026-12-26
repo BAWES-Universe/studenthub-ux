@@ -740,7 +740,7 @@ const typed = (id, h) => {
   } else {
     const open_ = openIssues().find((x) => x.row === id && x.kind === 'high');
     if (open_) open_.sheet = h;
-    else ISSUES.unshift({ row: id, kind: 'high', sheet: h, was: r.h });
+    else ISSUES.unshift({ row: id, kind: 'high', sheet: h, typed: true });
   }
   return taken;
 };
@@ -748,20 +748,18 @@ export const Fix = ({ x }) => {
   const r = HOURS[x.row],
     p = P[x.row],
     n = first(p);
+  /* what the row has now, so an answer never takes back hours someone approved while the question was open */
   let title, vs, acts;
   if (x.kind === 'high') {
     title = t("{n}'s hours look too high", {
       n,
     });
-    const typedIn = x.was !== undefined;
     vs = [
-      [typedIn ? t('New hours') : t('Sheet'), x.sheet],
-      typedIn ? [t('Hours before'), x.was] : [t('Clock-in log'), x.log],
+      [x.typed ? t('New hours') : t('Sheet'), x.sheet],
+      [x.typed ? t('Hours now') : t('Clock-in log'), r.h],
     ];
     acts = [
-      typedIn
-        ? [t('Go back to {h} hours', { h: num(x.was) }), x.was]
-        : [t('Use the log, {h} hours', { h: num(x.log) }), x.log],
+      [x.typed ? t('Leave it at {h} hours', { h: num(r.h) }) : t('Use the log, {h} hours', { h: num(r.h) }), r.h],
       [
         t('Keep {h} hours', {
           h: num(x.sheet),
@@ -775,17 +773,17 @@ export const Fix = ({ x }) => {
       n,
     });
     vs = [
-      [t('Row 1'), x.a],
+      [t('Row 1'), r.h],
       [t('Row 2'), x.b],
     ];
     acts = [
       [
         t('Add them, {h} hours', {
-          h: num(x.a + x.b),
+          h: num(r.h + x.b),
         }),
-        x.a + x.b,
+        r.h + x.b,
       ],
-      [t('Use the first row only'), x.a],
+      [t('Use the first row only'), r.h],
     ];
   }
   if (x.kind === 'zero') {
@@ -794,14 +792,14 @@ export const Fix = ({ x }) => {
     });
     vs = [
       [t('Sheet'), '–'],
-      [t('Clock-in log'), x.log],
+      [t('Clock-in log'), r.h],
     ];
     acts = [
       [
         t('Use the log, {h} hours', {
-          h: num(x.log),
+          h: num(r.h),
         }),
-        x.log,
+        r.h,
       ],
       [t('Leave at zero'), 0],
     ];

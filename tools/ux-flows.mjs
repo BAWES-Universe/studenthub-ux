@@ -267,6 +267,7 @@ await journey(
     }
     await u.sees('Nothing is on hold');
     await u.press('Make the bank file', 'main');
+    await u.page.locator('.form input[type=date]').fill('2027-01-04');
     const file = u.page.waitForEvent('download');
     await u.send();
     const rows = readFileSync(await (await file).path(), 'utf8');
@@ -278,6 +279,8 @@ await journey(
         ?.includes(`"${less}"`)
     )
       throw new Error(`${off} should get ${less} after the double payment, and the bank file says otherwise`);
+    if (!rows.split('\n')[1].includes('"Kuwait Demo Bank","2027-01-04","StudentHub December 2026"'))
+      throw new Error('the file does not say what was chosen for it: ' + rows.split('\n')[1]);
     /* the bank's reply: only what it names, for this file, for the right amount, is paid */
     const made = rows
       .replace(/^\ufeff/, '')
@@ -950,13 +953,15 @@ await journey(
     await u.sees('Nothing left to check');
     if ((await h(61)) !== wasOther) throw new Error('Undo left the pasted hours');
     await paste(`${code}\t744\n${other}\t43`);
-    await u.press('Go back to', '.fix');
+    /* hours approved while the question waits are not lost by saying no to the new ones */
+    await u.page.evaluate((x) => sh.up(() => sh.setHours(60, x)), was + 5);
+    await u.press(`Leave it at ${was + 5} hours`, '.fix');
     await u.settle(700);
-    if ((await h(60)) !== was) throw new Error('going back did not keep the hours from before');
+    if ((await h(60)) !== was + 5) throw new Error('saying no changed the hours the row had');
     await u.press('Send to finance', 'main');
     await u.sees('Sent to finance');
     /* typed, also after it was sent: finance waits again */
-    if (+(await type('200')) !== was) throw new Error('the row shows hours that were not taken');
+    if (+(await type('200')) !== was + 5) throw new Error('the row shows hours that were not taken');
     await noFinance();
     await u.go('payout');
     await u.sees('December is still being checked');

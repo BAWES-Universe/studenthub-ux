@@ -562,19 +562,13 @@ export const ISSUES = [
   },
 ];
 ISSUES.forEach((x) => {
-  const r = HOURS[x.row],
-    p = P[x.row];
-  r.issue = x.kind;
+  const p = P[x.row];
+  HOURS[x.row].issue = x.kind;
   if (x.kind === 'high') {
     x.sheet = [212, 196.5][x.row % 2];
-    x.log = r.h;
   }
   if (x.kind === 'dup') {
-    x.a = r.h;
     x.b = 18.5;
-  }
-  if (x.kind === 'zero') {
-    x.log = r.h;
   }
   if (x.kind === 'rate') {
     x.old = p.rate;
