@@ -1,4 +1,4 @@
-import { useEffect } from 'react';
+import { useEffect, useRef } from 'react';
 import { css } from '../css';
 import { AREAS, CO, DAYS, GROUPS, HOURS, ISSUES, P, REQS, ROLES, SKILLS, ST, UNIS, stKeys } from '../data/data';
 import {
@@ -16,6 +16,7 @@ import {
   ar,
   area,
   calm,
+  covered,
   dt,
   draw,
   dshort,
@@ -745,6 +746,7 @@ const typed = (id, h) => {
   return taken;
 };
 export const Fix = ({ x }) => {
+  const el = useRef();
   const r = HOURS[x.row],
     p = P[x.row],
     n = first(p);
@@ -845,7 +847,12 @@ export const Fix = ({ x }) => {
     );
   useEffect(() => {
     const k = (e) => {
-      if (/INPUT|TEXTAREA/.test(e.target.tagName) || S.palette) return;
+      /* only for the question in front of someone: not from another control or a panel over it, not when it is scrolled
+         away, and one press is one answer */
+      const at = e.target === document.body || el.current.contains(e.target),
+        y = el.current.querySelector('h2').getBoundingClientRect();
+      if (!at || covered() || y.bottom < 0 || y.top > innerHeight) return;
+      if (e.repeat || e.ctrlKey || e.metaKey || e.altKey) return;
       if (e.key === '1') doIt(0);
       if (e.key === '2') doIt(1);
     };
@@ -853,7 +860,7 @@ export const Fix = ({ x }) => {
     return () => removeEventListener('keydown', k);
   });
   return (
-    <section className="fix">
+    <section className="fix" ref={el}>
       <div className="row">
         <Face p={p} s="60" />
         <div>
@@ -1010,6 +1017,7 @@ export const Hours = () => {
     tot = {};
   useEffect(() => {
     const f = (e) => {
+      if (covered()) return;
       if (/INPUT|TEXTAREA/.test(e.target.tagName) && !/[\n\t]/.test(e.clipboardData.getData('text'))) return;
       e.preventDefault();
       pasteRows(e.clipboardData.getData('text'));

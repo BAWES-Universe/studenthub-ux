@@ -953,6 +953,37 @@ await journey(
     await u.sees('Nothing left to check');
     if ((await h(61)) !== wasOther) throw new Error('Undo left the pasted hours');
     await paste(`${code}\t744\n${other}\t43`);
+    /* keys and pastes meant for a panel over the page do not reach the question behind it */
+    const waits = async (what) => {
+      if ((await h(60)) !== was || (await h(61)) !== 43) throw new Error(`${what} changed hours behind it`);
+      await noFinance();
+    };
+    await u.page.getByRole('button', { name: /^Updates/ }).click();
+    await u.settle();
+    await u.page.keyboard.press('2');
+    await u.settle(700);
+    await waits('a key in Updates');
+    await paste(`${other}\t50`);
+    await waits('a paste in Updates');
+    await u.page.keyboard.press('Escape');
+    await u.settle();
+    /* nor from another button, nor when the question is scrolled away */
+    await u.page.keyboard.press('2');
+    await u.settle(700);
+    await waits('a key on the bell');
+    await u.page.evaluate(() => (document.activeElement.blur(), scrollTo(0, 3000)));
+    await u.settle();
+    await u.page.keyboard.press('2');
+    await u.settle(700);
+    await waits('a key further down the page');
+    await u.page.evaluate(() => scrollTo(0, 0));
+    await u.settle();
+    await u.page.locator('.fix button').first().focus();
+    await u.page.keyboard.press('2');
+    await u.settle(700);
+    if ((await h(60)) !== 744) throw new Error('the question cannot be answered with its own keys');
+    await u.press('Undo', 'body');
+    await waits('Undo');
     /* hours approved while the question waits are not lost by saying no to the new ones */
     await u.page.evaluate((x) => sh.up(() => sh.setHours(60, x)), was + 5);
     await u.press(`Leave it at ${was + 5} hours`, '.fix');

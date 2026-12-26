@@ -72,6 +72,8 @@ export const onDraw = (fn) => {
   paint = fn;
 };
 export const draw = () => paint();
+/* something is open over the page, so keys and pastes are not meant for what is behind it */
+export const covered = () => !!(S.palette || S.menu || S.stack.length);
 export const calm = matchMedia('(prefers-reduced-motion: reduce)');
 export const up = (patch) => {
   Object.assign(S, typeof patch === 'function' ? patch(S) : patch);
