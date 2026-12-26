@@ -306,6 +306,9 @@ Object.assign(AR, {
   'Leave it at {h} hours': 'إبقاؤها {h} ساعة',
   'Too many hours, to check first: {n}': 'ساعات كثيرة تحتاج إلى مراجعة أولاً: {n}',
   '{h} hours is too many for a month. Check it at the top.': '{h} ساعة كثيرة على شهر واحد. راجعها في أعلى الصفحة.',
+  'One of the IDs on this row is nobody here': 'أحد الأرقام في هذا الصف لا يخص أحداً هنا',
+  'More than one number could be the hours. Paste only the name and hours.':
+    'أكثر من رقم قد يكون الساعات. الصق الاسم والساعات فقط.',
   'There are no hours on this row': 'لا توجد ساعات في هذا الصف',
   'The name or ID is not in a column of its own': 'الاسم أو الرقم ليس في عمود مستقل',
   'These hours cannot be read. Write them like 46.5': 'تعذرت قراءة الساعات. اكتبها هكذا: 46.5',

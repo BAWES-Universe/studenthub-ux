@@ -868,20 +868,27 @@ await journey(
       [`${code} ${name}\t40`, was, 'not in a column of its own'],
       [`Nobody Known\t46,5\n${other}\t33`, was, 'Nobody here has this name or ID'],
       [`Name\tHours\n${other}\t33`, was, '1 row updated from your paste'],
+      [`${code}\t${other} (evening store)\t47.5`, was, 'This fits more than one person'],
+      [`${code}\tcovers for ${otherName}\t47.5`, was, 'This fits more than one person'],
+      [`${code}\tC-9999\t47.5`, was, 'One of the IDs on this row is nobody here'],
+      [`${code}\t40\t3.250`, was, 'More than one number could be the hours'],
       [`${code}\t${otherName}\t40`, was, 'This fits more than one person'],
       [`${code}\t${name}\t${otherName}\t40`, was, 'This fits more than one person'],
       [Array.from({ length: 14 }, (_, i) => `Nobody ${i + 1}\t40`).join('\n'), was, 'Nobody 14'],
       [`Nobody Known\t40`, was, 'Nobody here has this name or ID'],
       [`${code}\tShop, first floor\t46.5`, 46.5, '1 row updated from your paste'],
+      [`${code}\t(evening store)\t48.5`, 48.5, '1 row updated from your paste'],
       [`${code},47.5`, 47.5, '1 row updated from your paste'],
     ]) {
       const got = await paste(text);
       if (got !== want) throw new Error(`${JSON.stringify(text)} gave ${got} hours, not ${want}`);
       await u.sees(says);
-      if (text.includes(other) && (await u.page.evaluate(() => sh.HOURS[61].h)) !== 33)
+      if (text.includes(`${other}\t33`) && (await u.page.evaluate(() => sh.HOURS[61].h)) !== 33)
         throw new Error('a clear row was held back by an unclear one');
       await u.page.evaluate(() => sh.up({ unread: [] }));
     }
+    if ((await u.page.evaluate(() => sh.HOURS[61].h)) !== 33)
+      throw new Error('a row for two people changed the second');
     /* the whole month at once, by ID and name and then by name alone: nobody is mistaken for somebody else */
     for (const by of ['both', 'name']) {
       const all = await u.page.evaluate(

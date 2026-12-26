@@ -964,6 +964,9 @@ const speaksOf = (cells) => {
   const text = words(cells.join(' '));
   return whoHas((x) => text.includes(words(x)));
 };
+/* an ID on the row that belongs to nobody it speaks of */
+const strange = (cells, all) =>
+  (cells.join(' ').match(/\bc-\d+\b/gi) || []).some((x) => !all.some((p) => p.code.toLowerCase() === x.toLowerCase()));
 export const pasteRows = (text) => {
   /* first who each row is about, then how often, and only then the hours: a second row counts even when it cannot be read
      or has no hours at all. Only a row with no person and no number, like a heading, is passed over. */
@@ -978,11 +981,15 @@ export const pasteRows = (text) => {
     const id = who[0]?.id,
       no = (why) => odd.push([c, why, all.map((p) => p.id)]);
     if (!all.length || (id !== undefined && !HOURS[id])) return no('Nobody here has this name or ID');
-    if (who.length > 1) return no('This fits more than one person');
+    /* everything on the row that says who it is about has to agree, also inside a longer text */
+    if (all.length > 1) return no('This fits more than one person');
+    if (strange(c, all)) return no('One of the IDs on this row is nobody here');
     if (rows.filter((r) => r.all.some((p) => all.includes(p))).length > 1) return no('Listed more than once');
     if (c.length < 2 || !c[c.length - 1]) return no('There are no hours on this row');
     if (!who.length) return no('The name or ID is not in a column of its own');
     if (!(h >= 0)) return no('These hours cannot be read. Write them like 46.5');
+    if (c.filter((x) => hoursIn(x) >= 0).length > 1)
+      return no('More than one number could be the hours. Paste only the name and hours.');
     once.push([id, h]);
   });
   if (!once.length && !odd.length)
