@@ -1169,6 +1169,121 @@ await journey(
   },
 );
 
+/* every place that takes a sheet reads it: what it says comes from the file, and a file that fits nothing changes nothing */
+const JUNK = [
+  ['notes.txt', 'plain words, and no rows at all'],
+  ['book.xlsx', 'PK\u0003\u0004\u0014 not a csv'],
+  ['empty.csv', 'Name,Salary\n'],
+  ['cut.csv', 'Name,Salary\nTariq,"835'],
+];
+const bringSheet = async (u, text, name = 'sheet.csv') => {
+  await u.page.locator('.pane input[type=file]').setInputFiles(asFile(text, name));
+  await u.settle(300);
+  await u.send();
+};
+for (const lang of ['en', 'ar'])
+  await journey(`A salary sheet changes only the salaries it names (pay, ${lang})`, { view: 'costs' }, async (u) => {
+    const E = lang === 'en',
+      has = async (...want) => {
+        const at = await u.page.evaluate(() =>
+          [0, 1, 2].map((i) => +sh.val('sl' + i, 'Salary a month, KWD', [850, 820, 900][i])),
+        );
+        if (at.join() !== want.join()) throw new Error(`salaries are ${at}, not ${want}`);
+      };
+    await u.page.evaluate((l) => sh.up({ lang: l }), lang);
+    await u.settle();
+    await u.open('salfile');
+    for (const [name, text] of JUNK) {
+      await bringSheet(u, text, name);
+      await u.sees(E ? 'This sheet cannot be read' : 'تعذرت قراءة هذا الجدول');
+      await has(850, 820, 900);
+    }
+    for (const [text, says] of [
+      ['Name,Salary\nTariq,835\nNobody Known,700', E ? 'Row 3: Nobody on the team has this name' : 'الصف 3'],
+      ['Name,Salary\nTariq,835\nطارق,840', E ? 'Listed more than once' : 'الصف 2'],
+      ['Name,Salary\nTariq,"83,5"', E ? 'The amount cannot be read' : 'الصف 2'],
+      ['Name,Salary\nTariq,', E ? 'The amount cannot be read' : 'الصف 2'],
+      ['Name,Salary\nTariq,835,9', E ? 'This line is damaged' : 'الصف 2'],
+    ]) {
+      await bringSheet(u, text);
+      await u.sees(says);
+      await has(850, 820, 900);
+    }
+    /* the practice sheet as it is downloaded, brought straight back */
+    const file = u.page.waitForEvent('download');
+    await u.press(E ? 'Practice sheet' : 'جدول للتجربة', '.pane');
+    await bringSheet(u, readFileSync(await (await file).path(), 'utf8'));
+    await u.sees(E ? 'People matched: 3. Salaries changed: 1.' : 'الرواتب التي تغيرت: 1');
+    await has(850, 835, 900);
+    await u.press(E ? 'Undo' : 'تراجع', 'body');
+    await has(850, 820, 900);
+    await u.open('salfile');
+    await bringSheet(u, 'الراتب;الاسم\n1,145.5;رنا');
+    await has(850, 820, 1145.5);
+  });
+
+await journey(
+  'A bank statement, a bill, rates and old data say only what is in the file (pay)',
+  { view: 'moneyin' },
+  async (u) => {
+    const refuses = async (text, says) => {
+      await bringSheet(u, text);
+      await u.sees(says);
+    };
+    /* the statement */
+    await u.open('stmt');
+    await refuses('plain words', 'This sheet cannot be read');
+    await refuses('Reference,From,KWD\nX1,Burgan,"3,5"', 'The amount cannot be read');
+    await refuses('Reference,From,KWD\nDEMO-IN-1,Somebody,99', 'came before with another amount');
+    await u.gone('Nothing new in this file');
+    const [seef, burgan] = await u.page.evaluate(() => [sh.CO.seef.en, sh.CO.burgan.en]);
+    await bringSheet(u, `Reference,From,KWD\nDEMO-IN-1,${seef},2480`);
+    await u.sees('Nothing new in this file');
+    await u.open('stmt');
+    await bringSheet(u, `Reference,From,KWD\nX1,${burgan},3930.250\nX2,${burgan},75\nDEMO-IN-1,${seef},2480`);
+    await u.sees('New payments: 2. Already here: 1.');
+    await u.sees('4 bank payments to match');
+    await u.sees('No open bill is for this amount');
+    await u.press('Not for a bill', 'main');
+    await u.sees('3 bank payments to match');
+    for (let i = 0; i < 3; i++) await u.press('Match', 'main .ask1');
+    await u.sees('Every company has paid');
+    /* the bill */
+    const bills = () => u.page.evaluate(() => sh.S.stack[0]?.n);
+    await u.open('newbill');
+    await u.press('From an Excel sheet', '.pane');
+    await u.send();
+    await u.sees('Choose the Excel sheet first');
+    await refuses('plain words', 'This sheet cannot be read');
+    await refuses('Work,Hours,Rate\nSetup,ten,4', 'The hours cannot be read');
+    if ((await bills()) !== 'newbill') throw new Error('a bill was made from a sheet that cannot be read');
+    await bringSheet(u, 'Work,Hours,Rate\nSetup,10,4.5\nEvent host,20.5,4');
+    await u.sees('127.000');
+    await u.sees('10 hours at 4.500');
+    /* the rates */
+    await u.open('rates', 'marsa');
+    const rate = (k) => u.page.evaluate((x) => sh.S.f.rtmarsa?.[x], k);
+    await refuses('plain words', 'This sheet cannot be read');
+    await refuses('Job,Pay,Bill\nPilot,3,4', 'This job is not in the contract');
+    if (await rate('Cashier pay')) throw new Error('a refused sheet changed a rate');
+    await bringSheet(u, 'Job,Pay,Bill\nCashier,2.75,3.3');
+    await u.sees('Jobs taken from the sheet: 1');
+    if ((await rate('Cashier pay')) !== 2.75 || +(await rate('Stocker pay')) !== 2.6)
+      throw new Error('the rates are not the ones in the sheet');
+    /* old data */
+    await u.go('setup');
+    await u.open('import');
+    await refuses('plain words', 'This sheet cannot be read');
+    const name = await u.page.evaluate(() => sh.P[5].en);
+    await bringSheet(u, `Name\n${name}\nFictional Newcomer\nAnother Newcomer`);
+    await u.sees('Not here yet');
+    const looked = await u.page.evaluate(() => [sh.S.looked.all, sh.S.looked.here]);
+    if (looked.join() !== '3,1') throw new Error(`the file has 3 people, 1 of them here, and it says ${looked}`);
+    await refuses('plain words', 'This sheet cannot be read');
+    await u.gone('Not here yet');
+  },
+);
+
 await journey('A rate with a comma is asked again, not replaced', { view: 'requests' }, async (u) => {
   const n = () => u.page.evaluate(() => sh.REQS.length),
     was = await n();

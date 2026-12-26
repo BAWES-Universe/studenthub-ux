@@ -6,6 +6,7 @@ import * as more from './data/more';
 import { EVERY, OUT } from './every';
 import { FIRST } from './first/pages';
 import { readReply } from './team/reply';
+import { readSheet } from './sheet';
 
 export const expose = () => {
   window.sh = {
@@ -16,6 +17,7 @@ export const expose = () => {
     byDay: more.byDay,
     setHours: more.setHours,
     readReply,
+    readSheet,
     EVERY,
     OUT,
     FIRST,

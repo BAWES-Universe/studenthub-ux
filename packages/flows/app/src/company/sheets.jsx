@@ -48,6 +48,7 @@ import {
 import { CANS, CORE, INV, MGR, byDay, opts, word } from '../data/more';
 import { dayName } from '../worker/pages';
 import { MEET, dec } from '../worker/sheets';
+import { amount, readSheet, same } from '../sheet';
 import { EX, aStore, isGap, mine } from './pages';
 
 /* ---------- the company: approving hours, people, stores, managers, contracts, bills ---------- */
@@ -817,22 +818,83 @@ SHEETS.contract = ({ a: c }) => {
     </>
   );
 };
-SHEETS.rates = ({ a: c }) => (
+/* The rows of the sheet chosen in a form. one(row, all) gives what a row means, a reason in words when it means nothing, or
+   null when there is nothing to do for it. One bad row and nothing at all is used. */
+export const fromSheet = (id, cols, one) => {
+  const all = readSheet(S.text?.[id], cols);
+  if (!all)
+    return {
+      no: t('This sheet cannot be read. It has to be a CSV file with the columns {c}. Nothing was changed.', {
+        c: titles(cols).join(ar() ? '، ' : ', '),
+      }),
+    };
+  const got = all.map((r) => (r.bad ? 'This line is damaged' : one(r, all))),
+    at = got.findIndex((x) => typeof x === 'string');
+  if (at >= 0) return { no: t('Row {n}: {w}. Nothing was changed.', { n: all[at].n, w: t(got[at]) }) };
+  const rows = got.filter(Boolean);
+  return { rows, passed: got.length - rows.length };
+};
+const titles = (cols) => Object.values(cols).map((x) => x[ar() ? 1 : 0]);
+/* how to bring a sheet here, and one to try it with */
+export const SheetHelp = ({ cols, name, rows }) => (
   <>
-    <H a={t('Change rates')} b={nm(CO[c])} />
-    <Form
-      id={'rt' + c}
-      fields={[
-        ['Starts on', '2027-01-01', 'date', 'must'],
-        ...RATES(c).flatMap((r) => [
-          [r[0] + ' pay', r[1], 'num', 'must'],
-          [r[0] + ' bill', r[2], 'num', 'must'],
-        ]),
-        ['Or load a rates sheet', '', 'file'],
-      ]}
-    />
+    <Note>
+      {t('In Excel, save the sheet as CSV. It needs the columns {c}.', { c: titles(cols).join(ar() ? '، ' : ', ') })}
+    </Note>
+    <Go x={[[t('Practice sheet'), () => save_(name, [titles(cols), ...rows()])]]} />
   </>
 );
+const RATE = { job: ['Job', 'الوظيفة'], pay: ['Pay', 'الأجر'], bill: ['Bill', 'الفاتورة'] };
+const rateSheet = (c) =>
+  fromSheet('rt' + c, RATE, (r, all) => {
+    const job = RATES(c).find((x) => same(x[0], r.job) || same(word(x[0]), r.job))?.[0],
+      pay = amount(r.pay),
+      bill = amount(r.bill);
+    if (!job) return 'This job is not in the contract';
+    if (all.filter((x) => same(x.job, job) || same(x.job, word(job))).length > 1) return 'Listed more than once';
+    if (!(pay > 0 && bill > 0)) return 'The rate cannot be read';
+    return [
+      [job + ' pay', pay],
+      [job + ' bill', bill],
+    ];
+  });
+SHEETS.rates = ({ a: c }) => {
+  const was = S.f['rt' + c],
+    sheet = 'Or load a rates sheet';
+  return (
+    <>
+      <H a={t('Change rates')} b={nm(CO[c])} />
+      <Form
+        id={'rt' + c}
+        done=""
+        check={(v) => v[sheet] && rateSheet(c).no}
+        then={(v) => {
+          const rows = v[sheet] ? rateSheet(c).rows : [];
+          S.f = { ...S.f, ['rt' + c]: { ...v, [sheet]: '', ...Object.fromEntries(rows.flat()) } };
+          S.text = {};
+          setTimeout(() =>
+            said(rows.length ? t('Saved. Jobs taken from the sheet: {n}.', { n: rows.length }) : t('Saved'), () => {
+              S.f = { ...S.f, ['rt' + c]: was };
+            }),
+          );
+        }}
+        fields={[
+          ['Starts on', '2027-01-01', 'date', 'must'],
+          ...RATES(c).flatMap((r) => [
+            [r[0] + ' pay', r[1], 'num', 'must'],
+            [r[0] + ' bill', r[2], 'num', 'must'],
+          ]),
+          [sheet, '', 'csv'],
+        ]}
+      />
+      <SheetHelp
+        cols={RATE}
+        name="rates"
+        rows={() => RATES(c).map(([job, pay, bill]) => [word(job), kwd(pay + 0.1), kwd(bill + 0.12)])}
+      />
+    </>
+  );
+};
 SHEETS.contractedit = ({ a: c }) => (
   <>
     <H a={t('Edit contract')} b={nm(CO[c])} />

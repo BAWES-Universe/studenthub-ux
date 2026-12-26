@@ -31,7 +31,8 @@ import {
 } from '../ui';
 import { dec } from '../worker/sheets';
 import { side } from '../company/pages';
-import { QS, newStores, save_ } from '../company/sheets';
+import { QS, SheetHelp, fromSheet, newStores, save_ } from '../company/sheets';
+import { amount, same } from '../sheet';
 import { FOK } from './sheets';
 import { job } from '../worker/pages';
 import { Sq } from '../app';
@@ -542,17 +543,60 @@ SHEETS.hooknew = () => (
     />
   </>
 );
+const OLD = {
+  People: { who: ['Name', 'الاسم'] },
+  Companies: { who: ['Name', 'الاسم'] },
+  Hours: { who: ['ID', 'الرقم'], h: ['Hours', 'الساعات'] },
+};
+/* what a file from another system holds, said row by row from the file itself. Nothing is saved by looking. */
+const oldData = (what) =>
+  fromSheet('imp', OLD[what], (r, all) => {
+    const here = S.fresh ? [] : what === 'Companies' ? Object.values(CO) : P,
+      it = here.find((x) => (what === 'Hours' ? same(x.code, r.who) : same(x.en, r.who) || same(x.ar, r.who)));
+    if (!r.who) return what === 'Hours' ? 'There is no ID' : 'There is no name';
+    if (all.filter((x) => same(x.who, r.who)).length > 1) return 'Listed more than once';
+    if (what === 'Hours' && !(amount(r.h) <= 744)) return 'The hours cannot be read';
+    return it ? { here: 1 } : { fresh: 1 };
+  });
 SHEETS.import = () => (
   <>
     <H a={t('Bring in old data')} b={t('We show what will change before anything is saved.')} />
     <Form
       id="imp"
+      stay
       save={t('Check the file')}
       done={t('File checked, nothing saved')}
+      check={(v) => {
+        const { no } = oldData(v['What is in it?']);
+        if (no) up({ looked: undefined });
+        return no;
+      }}
+      then={(v) => {
+        const what = v['What is in it?'],
+          { rows } = oldData(what);
+        S.looked = { what, file: v.File, all: rows.length, here: rows.filter((x) => x.here).length };
+        S.f = { ...S.f, imp: { 'What is in it?': what } };
+      }}
       fields={[
         ['What is in it?', 'People', ['People', 'Companies', 'Hours']],
-        ['File', '', 'file', 'must'],
+        ['File', '', 'csv', 'must'],
       ]}
+    />
+    {S.looked && (
+      <Sec h={S.looked.file}>
+        <Li a={t(S.looked.what)} b={t('Rows in the file')} end={S.looked.all} />
+        <Li a={t('Already here')} end={S.looked.here} />
+        <Li
+          a={t(S.looked.what === 'Hours' ? 'Nobody here has this ID' : 'Not here yet')}
+          end={S.looked.all - S.looked.here}
+        />
+      </Sec>
+    )}
+    <Note>{t('This preview reads the file and says what is in it. Bringing it in is not built yet.')}</Note>
+    <SheetHelp
+      cols={OLD.People}
+      name="people"
+      rows={() => [...P.slice(0, 2).map((p) => [p.en]), ['Fictional Newcomer']]}
     />
   </>
 );

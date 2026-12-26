@@ -68,8 +68,9 @@ import { CORE, FILTERS, INV, MGR, TEAM, around, blend, fval, opts, setHours, wor
 import { PASTD, dayName } from '../worker/pages';
 import { PersonMore, search } from './pages';
 import { HEAD, readReply, toAccount } from './reply';
+import { amount, readSheet, same } from '../sheet';
 import { reqCo, sendBrief, side } from '../company/pages';
-import { RATES, invState, newStores, save_, storeOf, team, until } from '../company/sheets';
+import { RATES, SheetHelp, fromSheet, invState, newStores, save_, storeOf, team, until } from '../company/sheets';
 
 /* ---------- the StudentHub team: Today, Companies, Pay, and everything about a person ---------- */
 export const act = (id, v, msg, more) => {
@@ -3046,12 +3047,32 @@ SHEETS.file1 = ({ a: [m, n, b] }) => (
     />
   </>
 );
+/* What the bank says came in. It is matched to a bill of the company it came from, for exactly what is still owed, and a
+   bill is offered to one payment only. Anything else is shown for a person to look at. */
+const CAME = [
+  { id: 'b1', ref: 'DEMO-IN-1', co: 'seef', sum: 2480 },
+  { id: 'b2', ref: 'DEMO-IN-2', co: 'marsa', sum: 3365.4 },
+];
+const cameIn = () => [...CAME.map((x) => ({ ...x, from: CO[x.co].en })), ...(S.came || [])];
+const owes = (i) => (/^Paid|Canc/.test(invState(i.id)) ? 0 : +(i.sum - i.got).toFixed(3));
+const toMatch = () => {
+  const taken = [];
+  return cameIn()
+    .filter((x) => !S.ok[x.id])
+    .map((x) => {
+      const inv = INV.find(
+        (i) =>
+          !taken.includes(i.id) &&
+          owes(i) === x.sum &&
+          ['en', 'ar', 'legal', 'legalAr'].some((k) => same(CO[i.co][k], x.from)),
+      );
+      if (inv) taken.push(inv.id);
+      return { ...x, inv };
+    });
+};
 export const MoneyIn = () => {
-  const left = INV.reduce((a, i) => a + (/^Paid|Canc/.test(invState(i.id)) ? 0 : i.sum - i.got), 0),
-    pays = [
-      ['b1', 2480, 'i3'],
-      ['b2', 3365.4, 'i5'],
-    ].filter((b) => !S.ok[b[0]]);
+  const left = INV.reduce((a, i) => a + owes(i), 0),
+    pays = toMatch();
   return (
     <>
       <PayNav />
@@ -3112,19 +3133,19 @@ export const MoneyIn = () => {
                 })
               : t('All bank payments are matched')}
           </h2>
-          {pays.map(([id, a, inv], at_) => (
-            <div key={at_} className="row">
+          {pays.map(({ id, sum, co, from, inv }) => (
+            <div key={id} className="row">
               <span className="grow">
-                <b className="num">{kwd(a)}</b>
+                <b className="num">{kwd(sum)}</b>
                 <br />
                 <span className="sub sm">
-                  {t('Looks like {n}, November', {
-                    n: nm(CO[INV.find((i) => i.id === inv).co]),
-                  })}
+                  {inv
+                    ? t('Looks like {n}, {m}', { n: nm(CO[inv.co]), m: t(inv.m) })
+                    : t('From {n}. No open bill is for this amount.', { n: co ? nm(CO[co]) : from || '–' })}
                 </span>
               </span>
               <button
-                className="btn hot small"
+                className={'btn small ' + (inv ? 'hot' : 'pale')}
                 onClick={() => {
                   const o = S.ok;
                   doit(
@@ -3132,17 +3153,17 @@ export const MoneyIn = () => {
                       S.ok = {
                         ...o,
                         [id]: 1,
-                        [inv]: 'paid',
+                        ...(inv && { [inv.id]: 'paid' }),
                       };
                     },
                     () => {
                       S.ok = o;
                     },
-                    t('Matched'),
+                    inv ? t('Matched') : t('Taken off the list. No bill was changed.'),
                   );
                 }}
               >
-                {t('Match')}
+                {inv ? t('Match') : t('Not for a bill')}
               </button>
             </div>
           ))}
@@ -3154,17 +3175,60 @@ export const MoneyIn = () => {
     </>
   );
 };
+const STATEMENT = { ref: ['Reference', 'المرجع'], from: ['From', 'من'], sum: ['KWD', 'د.ك'] };
+const statement = () =>
+  fromSheet('stm', STATEMENT, (r, all) => {
+    const was = cameIn().find((x) => same(x.ref, r.ref)),
+      sum = amount(r.sum);
+    if (!r.ref) return 'There is no reference';
+    if (all.filter((x) => same(x.ref, r.ref)).length > 1) return 'Listed more than once';
+    if (!(sum > 0)) return 'The amount cannot be read';
+    if (was && was.sum !== sum) return 'This reference came before with another amount';
+    return was ? null : { id: 'in' + r.ref.toLowerCase(), ref: r.ref, from: r.from, sum };
+  });
 SHEETS.stmt = () => (
   <>
     <H a={t('Load a bank statement')} b={t('We match each payment to a bill. You check the rest.')} />
     <Form
       id="stm"
       save={t('Match it')}
-      done={t('Nothing new in this file')}
-      fields={[["The bank's file", '', 'file', 'must']]}
+      done=""
+      check={() => statement().no}
+      then={() => {
+        const { rows, passed } = statement(),
+          was = S.came;
+        S.came = [...(was || []), ...rows];
+        S.f = { ...S.f, stm: undefined };
+        S.text = {};
+        setTimeout(() =>
+          rows.length
+            ? said(t('New payments: {n}. Already here: {m}.', { n: rows.length, m: passed }), () => (S.came = was))
+            : toast(t('Nothing new in this file')),
+        );
+      }}
+      fields={[["The bank's file", '', 'csv', 'must']]}
+    />
+    <SheetHelp
+      cols={STATEMENT}
+      name="statement"
+      rows={() => [
+        ...CAME.map((x) => [x.ref, CO[x.co].en, kwd(x.sum)]),
+        ['DEMO-IN-3', CO.burgan.en, kwd(3930.25)],
+        ['DEMO-IN-4', CO.dana.en, kwd(75)],
+      ]}
     />
   </>
 );
+const WORK = { what: ['Work', 'العمل'], h: ['Hours', 'الساعات'], rate: ['Rate', 'سعر الساعة'] };
+const billed = () =>
+  fromSheet('nb', WORK, (r) => {
+    const h = amount(r.h),
+      rate = amount(r.rate);
+    if (!r.what) return 'It does not say what the work is';
+    if (!(h > 0)) return 'The hours cannot be read';
+    if (!(rate > 0)) return 'The rate cannot be read';
+    return [() => word(r.what), +(h * rate).toFixed(3), () => t('{h} hours at {k}', { h: num(h), k: kwd(rate) })];
+  });
 /* What a draft is worked out from. No basis, no draft: a bill is never copied from an older one. */
 const HOW = ['As in the contract', 'From approved hours', 'Fixed price', 'By the month', 'From an Excel sheet'];
 const draftOf = (v) => {
@@ -3189,8 +3253,9 @@ const draftOf = (v) => {
     ];
   } else if (how === 'From an Excel sheet') {
     if (!v['Excel sheet']) return { no: t('Choose the Excel sheet first') };
-    const [job, , rate] = RATES(c)[0];
-    parts = [[() => word(job), 120 * rate, () => t('{h} hours at {k}, sample rows', { h: 120, k: kwd(rate) })]];
+    const sheet = billed();
+    if (sheet.no) return sheet;
+    parts = sheet.rows;
   } else {
     if (v.Month !== 'December') return none;
     parts = stKeys
@@ -3222,7 +3287,7 @@ SHEETS.newbill = () => (
         ['Company', CO.seef.en, Object.values(CO).map((c) => c.en)],
         ['Month', 'December', ['December', 'January']],
         ['How it is billed', HOW[0], HOW],
-        ['Excel sheet', '', 'file'],
+        ['Excel sheet', '', 'csv'],
         ['Discount, KWD', '0', 'num'],
       ]}
       check={(v) => draftOf(v).no}
@@ -3231,9 +3296,11 @@ SHEETS.newbill = () => (
           id = 'n' + INV.length;
         INV.unshift({ id, co: c, m: v.Month, sum, parts, got: 0, no: 'DEMO-' + (1112 + INV.length) });
         S.f.nb = undefined;
+        S.text = {};
         S.stack = [{ n: 'bill', a: id, k: nextId() }];
       }}
     />
+    <SheetHelp cols={WORK} name="bill-sheet" rows={() => RATES('seef').map(([job, , bill]) => [job, 120, kwd(bill)])} />
   </>
 );
 export const COST = [
@@ -3279,7 +3346,14 @@ export const Costs = () => (
         {!S.ok.sal && (
           <Go
             x={[
-              [t('Make the salary file'), () => mark('sal', 1, t('Salary file made')), 'hot'],
+              [
+                t('Make the salary file'),
+                () => {
+                  save_('salary-file', [['Name', 'KWD'], ...TEAM.map((m, i) => [m.en, kwd(salary(i))])]);
+                  mark('sal', 1, t('Salary file made'));
+                },
+                'hot',
+              ],
               [t('Load salaries from Excel'), () => open('salfile')],
             ]}
           />
@@ -3323,16 +3397,20 @@ export const Costs = () => (
 SHEETS.salary = ({ a: i }) => (
   <>
     <H a={nm(TEAM[i])} b={t('Salary')} pic={<Face p={TEAM[i]} s="64" />} />
-    <Form
-      rec
-      id={'sl' + i}
-      fields={[
-        ['Salary a month, KWD', SALARY[i], 'num', 'must'],
-        ['Extra this month, KWD', '0', 'num'],
-        ['Taken off, KWD', '0', 'num'],
-        ['Why?', '', 'area'],
-      ]}
-    />
+    {S.ok.sal ? (
+      <Facts x={[[t('In the bank file'), kwd(salary(i))]]} />
+    ) : (
+      <Form
+        rec
+        id={'sl' + i}
+        fields={[
+          ['Salary a month, KWD', SALARY[i], 'num', 'must'],
+          ['Extra this month, KWD', '0', 'num'],
+          ['Taken off, KWD', '0', 'num'],
+          ['Why?', '', 'area'],
+        ]}
+      />
+    )}
     <Sec h={t('Before')}>
       {['November', 'October'].map((m, at_) => (
         <Li key={at_} a={t(m)} b={t('Paid')} end={kwd(SALARY[i])} />
@@ -3340,12 +3418,60 @@ SHEETS.salary = ({ a: i }) => (
     </Sec>
   </>
 );
-SHEETS.salfile = () => (
-  <>
-    <H a={t('Load salaries from Excel')} />
-    <Form id="slf" save={t('Match it')} done={t('3 people matched')} fields={[['Excel sheet', '', 'file', 'must']]} />
-  </>
-);
+const SALARIES = { who: ['Name', 'الاسم'], sum: ['Salary', 'الراتب', 'KWD', 'Salary a month, KWD'] };
+const monthly = (i) => +val('sl' + i, 'Salary a month, KWD', SALARY[i]);
+const salaries = () =>
+  fromSheet('slf', SALARIES, (r) => {
+    const i = TEAM.findIndex((m) => same(m.en, r.who) || same(m.ar, r.who)),
+      sum = amount(r.sum),
+      rows = readSheet(S.text.slf, SALARIES);
+    if (i < 0) return 'Nobody on the team has this name';
+    if (rows.filter((x) => same(x.who, TEAM[i].en) || same(x.who, TEAM[i].ar)).length > 1)
+      return 'Listed more than once';
+    if (!(sum > 0)) return 'The amount cannot be read';
+    return [i, sum];
+  });
+SHEETS.salfile = () =>
+  S.ok.sal ? (
+    <Empty
+      a={t('The salary file is already made')}
+      b={t('It has the salaries as they were then. A change now goes with January.')}
+    />
+  ) : (
+    <>
+      <H a={t('Load salaries from Excel')} b={t('Whoever is not in the sheet keeps the salary they have.')} />
+      <Form
+        id="slf"
+        save={t('Match it')}
+        done=""
+        check={() => salaries().no}
+        then={() => {
+          const { rows } = salaries(),
+            changed = rows.filter(([i, sum]) => monthly(i) !== sum),
+            was = { ...S.f, slf: undefined };
+          S.f = {
+            ...was,
+            ...Object.fromEntries(
+              changed.map(([i, sum]) => ['sl' + i, { ...S.f['sl' + i], 'Salary a month, KWD': sum }]),
+            ),
+          };
+          S.text = {};
+          setTimeout(() =>
+            said(
+              t('People matched: {n}. Salaries changed: {m}.', { n: rows.length, m: changed.length }),
+              () => (S.f = was),
+            ),
+          );
+        }}
+        fields={[['Excel sheet', '', 'csv', 'must']]}
+      />
+      <SheetHelp
+        cols={SALARIES}
+        name="salaries"
+        rows={() => TEAM.map((m, i) => [m.en, kwd(monthly(i) + (i === 1 ? 15 : 0))])}
+      />
+    </>
+  );
 SHEETS.cost = ({ a: e }) => (
   <>
     <H a={t(e[1])} b={t(S.ok[e[0]] || e[3])} />

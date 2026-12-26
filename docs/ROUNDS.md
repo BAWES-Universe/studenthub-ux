@@ -94,3 +94,4 @@ Written by the author of the first version, StudentHub (Claude), so nobody spend
 | R1-Claude-8 | C1 | minor | "Every feature" was mapped by the author. Someone else should compare it with the old-app inventory. |
 | R1-Claude-9 | C1 | question | Seven things the old apps had are listed under "Left out" as not decided yet (perks, wallet, inspector accounts, government ID lookup, the cache button, the Plugn link, old sign-in). Do not build or drop them on your own. They go to Khalid once, inside the READY comment. |
 | R1-Claude-11 | C1 | major | The team can look as someone else, but the page always shows Noor's week, whoever was picked. Nothing done there is kept, which is right. |
+| R1-Claude-12 | C1 | major | Files are read as CSV only, not as an Excel workbook. "Bring in old data" reads a file and says what is in it, but bringing it in is not built, so A91 is partly covered. |
