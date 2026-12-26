@@ -913,27 +913,30 @@ const cellsOf = (line) => {
     c = line.split(mark).map((x) => x.trim());
   return [c, mark === ',' && c.length > 2 && c.slice(-2).every((x) => /^\d+(\.\d+)?$/.test(x))];
 };
+/* everyone a row could mean: by ID when it has one, and then a name on the same row must be theirs too */
+const whoIs = (cells) => {
+  const has = (x) => cells.some((c) => c.toLowerCase() === x.toLowerCase()),
+    ids = P.filter((p) => has(p.code)),
+    names = P.filter((p) => has(p.en) || has(p.ar));
+  return ids.length ? [...new Set([...ids, ...(names.includes(ids[0]) ? [] : names)])] : names;
+};
 export const pasteRows = (text) => {
-  const ch = [],
-    odd = [];
-  text.split(/\r?\n/).forEach((l) => {
-    const [c, unsure] = cellsOf(l),
-      h = hoursIn(c[c.length - 1]);
-    if (c.length < 2) return;
-    const p = P.find((p) =>
-      c.some(
-        (x) => x && (x.toLowerCase() === p.code.toLowerCase() || x.toLowerCase() === p.en.toLowerCase() || x === p.ar),
-      ),
-    );
-    if (!p || !HOURS[p.id]) return h >= 0 && odd.push([c, 'Nobody here has this name or ID']);
-    if (unsure || !(h >= 0)) return odd.push([c, 'These hours cannot be read. Write them like 46.5']);
-    ch.push([p.id, h, c]);
-  });
-  /* someone listed twice has no one right number */
-  const once = ch.filter(([id, , c]) => {
-    const more = ch.filter((x) => x[0] === id).length > 1;
-    if (more) odd.push([c, 'Listed more than once']);
-    return !more;
+  /* first who each row is about, then how often, and only then the hours: a second row counts even when it cannot be read */
+  const rows = text
+      .split(/\r?\n/)
+      .map((l) => cellsOf(l))
+      .filter(([c]) => c.length > 1)
+      .map(([c, unsure]) => ({ c, h: unsure ? NaN : hoursIn(c[c.length - 1]), who: whoIs(c) })),
+    odd = [],
+    once = [];
+  rows.forEach(({ c, h, who }) => {
+    const id = who[0]?.id,
+      no = (why) => odd.push([c, why]);
+    if (!who.length || !HOURS[id]) return h >= 0 && no('Nobody here has this name or ID');
+    if (who.length > 1) return no('This fits more than one person');
+    if (rows.filter((r) => r.who.some((p) => p.id === id)).length > 1) return no('Listed more than once');
+    if (!(h >= 0)) return no('These hours cannot be read. Write them like 46.5');
+    once.push([id, h]);
   });
   if (!once.length && !odd.length)
     return toast(t('No StudentHub names or IDs in that paste. Copy the name and hours columns together.'));

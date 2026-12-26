@@ -787,7 +787,12 @@ await journey(
   async (u) => {
     await u.press('Load the December sample', 'main');
     await u.settle(2200);
-    const code = await u.page.evaluate(() => sh.P[60].code),
+    const [code, name, other, otherName] = await u.page.evaluate(() => [
+        sh.P[60].code,
+        sh.P[60].en,
+        sh.P[61].code,
+        sh.P[61].en,
+      ]),
       was = await u.page.evaluate(() => sh.HOURS[60].h),
       paste = async (text) => {
         await u.page.evaluate((x) => {
@@ -805,6 +810,9 @@ await journey(
       [`${code}\t46x`, was, '1 row was not changed'],
       [`${code}\t4650`, was, '1 row was not changed'],
       [`${code}\t40\n${code}\t41`, was, 'Listed more than once'],
+      [`${code}\t40\n${code}\t46,5\n${other}\t33`, was, '2 rows were not changed'],
+      [`${name}\t\n${code}\t40`, was, 'Listed more than once'],
+      [`${code}\t${otherName}\t40`, was, 'This fits more than one person'],
       [`Nobody Known\t40`, was, 'Nobody here has this name or ID'],
       [`${code}\tShop, first floor\t46.5`, 46.5, '1 row updated from your paste'],
       [`${code},47.5`, 47.5, '1 row updated from your paste'],
@@ -812,6 +820,8 @@ await journey(
       const got = await paste(text);
       if (got !== want) throw new Error(`${JSON.stringify(text)} gave ${got} hours, not ${want}`);
       await u.sees(says);
+      if (text.includes(other) && (await u.page.evaluate(() => sh.HOURS[61].h)) !== 33)
+        throw new Error('a clear row was held back by an unclear one');
     }
     await u.gone('was not changed');
   },

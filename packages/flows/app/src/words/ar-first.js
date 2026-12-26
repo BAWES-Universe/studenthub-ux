@@ -295,6 +295,7 @@ Object.assign(AR, {
   '{n} KWD to {p}. If the hours change later, the difference is shown.':
     '{n} د.ك. إلى {p}. إذا تغيرت الساعات لاحقاً يظهر الفرق.',
   'Hours or rate changed after it was paid': 'تغيرت الساعات أو الأجر بعد الدفع',
+  'This fits more than one person': 'ينطبق هذا على أكثر من شخص',
   'Nobody here has this name or ID': 'لا أحد هنا بهذا الاسم أو الرقم',
   'These hours cannot be read. Write them like 46.5': 'تعذرت قراءة الساعات. اكتبها هكذا: 46.5',
   'Nothing was changed. See which rows need a look.': 'لم يتغير شيء. انظر الصفوف التي تحتاج مراجعة.',
