@@ -36,6 +36,11 @@ You are welcome here. The same rules apply to everyone.
 - Use BAWES wording where a screen touches Universe: "Apps", "avatar", "Brick".
 - No feature-flag switches unless Khalid asks for one.
 
+## The shared design
+
+- `packages/flows/app/` belongs to every seat. Read `docs/ROUNDS.md`, take the next free step, and judge by the rule ids in `docs/BAR.md`.
+- `node tools/ux-check.mjs` and `node tools/ux-flows.mjs` must end clean before a pull request that touches it is opened.
+
 ## Looks and decisions
 
 - Three looks compete: `gpt`, `grok-bot`, `muse`. All use the shared fake data in `packages/flows/src/data/mockData.ts`.

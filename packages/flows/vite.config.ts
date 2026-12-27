@@ -11,5 +11,10 @@ export default defineConfig({
   define: {
     __GIT_SHA__: JSON.stringify(process.env.VITE_GIT_SHA || 'dev'),
   },
-  build: { outDir: 'dist', sourcemap: false },
+  build: {
+    outDir: 'dist',
+    sourcemap: false,
+    // Two pages: the start page with the looks, and app/, the shared StudentHub design with its own styles.
+    rollupOptions: { input: { main: 'index.html', app: 'app/index.html' } },
+  },
 });
