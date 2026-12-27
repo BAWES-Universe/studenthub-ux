@@ -1285,7 +1285,21 @@ for (const lang of ['en', 'ar'])
       let n = await bills();
       await ask(excel, `${salmiya},${h},0.001`);
       const cheap = await made(n);
+      /* a draft is owed by nobody, so a store that is only on a draft is not billed: the bill that leaves it out waits */
+      const early = await answered(agreed, ...both(h * 0.001)),
+        waits = await word(
+          '{s} is left out because it is on {n}, and that is still a draft. Send that one first. If it is wrong, throw both away and make a new one.',
+          { s: salmiya, n: cheap.no },
+        );
+      await held(early.id, waits);
+      await press(cheap.id, 'Throw the draft away');
+      await held(early.id, nowhere);
+      await press(cheap.id, 'Keep it as a draft');
+      await held(early.id, waits);
       await press(cheap.id, 'Send the bill');
+      await free(early.id);
+      await takeBack(cheap.id);
+      await press(early.id, 'Throw the draft away');
       const first = await answered(agreed, ...both(h * 0.001));
       await u.sees(salmiya);
       await free(first.id);

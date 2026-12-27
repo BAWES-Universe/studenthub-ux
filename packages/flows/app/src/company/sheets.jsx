@@ -1057,42 +1057,52 @@ export const onBill = ({ lines, parts, seen }, other) => {
         });
 };
 /* A draft from approved hours is for every store that is not billed yet. This looks again at the ones it leaves out: each must
-   still be on another bill, and that bill must still answer for all its hours. */
+   be on another bill that was sent, because a draft is owed by nobody and can be thrown away, and that bill must still answer
+   for all its hours. Gives back why not, and the bill it is about. */
 const leftOut = (i) => {
   for (const k of stKeys.filter((x) => ST[x].co === i.co && !storesOn(i).includes(x) && storeDue(x).k > 0)) {
-    const b = billedOn({ ...i, lines: ['hours ' + k] });
+    const b = billedOn({ ...i, lines: ['hours ' + k] }),
+      say = { s: nm(ST[k]), n: b?.no };
     if (!b)
-      return t('{s} is not on this bill, and not on another one either. Throw this draft away and make a new one.', {
-        s: nm(ST[k]),
-      });
+      return [
+        t('{s} is not on this bill, and not on another one either. Throw this draft away and make a new one.', say),
+      ];
     if (unlike(b, k))
-      return t(
-        '{s} is on bill {n} with other hours or another amount than approved. Throw this draft away and make a new one, and you will be asked.',
-        {
-          s: nm(ST[k]),
-          n: b.no,
-        },
-      );
+      return [
+        t(
+          '{s} is on bill {n} with other hours or another amount than approved. Throw this draft away and make a new one, and you will be asked.',
+          say,
+        ),
+        b,
+      ];
+    if (!wasSent(b))
+      return [
+        t(
+          '{s} is left out because it is on {n}, and that is still a draft. Send that one first. If it is wrong, throw both away and make a new one.',
+          say,
+        ),
+        b,
+      ];
   }
-  return '';
 };
-/* why a draft cannot be sent now, looked at again each time: things can change after it was made */
-const heldBack = (i, other) =>
-  (i.seen && hoursWait()) ||
-  (other
-    ? onBill(i, other)
-    : i.seen && hoursSeen(storesOn(i)) !== i.seen
-      ? t('The hours changed after this draft was made. Throw it away and make a new one.')
-      : (i.seen && leftOut(i)) ||
-        mayBe(i, true)
-          .slice(0, 1)
-          .map((x) =>
-            t('{a} may already be on bill {n}. Throw this draft away and make a new one, and you will be asked.', {
-              a: nm(ST[x.k]),
-              n: x.i.no,
-            }),
-          )[0] ||
-        '');
+/* why a draft cannot be sent now, and the bill it is about, looked at again each time: things can change after it was made */
+const heldBack = (i, other) => {
+  if (i.seen && hoursWait()) return [hoursWait()];
+  if (other) return [onBill(i, other), other];
+  if (i.seen && hoursSeen(storesOn(i)) !== i.seen)
+    return [t('The hours changed after this draft was made. Throw it away and make a new one.')];
+  const [x] = mayBe(i, true);
+  return (
+    (i.seen && leftOut(i)) ||
+    (x && [
+      t('{a} may already be on bill {n}. Throw this draft away and make a new one, and you will be asked.', {
+        a: nm(ST[x.k]),
+        n: x.i.no,
+      }),
+      x.i,
+    ])
+  );
+};
 SHEETS.bill = ({ a: id }) => {
   const i = INV.find((x) => x.id === id),
     s = invState(id),
@@ -1202,7 +1212,12 @@ SHEETS.bill = ({ a: id }) => {
       {apart.length > 0 && (
         <Sec h={t('Not on this bill')}>
           {apart.map(([k, b]) => (
-            <Li key={k} a={nm(ST[k])} b={t('Already on bill {n}', { n: b.no })} f={() => open('bill', b.id)} />
+            <Li
+              key={k}
+              a={nm(ST[k])}
+              b={t('Already on bill {n}', { n: b.no }) + C() + t(invState(b.id))}
+              f={() => open('bill', b.id)}
+            />
           ))}
         </Sec>
       )}
@@ -1220,7 +1235,7 @@ SHEETS.bill = ({ a: id }) => {
       </Sec>
       {held && (
         <Sec h={t('This bill cannot be sent yet')}>
-          <Li a={held} f={other ? () => open('bill', other.id) : undefined} />
+          <Li a={held[0]} f={held[1] && (() => open('bill', held[1].id))} />
         </Sec>
       )}
       <Go
