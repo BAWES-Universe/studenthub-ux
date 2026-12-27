@@ -45,7 +45,7 @@ import {
   shut,
   val,
 } from '../kit';
-import { CANS, CORE, INV, MGR, byDay, opts, word } from '../data/more';
+import { CANS, CORE, INV, MGR, byDay, opts, toCheck, word } from '../data/more';
 import { dayName } from '../worker/pages';
 import { MEET, dec } from '../worker/sheets';
 import { amount, readSheet, same } from '../sheet';
@@ -931,10 +931,54 @@ export const wasSent = (i) => !/Draft|Thrown/.test(invState(i.id));
 export const lastBill = (c) => INV.find((i) => i.co === c && wasSent(i));
 /* every bill and draft there is, without what was thrown away */
 export const allBills = () => INV.filter((i) => invState(i.id) !== 'Thrown away');
+/* A bill from approved hours needs hours that were approved: the month is checked and sent to finance. This says what is
+   still missing, or nothing. Other ways to bill do not wait for the hours. */
+export const hoursWait = () => {
+  const n = toCheck();
+  return S.prepared
+    ? ''
+    : S.sheet !== 'ready'
+      ? t("December's hours have not come in yet")
+      : n
+        ? n === 1
+          ? t("1 row of December's hours still has to be checked")
+          : t("{n} rows of December's hours still have to be checked", { n })
+        : t("December's hours are checked, but not sent to finance yet");
+};
+/* the exact hours and prices a company is billed for */
+const hoursRows = (c) => HOURS.filter((r) => ST[P[r.id].store].co === c);
+export const hoursSeen = (c) =>
+  hoursRows(c)
+    .map((r) => [r.id, r.h, r.bill].join(':'))
+    .join();
+/* the same hours are billed once: the bill they are on, if there is one */
+export const hoursBilled = (c, sent, but) =>
+  INV.find(
+    (i) =>
+      i.seen &&
+      i.co === c &&
+      i.id !== but &&
+      invState(i.id) !== 'Cancelled' &&
+      (sent ? wasSent(i) : invState(i.id) !== 'Thrown away'),
+  );
+/* why a draft from approved hours cannot be sent now. The hours can change after it was made. */
+const heldBack = (i) => {
+  if (!i.seen) return '';
+  const other = hoursBilled(i.co, true, i.id);
+  return (
+    hoursWait() ||
+    (other
+      ? t('These hours are already on bill {n}', { n: other.no })
+      : hoursSeen(i.co) !== i.seen
+        ? t('The hours changed after this draft was made. Throw it away and make a new one.')
+        : '')
+  );
+};
 SHEETS.bill = ({ a: id }) => {
   const i = INV.find((x) => x.id === id),
     s = invState(id),
     got = s === 'Paid' ? i.sum : i.got,
+    held = canEdit() && s === 'Draft' && heldBack(i),
     ks = stKeys.filter((k) => ST[k].co === i.co),
     /* a part keeps how to say itself, so it follows the language */
     parts = i.parts
@@ -985,11 +1029,17 @@ SHEETS.bill = ({ a: id }) => {
           hot={!/Draft|Canc|Thrown/.test(s) && i.sum > got}
         />
       </Sec>
+      {held && (
+        <Sec h={t('This bill cannot be sent yet')}>
+          <Li a={held} />
+        </Sec>
+      )}
       <Go
         x={[
+          held && hoursWait() && [t("Check the month's hours"), () => go('hours'), 'hot'],
           [t('Print or save as PDF'), () => print()],
           [t('Download as Excel'), () => save_(i.no, [['Part', 'KWD'], ...parts.map((p) => p.slice(0, 2))])],
-          canEdit() && s === 'Draft' && [t('Send the bill'), () => mark(id, 'sent', t('Bill sent')), 'hot'],
+          canEdit() && s === 'Draft' && !held && [t('Send the bill'), () => mark(id, 'sent', t('Bill sent')), 'hot'],
           canEdit() && s === 'Draft' && [t('Throw the draft away'), () => mark(id, 'tossed', t('Draft thrown away'))],
           canEdit() &&
             s === 'Thrown away' && [t('Keep it as a draft'), () => mark(id, undefined, t('Back to a draft'))],

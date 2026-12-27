@@ -613,6 +613,12 @@ await journey('Different hours for a missed shift reach the pay (pay)', { view: 
 });
 
 await journey('A bill is worked out from hours, never from an old bill (pay)', { view: 'moneyin' }, async (u) => {
+  /* nobody works at Marsa Market, so there is nothing to wait for either */
+  await u.press('Make a bill', 'main');
+  await u.press('Marsa Market');
+  await u.send();
+  await u.sees('has no approved hours in December');
+  await u.page.evaluate(() => sh.up({ stack: [], prepared: true }));
   await u.press('Make a bill', 'main');
   await u.press('Dana Fashion');
   await u.send();
@@ -739,6 +745,109 @@ for (const lang of ['en', 'ar'])
     if (!text.includes(`"${await no(third)}","2480","Cancelled"`) || list !== company + 1)
       throw new Error('a bill that was sent and cancelled is not in the statement');
   });
+
+for (const lang of ['en', 'ar'])
+  await journey(
+    `Hours are billed once, after they are checked and sent to finance (pay, ${lang})`,
+    { view: 'hours' },
+    async (u) => {
+      const word = (text, o) => u.page.evaluate(([x, y]) => sh.t(x, y), [text, o]),
+        state = (id) => u.page.evaluate((x) => sh.S.ok[x], id),
+        bills = () => u.page.evaluate(() => sh.INV.length),
+        close = () => u.page.evaluate(() => sh.up({ stack: [] })),
+        fill = async (how, company = 'dana') => {
+          await close();
+          await u.go('moneyin');
+          await u.open('newbill');
+          const name = await u.page.evaluate((c) => sh.CO[c].en, company);
+          await u.page.evaluate(
+            ([c, h]) => sh.up({ f: { ...sh.S.f, nb: { Company: c, 'How it is billed': h } } }),
+            [name, how],
+          );
+          await u.press(await word('Make the draft'), '.pane');
+        },
+        refused = async (says, how = 'From approved hours') => {
+          const was = await bills();
+          await fill(how);
+          if ((await bills()) !== was) throw new Error(`a bill was made although: ${says}`);
+          await u.sees(says);
+        },
+        cannotSend = async (id, says) => {
+          await close();
+          await u.open('bill', id);
+          await u.sees(says);
+          await u.gone(await word('Send the bill'));
+        },
+        made = async (how, company) => {
+          const was = await bills();
+          await fill(how, company);
+          if ((await bills()) !== was + 1) throw new Error('no draft was made');
+          return u.page.evaluate(() => sh.S.stack[0].a);
+        };
+      await u.page.evaluate((l) => sh.up({ lang: l }), lang);
+      await refused(await word("December's hours have not come in yet"));
+      await close();
+      await u.go('hours');
+      await u.press(await word('Load the December sample'), 'main');
+      await u.settle(2200);
+      const open6 = await word("{n} rows of December's hours still have to be checked", { n: 6 });
+      await refused(open6);
+      /* Dana Fashion is billed by the hour, so its contract waits for the same hours */
+      await refused(open6, 'As in the contract');
+      /* a fixed price does not wait for hours */
+      await made('Fixed price', 'seef');
+      await u.press(await word('Send the bill'));
+      await close();
+      await u.go('hours');
+      for (let i = 0; i < 6; i++) {
+        await u.page.keyboard.press('1');
+        await u.settle(700);
+      }
+      await refused(await word("December's hours are checked, but not sent to finance yet"));
+      const finance = async () => {
+        await close();
+        await u.go('hours');
+        await u.press(await word('Send to finance'), 'main');
+      };
+      await finance();
+      const first = await made('From approved hours');
+      await refused(await word('These hours are already on bill {n}', { n: 'DEMO-1118' }));
+      /* the month is taken back, and then hours change, after the draft was made */
+      await u.page.evaluate(() => sh.up({ prepared: false }));
+      await cannotSend(first, await word("December's hours are checked, but not sent to finance yet"));
+      await u.page.evaluate(() => {
+        const r = sh.HOURS.find((x) => sh.ST[sh.P[x.id].store].co === 'dana');
+        sh.setHours(r.id, r.h + 1);
+      });
+      await finance();
+      await cannotSend(
+        first,
+        await word('The hours changed after this draft was made. Throw it away and make a new one.'),
+      );
+      await u.press(await word('Throw the draft away'));
+      const second = await made('From approved hours'),
+        [sum, due] = await u.page.evaluate(
+          (x) => [
+            sh.INV.find((i) => i.id === x).sum,
+            sh.HOURS.reduce((a, r) => a + (sh.ST[sh.P[r.id].store].co === 'dana' ? r.h * r.bill : 0), 0),
+          ],
+          second,
+        );
+      if (Math.abs(sum - due) > 0.001) throw new Error('the bill is not for the approved hours');
+      await u.press(await word('Send the bill'));
+      if ((await state(second)) !== 'sent') throw new Error('approved hours could not be billed');
+      /* the company sees that bill, not a draft that still follows the hours */
+      await close();
+      await u.go('bills');
+      await u.sees('DEMO-1119, ' + (await word('Waiting for payment')));
+      await u.go('moneyin');
+      /* the old draft cannot come back and bill the same hours again */
+      await close();
+      await u.open('bill', first);
+      await u.press(await word('Keep it as a draft'));
+      await cannotSend(first, await word('These hours are already on bill {n}', { n: 'DEMO-1119' }));
+    },
+  );
 
 await journey(
   "Someone else's account is checked first, and whoever was not paid goes in a new file (pay)",

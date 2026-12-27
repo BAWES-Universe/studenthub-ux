@@ -75,6 +75,9 @@ import {
   SheetHelp,
   allBills,
   fromSheet,
+  hoursBilled,
+  hoursSeen,
+  hoursWait,
   invState,
   lastBill,
   newStores,
@@ -3250,7 +3253,7 @@ const draftOf = (v) => {
     how = v['How it is billed'] === HOW[0] ? agreed : v['How it is billed'],
     off = +v['Discount, KWD'] || 0,
     none = { no: t('{c} has no approved hours in {m}. Pick another way to bill.', { c: nm(CO[c]), m: t(v.Month) }) };
-  let parts;
+  let parts, seen;
   if (how === 'Fixed price') {
     if (!k.price) return { no: t('There is no fixed price in this contract.') };
     parts = [[() => t('Fixed price'), k.price, () => t('From the contract')]];
@@ -3269,7 +3272,12 @@ const draftOf = (v) => {
     if (sheet.no) return sheet;
     parts = sheet.rows;
   } else {
-    if (v.Month !== 'December') return none;
+    if (v.Month !== 'December' || !hoursSeen(c)) return none;
+    if (hoursWait())
+      return { no: hoursWait() + '. ' + t('This bill is made from hours that are checked and sent to finance.') };
+    const other = hoursBilled(c);
+    if (other) return { no: t('These hours are already on bill {n}', { n: other.no }) };
+    seen = hoursSeen(c);
     parts = stKeys
       .filter((s) => ST[s].co === c)
       .map((s) => {
@@ -3283,7 +3291,7 @@ const draftOf = (v) => {
   const sum = parts.reduce((a, x) => a + x[1], 0);
   if (off < 0 || off > sum) return { no: t('The discount is more than the bill') };
   if (off) parts.push([() => t('Discount'), -off]);
-  return { c, sum: sum - off, parts };
+  return { c, sum: sum - off, parts, seen };
 };
 SHEETS.newbill = () => (
   <>
@@ -3304,14 +3312,29 @@ SHEETS.newbill = () => (
       ]}
       check={(v) => draftOf(v).no}
       then={(v) => {
-        const { c, sum, parts } = draftOf(v),
+        const { c, sum, parts, seen } = draftOf(v),
           id = 'n' + INV.length;
-        INV.unshift({ id, co: c, m: v.Month, sum, parts, got: 0, draft: true, no: 'DEMO-' + (1112 + INV.length) });
+        INV.unshift({
+          id,
+          co: c,
+          m: v.Month,
+          sum,
+          parts,
+          seen,
+          got: 0,
+          draft: true,
+          no: 'DEMO-' + (1112 + INV.length),
+        });
         S.f.nb = undefined;
         S.text = {};
         S.stack = [{ n: 'bill', a: id, k: nextId() }];
       }}
     />
+    {hoursWait() && (
+      <Sec h={t('From approved hours')}>
+        <Li a={hoursWait()} b={t("Check the month's hours")} f={() => go('hours')} />
+      </Sec>
+    )}
     <SheetHelp cols={WORK} name="bill-sheet" rows={() => RATES('seef').map(([job, , bill]) => [job, 120, kwd(bill)])} />
   </>
 );

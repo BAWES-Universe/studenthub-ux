@@ -24,7 +24,8 @@ import {
 import { BOARD, CO, GROUPS, NEWCO, P, REQS, ST, TODAY } from './data/data';
 import { Bills, Coverage, Staffing, dayRows, mine } from './company/pages';
 import { AsBar, Companies, Costs, Desk, MoneyIn, Payout, QUEUE } from './team/sheets';
-import { Hours, People, Requests, toCheck } from './team/pages';
+import { Hours, People, Requests } from './team/pages';
+import { toCheck } from './data/more';
 import { EVERY, Every } from './every';
 import { Company } from './company/sheets';
 import { Lost, OffBar, Reports, Setup, Start } from './team/settings';

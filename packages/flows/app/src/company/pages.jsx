@@ -17,7 +17,7 @@ import {
   WEEK,
   stKeys,
 } from '../data/data';
-import { Approve, LogBody, inScope, newStores, toApprove } from './sheets';
+import { Approve, LogBody, hoursBilled, inScope, invState, newStores, toApprove } from './sheets';
 import { word } from '../data/more';
 import { clash, overlap } from '../worker/pages';
 import {
@@ -1296,7 +1296,17 @@ export const Bills = () => {
         }}
       >
         {['dana', 'burgan'].map((c, at_) => {
-          const ks = stKeys.filter((k) => ST[k].co === c && tot[k]);
+          const ks = stKeys.filter((k) => ST[k].co === c && tot[k]),
+            /* once the hours are on a bill that was sent, that bill is what the company owes, not the running hours */
+            sent = hoursBilled(c, true),
+            lines = sent
+              ? sent.parts.map((p) => p.map((x) => (typeof x === 'function' ? x() : x)))
+              : ks.map((k) => [
+                  nm(ST[k]),
+                  tot[k].b,
+                  t('{n} people, {h} hours', { n: tot[k].n, h: num(tot[k].h) }) +
+                    (tot[k].fix ? ', ' + t('{n} corrected', { n: tot[k].fix }) : ''),
+                ]);
           return (
             <section key={at_} className="bill">
               <CoLogo co={c} s={56} />
@@ -1306,36 +1316,22 @@ export const Bills = () => {
                   opacity: '.8',
                 }}
               >
-                {t('Draft bill')}
+                {sent ? sent.no + ', ' + t(invState(sent.id)) : t('Draft bill')}
               </p>
               <p className="tot num">
-                <Roll v={ks.reduce((a, k) => a + tot[k].b, 0)} />
+                <Roll v={lines.reduce((a, x) => a + x[1], 0)} />
               </p>
               <div className="lines">
-                {ks.map((k, at_) => (
+                {lines.map(([a, sum, b], at_) => (
                   <div key={at_}>
                     <span className="grow">
-                      <b>{nm(ST[k])}</b>
+                      <b>{a}</b>
                       <br />
-                      <span
-                        className="sm"
-                        style={{
-                          opacity: '.8',
-                        }}
-                      >
-                        {t('{n} people, {h} hours', {
-                          n: tot[k].n,
-                          h: num(tot[k].h),
-                        })}
-                        {tot[k].fix
-                          ? ', ' +
-                            t('{n} corrected', {
-                              n: tot[k].fix,
-                            })
-                          : ''}
+                      <span className="sm" style={{ opacity: '.8' }}>
+                        {b}
                       </span>
                     </span>
-                    <b className="num">{kwd(tot[k].b)}</b>
+                    <b className="num">{kwd(sum)}</b>
                   </div>
                 ))}
               </div>

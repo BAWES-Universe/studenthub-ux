@@ -33,7 +33,7 @@ import {
   up,
 } from '../ui';
 import { reqCo, reqMatches, share } from '../company/pages';
-import { around, setHours, word } from '../data/more';
+import { around, openIssues, setHours, toCheck, word } from '../data/more';
 import { Empty, open, said, Li } from '../kit';
 import { FOK, PayNav, PersonLinks, flOn } from './sheets';
 
@@ -685,9 +685,6 @@ export const KS = {
   shuwaikh: 'light-dark(#7ac2e4,#4c9fc6)',
 };
 export const ORDER = stKeys.flatMap((k) => HOURS.filter((r) => P[r.id].store === k));
-export const openIssues = () => ISSUES.filter((x) => !x.fixed);
-/* everything someone has to answer before the month can go to finance: questions about a row, and rows nobody could read */
-export const toCheck = () => openIssues().length + (S.unread?.length || 0);
 export const load = () => {
   up({
     sheet: 'reading',

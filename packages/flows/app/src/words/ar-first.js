@@ -381,4 +381,14 @@ Object.assign(AR, {
   'Thrown away': 'أُلغيت قبل الإرسال',
   'Keep it as a draft': 'إبقاؤها مسودة',
   'Back to a draft': 'عادت مسودة',
+  "December's hours have not come in yet": 'لم تصل ساعات ديسمبر بعد',
+  "1 row of December's hours still has to be checked": 'بقي صف واحد من ساعات ديسمبر للمراجعة',
+  "{n} rows of December's hours still have to be checked": 'الصفوف الباقية للمراجعة من ساعات ديسمبر: {n}',
+  "December's hours are checked, but not sent to finance yet": 'روجعت ساعات ديسمبر، لكنها لم تُرسل إلى المالية بعد',
+  'This bill is made from hours that are checked and sent to finance.':
+    'تُعد هذه الفاتورة من ساعات روجعت وأُرسلت إلى المالية.',
+  'These hours are already on bill {n}': 'هذه الساعات موجودة في الفاتورة {n}',
+  'The hours changed after this draft was made. Throw it away and make a new one.':
+    'تغيرت الساعات بعد إعداد هذه المسودة. تخلص منها وأعد إعدادها.',
+  'This bill cannot be sent yet': 'لا يمكن إرسال هذه الفاتورة بعد',
 });

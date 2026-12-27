@@ -1,4 +1,4 @@
-import { AREAS, CO, HOURS, MAHA, P, ROLES, SKILLS, ST, UNIS, rng } from './data';
+import { AREAS, CO, HOURS, ISSUES, MAHA, P, ROLES, SKILLS, ST, UNIS, rng } from './data';
 import { S, ar, t } from '../ui';
 
 /* More made-up records: the depth behind every person, company and payment. */
@@ -416,6 +416,9 @@ export const blend = (id, old, now, day) => {
   const [a, b] = around(id, day);
   return a + b ? (a * old + b * now) / (a + b) : now;
 };
+export const openIssues = () => ISSUES.filter((x) => !x.fixed);
+/* everything someone has to answer before the month can go to finance: questions about a row, and rows nobody could read */
+export const toCheck = () => openIssues().length + (S.unread?.length || 0);
 /* every change of hours goes through here, so the pay follows. day: the day of the month the change is about, when it is known. */
 export const setHours = (id, h, day) => {
   const r = HOURS[id],
