@@ -48,7 +48,7 @@ import {
 import { CANS, CORE, INV, MGR, byDay, cameIn, opts, toCheck, word } from '../data/more';
 import { dayName } from '../worker/pages';
 import { MEET, dec } from '../worker/sheets';
-import { amount, readSheet, same } from '../sheet';
+import { amount, plain, readSheet, same } from '../sheet';
 import { EX, aStore, isGap, mine } from './pages';
 
 /* ---------- the company: approving hours, people, stores, managers, contracts, bills ---------- */
@@ -487,7 +487,7 @@ const taken = (name, co, k) =>
     (x) =>
       x !== k &&
       (ST[x].co === co || (CO[co].group && CO[ST[x].co].group === CO[co].group)) &&
-      [ST[x].en, ST[x].ar].some((w) => same(w, name)),
+      [ST[x].en, ST[x].ar].some((w) => plain(w) === plain(name)),
   );
 /* what the form says about a store is what every page shows */
 const keepStore = (k) => {
@@ -986,11 +986,32 @@ export const sameLine = (a, b) => {
   return a === b || (!!x?.[2] && b === 'sheet ' + x[2]) || (!!y?.[2] && a === 'sheet ' + y[2]);
 };
 const onBoth = (a, b) => !!a && !!b && a.some((x) => b.some((y) => sameLine(x, y)));
+/* Work that was billed under a name a store has or had, before or after it had it, may be that store's hours or not. Nobody can
+   tell from the bill, and a sent bill is never rewritten, so what a person says about it is kept beside it, in S.said. */
+const storesIn = (lines) => (lines || []).flatMap((l) => /^hours (\S+)/.exec(l)?.[1] || []);
+const saidSame = (id, lines) => !!id && storesIn(lines).some((k) => S.said?.[id + ' ' + k] === 'same');
+export const mayBe = ({ co, m, lines, id }, sent) => {
+  const pairs = (stores, work, i) =>
+    storesIn(stores)
+      .filter((k) => ST[k] && i.id && !S.said?.[i.id + ' ' + k])
+      .flatMap((k) => {
+        const w = storeNames(k).find((x) => work?.includes('sheet ' + plain(x)));
+        return w ? [{ k, w, i }] : [];
+      });
+  return INV.filter(
+    (i) =>
+      i.co === co &&
+      i.m === m &&
+      i.id !== id &&
+      invState(i.id) !== 'Cancelled' &&
+      (sent ? wasSent(i) : invState(i.id) !== 'Thrown away'),
+  ).flatMap((i) => [...pairs(lines, i.lines, i), ...pairs(i.lines, lines, { id }).map((x) => ({ ...x, i }))]);
+};
 const storesOn = (i) => stKeys.filter((k) => i.lines.includes('hours ' + k));
 export const billedOn = ({ co, m, lines, id }, sent) =>
   INV.find(
     (i) =>
-      onBoth(i.lines, lines) &&
+      (onBoth(i.lines, lines) || saidSame(i.id, lines) || saidSame(id, i.lines)) &&
       i.co === co &&
       i.m === m &&
       i.id !== id &&
@@ -1016,7 +1037,14 @@ const heldBack = (i, other) =>
     ? onBill(i, other)
     : i.seen && hoursSeen(storesOn(i)) !== i.seen
       ? t('The hours changed after this draft was made. Throw it away and make a new one.')
-      : '');
+      : mayBe(i, true)
+          .slice(0, 1)
+          .map((x) =>
+            t('{a} may already be on bill {n}. Throw this draft away and make a new one, and you will be asked.', {
+              a: nm(ST[x.k]),
+              n: x.i.no,
+            }),
+          )[0] || '');
 SHEETS.bill = ({ a: id }) => {
   const i = INV.find((x) => x.id === id),
     s = invState(id),
@@ -1074,6 +1102,28 @@ SHEETS.bill = ({ a: id }) => {
           <Li key={at_} a={p[0]} b={p[2]} end={kwd(p[1])} />
         ))}
       </Sec>
+      {canEdit() &&
+        Object.entries(S.said || {})
+          .filter(([x, y]) => y && x.split(' ')[0] === id)
+          .map(([x, y]) => {
+            const s = nm(ST[x.split(' ')[1]]),
+              was = S.said;
+            return (
+              <Sec key={x} h={t('What you said about this bill')}>
+                <Li
+                  a={y === 'same' ? t("It has {s}'s hours", { s }) : t("It is other work, not {s}'s hours", { s })}
+                  b={t('Press to take this back. You will be asked again.')}
+                  f={() =>
+                    doit(
+                      () => (S.said = { ...was, [x]: undefined }),
+                      () => (S.said = was),
+                      t('Taken back'),
+                    )
+                  }
+                />
+              </Sec>
+            );
+          })}
       {apart.length > 0 && (
         <Sec h={t('Not on this bill')}>
           {apart.map(([k, b]) => (

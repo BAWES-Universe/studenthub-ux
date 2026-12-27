@@ -392,6 +392,21 @@ Object.assign(AR, {
   'Another store already has this name': 'يوجد فرع آخر بهذا الاسم',
   'Say which store each of these rows is for, then make the draft.': 'حدد الفرع لكل صف من هذه الصفوف، ثم أنشئ المسودة.',
   'Row {n}: {a}, {h}': 'الصف {n}: {a}، {h}',
+  'Row {n}: {a} is a store of {c}. If this is other work, give it another name in the sheet.':
+    'الصف {n}: {a} فرع لشركة {c}. إن كان هذا عملًا آخر، فأعطه اسمًا آخر في الملف.',
+  'Row {n}: {a} is how a contract is billed, not work. Pick it under "How it is billed" if the contract has it, or give other work another name.':
+    'الصف {n}: {a} طريقة حساب في العقد وليست عملًا. اخترها من "طريقة الحساب" إن كانت في العقد، أو أعط العمل الآخر اسمًا آخر.',
+  'Bill {n} already has work called {a}. Is it the hours of the store {s}?':
+    'الفاتورة {n} فيها عمل باسم {a}. هل هو ساعات فرع {s}؟',
+  'Yes, the same hours': 'نعم، الساعات نفسها',
+  'No, that was other work': 'لا، كان عملًا آخر',
+  '{a} may already be on bill {n}. Throw this draft away and make a new one, and you will be asked.':
+    'قد يكون {a} موجودًا في الفاتورة {n}. تخلص من هذه المسودة وأنشئ مسودة جديدة، وسنسألك عن ذلك.',
+  'What you said about this bill': 'ما قلته عن هذه الفاتورة',
+  "It has {s}'s hours": 'فيها ساعات {s}',
+  "It is other work, not {s}'s hours": 'عمل آخر، وليست ساعات {s}',
+  'Press to take this back. You will be asked again.': 'اضغط للتراجع عن هذا. وسنسألك مرة أخرى.',
+  'Taken back': 'تم التراجع',
   'was called {a}': 'كان اسمه {a}',
   'In the sheet: {a}': 'في الملف: {a}',
   'No store, it is other work': 'ليس فرعًا، بل عمل آخر',

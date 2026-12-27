@@ -1092,7 +1092,16 @@ for (const lang of ['en', 'ar'])
         })
       ).trim();
       await refused(twice, excel, `${salmiya},10,5\n${other},4,6`);
-      await refused(twice, excel, `${salmiya},10,5\n${await word('From approved hours')},4,5`);
+      await refused(
+        (
+          await word(
+            'Row {n}: {a} is how a contract is billed, not work. Pick it under "How it is billed" if the contract has it, or give other work another name.',
+            { n: 3, a: '' },
+          )
+        ).split(':')[0],
+        excel,
+        `${salmiya},10,5\n${await word('From approved hours')},4,5`,
+      );
       /* one store is sent: the others stay on the company's page, and can still be billed */
       const one = await make(excel, `${salmiya},10,5`);
       await press(one.id, 'Send the bill');
@@ -1285,6 +1294,122 @@ for (const lang of ['en', 'ar'])
       const work = await make('Marina,6,5');
       await name('avenues', 'Marina');
       await refused(work.no, 'Marina,6,5');
+      /* under the store's older name nobody can tell if that work was its hours: it is asked, and the answer can be taken back */
+      const avenues = await u.page.evaluate((l) => (l === 'ar' ? 'الأفنيوز' : 'The Avenues'), lang),
+        is = await word('Bill {n} already has work called {a}. Is it the hours of the store {s}?', {
+          n: work.no,
+          a: '\u2068Marina\u2069',
+          s: 'Marina',
+        });
+      await refused(is, `${avenues},6,5`);
+      await u.press(await word('Yes, the same hours'), '.pane .err');
+      await u.sees(work.no);
+      await u.gone(await word('Send the bill'));
+      await refused(work.no, `${avenues},6,5`);
+      await close();
+      await u.open('bill', work.id);
+      await u.sees(await word("It has {s}'s hours", { s: 'Marina' }));
+      await u.page
+        .locator('.pane button')
+        .filter({ hasText: await word('Press to take this back. You will be asked again.') })
+        .click();
+      await u.settle();
+      await refused(is, `${avenues},6,5`);
+      const n = await bills();
+      await u.press(await word('No, that was other work'), '.pane .err');
+      if ((await bills()) !== n + 1) throw new Error('the store cannot be billed beside other work of that name');
+      const lines = await u.page.evaluate((id) => sh.INV.find((x) => x.id === id).lines.join(), work.id);
+      if (lines !== 'sheet marina') throw new Error('a sent bill was rewritten: ' + lines);
+    },
+  );
+
+for (const lang of ['en', 'ar'])
+  await journey(
+    `Hours are not billed twice under another word for them (pay, ${lang})`,
+    { view: 'moneyin' },
+    async (u) => {
+      const word = (text, o) => u.page.evaluate(([x, y]) => sh.t(x, y), [text, o]),
+        bills = () => u.page.evaluate(() => sh.INV.length),
+        bring = async (row, pick) => {
+          await u.page.evaluate(() => sh.up({ stack: [] }));
+          await u.go('moneyin');
+          await u.page.evaluate(() =>
+            sh.up({ f: { ...sh.S.f, nb: { Company: sh.CO.dana.en, 'How it is billed': 'From an Excel sheet' } } }),
+          );
+          await u.open('newbill');
+          await bringSheet(u, `Work,Hours,Rate\n${row}`);
+          if (!pick) return;
+          await u.page
+            .locator('.pane .err [role=group] button')
+            .filter({ hasText: new RegExp('^' + pick) })
+            .click();
+          await u.send();
+        },
+        make = async (row, pick) => {
+          const was = await bills();
+          await bring(row, pick);
+          if ((await bills()) !== was + 1) throw new Error(`no draft was made for ${row}`);
+          await u.press(await word('Send the bill'));
+          return u.page.evaluate(() => sh.INV[0].no);
+        },
+        refused = async (says, row, pick) => {
+          const was = await bills();
+          await bring(row, pick);
+          if ((await bills()) !== was) throw new Error(`${JSON.stringify(row)} was billed, not refused with ${says}`);
+          await u.sees(says);
+        };
+      await u.page.evaluate((l) => sh.up({ lang: l }), lang);
+      const [salmiya, avenues, sharq] = await u.page.evaluate(
+          (l) => ['salmiya', 'avenues', 'sharq'].map((k) => sh.ST[k][l]),
+          lang,
+        ),
+        other = await word('No store, it is other work'),
+        first = await make(`${salmiya},10,5`);
+      /* the same name as people and programs write it: capitals, a full stop, letters nobody sees, wide letters, Arabic letters */
+      for (const name of [
+        'SALMIYA.',
+        '\u200fSalmiya\u200e',
+        '\uff33almiya',
+        'السالميه',
+        'الســالميّة',
+        '\u202bالسالمية\u202c',
+        'السالمىة',
+        'Sal\u200bmiya',
+        'Sal\u00a0miya',
+        'السا\u2009لمية',
+      ])
+        await refused(first, `${name},10,5`);
+      /* a job of the contract, or a person who works there: their hours are a store's approved hours, unless it is other work */
+      for (const job of ['Cashier', 'كاشير']) {
+        await refused(await word('Say which store each of these rows is for, then make the draft.'), `${job},4,5`);
+        await refused(first, `${job},4,5`, salmiya);
+      }
+      const jobs = await make('Cashier,4,5', sharq);
+      await refused(jobs, `${sharq},4,5`);
+      await refused(jobs, 'كاشير,4,5', other);
+      const person = await u.page.evaluate(
+          () =>
+            sh.P.find(
+              (p) => p.store === 'avenues' && sh.HOURS[p.id]?.h && sh.P.filter((x) => x.en === p.en).length === 1,
+            ).en,
+        ),
+        hers = await make(`${person},4,5`, avenues);
+      await refused(hers, `${avenues},4,5`);
+      /* what was other work once is not a store's hours the next time */
+      const party = await make(`Party at ${sharq},3,6`, other);
+      await refused(party, `PARTY at ${sharq},3,6`, other);
+      /* a store of another company, and the row as Excel counts it, with the empty ones */
+      const [city, owner] = await u.page.evaluate((l) => [sh.ST.city[l], sh.CO.burgan[l]], lang);
+      await refused(owner, `Setup,2,5\n,,\n${city},10,5`);
+      await u.sees(await word('Row {n}: {a}, {h}', { n: 4, a: '', h: '' }).then((x) => x.split(':')[0]));
+      await make('Setup,2,5');
+      /* the name of a way to bill is not work, for a company whose contract does not have it */
+      for (const name of ['Fixed price', 'سعر ثابت', 'By the month', '6 people']) await refused(name, `${name},10,5`);
+      await refused('DEMO-11', 'By the hour,10,5');
+      /* a name with a letter wrong is asked about */
+      for (const name of ['Salmya', 'السلمية', 'Cashir'])
+        await refused(await word('Say which store each of these rows is for, then make the draft.'), `${name},10,5`);
+      await refused(first, 'Salmya,10,5', salmiya);
     },
   );
 

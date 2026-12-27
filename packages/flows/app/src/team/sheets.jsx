@@ -86,7 +86,7 @@ import {
 import { PASTD, dayName } from '../worker/pages';
 import { PersonMore, search } from './pages';
 import { HEAD, readReply, toAccount } from './reply';
-import { amount, readSheet, same } from '../sheet';
+import { amount, close, plain, readSheet, same, words } from '../sheet';
 import { reqCo, sendBrief, side } from '../company/pages';
 import {
   RATES,
@@ -100,6 +100,7 @@ import {
   lastBill,
   newStores,
   onBill,
+  mayBe,
   sameLine,
   storeNames,
   owes,
@@ -3337,36 +3338,47 @@ SHEETS.stmt = () => (
   </>
 );
 const WORK = { what: ['Work', 'العمل'], h: ['Hours', 'الساعات'], rate: ['Rate', 'سعر الساعة'] };
-/* one kind of work, however a sheet writes its name: spaces, capitals, English or Arabic */
-const plain = (w) => w.normalize('NFKC').trim().replace(/\s+/g, ' ').toLowerCase();
 /* what the contract already charges for, under the names our own bills give it. In a sheet it is still that same charge. */
 const inContract = (x, c) => {
   const called = (...names) => names.flatMap(inBoth).some((w) => plain(w) === plain(x));
   return called('Fixed price')
     ? 'fixed'
     : called('By the month') ||
-        inBoth('{n} people').some((w) => new RegExp('^' + w.replace('{n}', '\\d+') + '$').test(plain(x)))
+        inBoth('{n} people').some((w) =>
+          new RegExp('^' + plain(w.replace('{n}', '0')).replace('0', '\\d+') + '$').test(plain(x)),
+        )
       ? 'month'
-      : called('From approved hours')
+      : called('From approved hours', 'By the hour')
         ? 'hours'
         : '';
 };
 /* The stores a row can be for. One store with exactly this name, now or before it was renamed, is that store. When two stores
-   had the name, or the row only has a store's name in it, nobody but the person who brings the sheet can tell. */
+   had the name, or the row only has a store's name in it, or it names a job or a person whose approved hours a store already
+   has, nobody but the person who brings the sheet can tell. */
 const bare = (w) =>
-  ` ${plain(w)
-    .split(/[^\p{L}\p{N}]+/u)
+  ` ${words(w)
+    .split(' ')
     .map((x) => x.replace(/^ال(?=..)/, ''))
     .filter((x) => x && x !== 'the')
     .join(' ')} `;
 const storesFor = (x, c) => {
   const all = stKeys.filter((k) => ST[k].co === c),
-    exact = all.filter((k) => storeNames(k).some((w) => plain(w) === plain(x)));
+    is = (...names) => names.some((w) => plain(w) === plain(x)),
+    named = (k) => is(...storeNames(k)),
+    exact = all.filter(named),
+    works = P.filter((p) => all.includes(p.store) && HOURS[p.id]?.h && is(p.en, p.ar)).map((p) => p.store);
   return exact.length
     ? { stores: exact, sure: exact.length === 1 }
     : {
-        stores: all.filter((k) => storeNames(k).some((w) => bare(w).trim() && bare(x).includes(bare(w)))),
+        stores: RATES(c).some(([job]) => [job, ROLES[job] || job].some((w) => close(w, x)))
+          ? all
+          : works.length
+            ? [...new Set(works)]
+            : all.filter((k) =>
+                storeNames(k).some((w) => close(w, x) || (bare(w).trim() && bare(x).includes(bare(w)))),
+              ),
         other: true,
+        elsewhere: stKeys.find((k) => ST[k].co !== c && named(k)),
       };
 };
 /* what was answered about the rows of this sheet for this company, and nothing older */
@@ -3418,6 +3430,35 @@ const Which = ({ rows, c, no }) => {
       ))}
     </>
   );
+};
+/* a bill that was made before has work under a name of this store: one answer for each, kept beside that bill */
+const Settle = ({ rows }) => {
+  const say = (e, x, y) => {
+    S.said = { ...S.said, [x.i.id + ' ' + x.k]: y };
+    e.currentTarget.form.requestSubmit();
+  };
+  return rows.map((x) => (
+    <span key={x.i.id + x.k} role="group" aria-labelledby={'said' + x.i.id + x.k} style={{ display: 'block' }}>
+      <span id={'said' + x.i.id + x.k}>
+        {t('Bill {n} already has work called {a}. Is it the hours of the store {s}?', {
+          n: x.i.no,
+          a: apart(x.w),
+          s: nm(ST[x.k]),
+        })}
+      </span>{' '}
+      <button type="button" className="link" onClick={() => open('bill', x.i.id)}>
+        {t('Open it')}
+      </button>
+      <span className="chips" style={{ margin: '8px 0 14px' }}>
+        <button type="button" className="btn small pale" onClick={(e) => say(e, x, 'same')}>
+          {t('Yes, the same hours')}
+        </button>
+        <button type="button" className="btn small pale" onClick={(e) => say(e, x, 'other')}>
+          {t('No, that was other work')}
+        </button>
+      </span>
+    </span>
+  ));
 };
 const workOf = (x) => {
   const known = [ROLES, SKILLS, ...Object.values(L10)]
@@ -3476,9 +3517,26 @@ const draftOf = (v) => {
     if (sheet.no) return sheet;
     const known = sheet.rows.map((r) => {
       const line = inContract(r[3], c),
-        { stores, sure, other } = line ? { stores: [] } : storesFor(r[3], c);
-      return { r, n: r[4], line, stores, sure, other, pick: sure ? stores[0] : picks(c)[r[4]] };
+        { stores, sure, other, elsewhere } = line ? { stores: [] } : storesFor(r[3], c);
+      return { r, n: r[4], line, stores, sure, other, elsewhere, pick: sure ? stores[0] : picks(c)[r[4]] };
     });
+    const charge = known.find((x) => x.line && !billedOn({ co: c, m: v.Month, lines: [x.line] }));
+    if (charge)
+      return {
+        no: t(
+          'Row {n}: {a} is how a contract is billed, not work. Pick it under "How it is billed" if the contract has it, or give other work another name.',
+          { n: charge.n, a: apart(charge.r[3]) },
+        ),
+      };
+    const wrong = known.find((x) => !x.stores.length && x.elsewhere);
+    if (wrong)
+      return {
+        no: t('Row {n}: {a} is a store of {c}. If this is other work, give it another name in the sheet.', {
+          n: wrong.n,
+          a: apart(wrong.r[3]),
+          c: nm(CO[ST[wrong.elsewhere].co]),
+        }),
+      };
     asked = known.filter((x) => x.stores.length && !x.sure);
     if (asked.some((x) => !x.pick)) return { no: which() };
     parts = known.map(({ r, line, stores, pick: k }) =>
@@ -3541,6 +3599,8 @@ const draftOf = (v) => {
         </>,
       ),
     };
+  const unsure = mayBe({ co: c, m: v.Month, lines });
+  if (unsure.length) return { no: which(<Settle rows={unsure} />) };
   const sum = +parts.reduce((a, x) => a + x[1], 0).toFixed(3);
   if (off > sum) return { no: t('The discount is more than the bill') };
   if (off) parts.push([() => t('Discount'), -off]);
