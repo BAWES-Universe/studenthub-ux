@@ -43,9 +43,16 @@ assemble_slot() {
   rm -rf "$stage/storybook"
   mkdir -p "$stage/storybook"
   cp -R "$storybook"/. "$stage/storybook"/
+  if [ -f "$stage/preview-provenance.txt" ] && [ -f "$stage/storybook/preview-provenance.txt" ]; then
+    cmp "$stage/preview-provenance.txt" "$stage/storybook/preview-provenance.txt"
+  fi
   if [ -n "$revision" ]; then
     printf '%s\n' "$revision" > "$stage/preview-revision.txt"
     cp "$stage/preview-revision.txt" "$stage/storybook/preview-revision.txt"
+    if [ -f "$stage/preview-provenance.txt" ]; then
+      grep -qx "build=${revision}" "$stage/preview-provenance.txt"
+      cp "$stage/preview-provenance.txt" "$stage/storybook/preview-provenance.txt"
+    fi
   fi
 }
 
