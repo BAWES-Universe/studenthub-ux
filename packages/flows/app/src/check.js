@@ -7,6 +7,8 @@ import { EVERY, OUT } from './every';
 import { FIRST } from './first/pages';
 import { readReply } from './team/reply';
 import { readSheet } from './sheet';
+import { basisOf, heldBack, storeNames } from './company/sheets';
+import { draftOf, makeDraft } from './team/sheets';
 
 export const expose = () => {
   window.sh = {
@@ -19,6 +21,7 @@ export const expose = () => {
     setHours: more.setHours,
     readReply,
     readSheet,
+    bills: { basisOf, draftOf, heldBack, makeDraft, storeNames },
     EVERY,
     OUT,
     FIRST,

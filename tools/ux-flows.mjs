@@ -1346,6 +1346,184 @@ for (const lang of ['en', 'ar'])
     },
   );
 
+/* Nobody can think of every order in which bills are drafted, sent, thrown away, cancelled and argued about. This tries
+   thousands of them, and says what must be true whatever happened. It counts for itself and does not ask the app. */
+await journey('No order of drafts, bills and answers bills a store twice or forgets one (pay)', {}, async (u) => {
+  const said = await u.page.evaluate(() => {
+    const { INV, S, ST, HOURS, P, CO } = sh,
+      { basisOf, draftOf, heldBack, makeDraft } = sh.bills,
+      stores = ['salmiya', 'avenues', 'sharq'],
+      start = INV.length,
+      rows = HOURS.map((r) => ({ ...r })),
+      keep = { ok: S.ok, said: S.said, names: ST.avenues.names };
+    let seed = 1;
+    const rnd = () => ((seed = (seed * 16807) % 2147483647) - 1) / 2147483646,
+      pick = (xs) => xs[Math.floor(rnd() * xs.length)],
+      due = (k) => {
+        const mine = HOURS.filter((r) => P[r.id].store === k);
+        return [+mine.reduce((a, r) => a + r.h, 0).toFixed(2), +mine.reduce((a, r) => a + r.h * r.bill, 0).toFixed(3)];
+      },
+      live = (i) => ['sent', 'paid'].includes(S.ok[i.id]),
+      drafts = () => mine().filter((i) => !S.ok[i.id]),
+      mine = () => INV.slice(0, INV.length - start),
+      /* the lines of a bill that are this store's hours, as anybody reading the bill would say */
+      has = (i, k) =>
+        i.parts.filter(
+          (p) =>
+            new RegExp(`^hours ${k}( |$)`).test(p[3] || '') ||
+            (k === 'avenues' && p[3] === 'sheet marina' && S.said?.[i.id + ' avenues'] === 'same'),
+        ),
+      on = (k) => mine().filter((i) => live(i) && has(i, k).length),
+      form = (how, text) => {
+        S.text = { nb: text };
+        S.pick = undefined;
+        return { Company: CO.dana.en, Month: 'December', 'How it is billed': how, 'Excel sheet': text && 'a.csv' };
+      },
+      /* answers what the form asks, and only that: why a store is left out, or what older work was */
+      answer = (v) => {
+        for (let n = 0; n < 9 && draftOf(v).no?.props?.rows; n++)
+          for (const x of draftOf(v).no.props.rows)
+            S.said = {
+              ...S.said,
+              ...(x.due
+                ? {
+                    [`${x.i.id} ${x.k} whole`]: {
+                      basis: basisOf(x.i, x.k),
+                      why: 'x',
+                      by: sh.MAHA,
+                      is: x.is,
+                      due: due(x.k),
+                    },
+                  }
+                : { [x.i.id + ' ' + x.k]: pick(['same', 'other']) }),
+            };
+      },
+      hoursBill = () => {
+        const v = form('From approved hours');
+        if (rnd() < 0.7) answer(v);
+        if (!draftOf(v).no) makeDraft(v);
+      },
+      count = { made: 0, sent: 0, held: 0, rest: 0 },
+      acts = {
+        hours: hoursBill,
+        sheet: () => {
+          const line = (k) => {
+              const [h, sum] = due(k);
+              return `${ST[k].en},${pick([h, 10])},${pick([0.001, 5, (sum / h).toFixed(3)])}`;
+            },
+            v = form(
+              'From an Excel sheet',
+              'Work,Hours,Rate\n' +
+                pick([line(pick(stores)), stores.slice(1).map(line).join('\n'), 'Marina,6,5', 'Setup,2,5']),
+            );
+          if (rnd() < 0.5) answer(v);
+          if (!draftOf(v).no) makeDraft(v);
+        },
+        send: () => {
+          const i = pick(drafts());
+          if (!i) return;
+          if (heldBack(i)) return count.held++;
+          S.ok = { ...S.ok, [i.id]: 'sent' };
+          i.was = JSON.stringify([i.sum, i.lines, i.parts.map((p) => p[1])]);
+          count.sent++;
+          if (!i.seen) return;
+          for (const k of stores.filter((x) => !has(i, x).length && due(x)[1] > 0)) {
+            count.rest++;
+            const [other] = on(k);
+            if (!other) return `a bill was sent without ${k}, and no sent bill has it`;
+            const ps = has(other, k),
+              is = [+ps.reduce((a, p) => a + p[4], 0).toFixed(2), +ps.reduce((a, p) => a + p[1], 0).toFixed(3)],
+              why = S.said?.[`${other.id} ${k} whole`];
+            if (is.join() !== due(k).join() && why?.due.join() !== due(k).join())
+              return `a bill was sent without ${k}: ${is} is billed, ${due(k)} was approved, and nobody said why`;
+          }
+        },
+        toss: () => drafts().length && (S.ok = { ...S.ok, [pick(drafts()).id]: 'tossed' }),
+        back: () => {
+          const i = pick(mine().filter((x) => S.ok[x.id] === 'tossed'));
+          if (i) S.ok = { ...S.ok, [i.id]: undefined };
+        },
+        cancel: () => {
+          const i = pick(mine().filter(live));
+          if (i) S.ok = { ...S.ok, [i.id]: 'cancel' };
+        },
+        unsay: () => {
+          const k = pick(Object.keys(S.said || {}));
+          if (k) S.said = { ...S.said, [k]: undefined };
+        },
+        change: () => {
+          const r = pick(HOURS.filter((x) => stores.includes(P[x.id].store)));
+          if (rnd() < 0.5) r.h = +(r.h + 1).toFixed(2);
+          else r.bill = +(r.bill + 0.5).toFixed(3);
+        },
+        name: () => (ST.avenues.names = [ST.avenues.en, 'Marina']),
+      },
+      often = [
+        'hours',
+        'hours',
+        'sheet',
+        'sheet',
+        'send',
+        'send',
+        'send',
+        'toss',
+        'back',
+        'cancel',
+        'unsay',
+        'change',
+        'name',
+      ];
+    let bad = '';
+    sh.S.sheet = 'ready';
+    sh.S.prepared = true;
+    for (let run = 0; run < 1500 && !bad; run++) {
+      seed = run + 1;
+      for (let i = 0; i < 5; i++) rnd();
+      INV.splice(0, INV.length - start);
+      S.ok = { ...keep.ok };
+      S.said = undefined;
+      ST.avenues.names = keep.names;
+      HOURS.forEach((r, n) => Object.assign(r, rows[n]));
+      const did = [];
+      for (let step = 0; step < 30 && !bad; step++) {
+        const act = pick(often),
+          made = INV.length;
+        did.push(act);
+        bad = typeof (bad = acts[act]()) === 'string' ? bad : '';
+        count.made += INV.length - made;
+        for (const k of stores) if (on(k).length > 1) bad = `${k} is on ${on(k).length} sent bills`;
+        for (const i of mine().filter((x) => x.was))
+          if (i.was !== JSON.stringify([i.sum, i.lines, i.parts.map((p) => p[1])])) bad = 'a sent bill changed';
+      }
+      /* there is always a way on: with no drafts left and every question answered, what is not billed yet can be */
+      if (!bad) {
+        for (const i of drafts()) S.ok = { ...S.ok, [i.id]: 'tossed' };
+        const v = form('From approved hours');
+        answer(v);
+        const open = stores.filter((k) => !on(k).length);
+        if (open.length) {
+          if (draftOf(v).no) bad = `${open} cannot be billed any more`;
+          else {
+            makeDraft(v);
+            const [i] = INV;
+            if (heldBack(i)) bad = `the bill for ${open} can never be sent`;
+            else if (open.some((k) => !has(i, k).length)) bad = `the last bill forgets one of ${open}`;
+          }
+        }
+      }
+      if (bad) bad = `run ${run}: ${bad}, after ${did.join(', ')}`;
+    }
+    INV.splice(0, INV.length - start);
+    HOURS.forEach((r, n) => Object.assign(r, rows[n]));
+    Object.assign(S, { ok: keep.ok, said: keep.said, text: {}, pick: undefined });
+    ST.avenues.names = keep.names;
+    return { bad, count };
+  });
+  if (said.bad) throw new Error(said.bad);
+  /* the orders tried must be ones where something could go wrong */
+  for (const [what, n] of Object.entries(said.count)) if (n < 200) throw new Error(`only ${n} ${what}`);
+});
+
 for (const lang of ['en', 'ar'])
   await journey(
     `A store that gets another name is still the same store on a bill (pay, ${lang})`,

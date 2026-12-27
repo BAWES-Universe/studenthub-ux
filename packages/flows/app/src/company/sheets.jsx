@@ -1033,7 +1033,9 @@ export const mayBe = ({ co, m, lines, id }, sent) => {
       (sent ? wasSent(i) : invState(i.id) !== 'Thrown away'),
   ).flatMap((i) => [...pairs(lines, i.lines, i), ...pairs(i.lines, lines, { id }).map((x) => ({ ...x, i }))]);
 };
-const storesOn = (i) => stKeys.filter((k) => i.lines.includes('hours ' + k));
+/* the stores whose approved hours a bill is made from, or every store it has a line for */
+const storesOn = (i, any) =>
+  stKeys.filter((k) => (any ? storesIn(i.lines).includes(k) && i.m === 'December' : i.lines.includes('hours ' + k)));
 export const billedOn = ({ co, m, lines, id }, sent) =>
   INV.find(
     (i) =>
@@ -1086,7 +1088,7 @@ const leftOut = (i) => {
   }
 };
 /* why a draft cannot be sent now, and the bill it is about, looked at again each time: things can change after it was made */
-const heldBack = (i, other) => {
+export const heldBack = (i, other = billedOn(i, true)) => {
   if (i.seen && hoursWait()) return [hoursWait()];
   if (other) return [onBill(i, other), other];
   if (i.seen && hoursSeen(storesOn(i)) !== i.seen)
@@ -1209,6 +1211,20 @@ SHEETS.bill = ({ a: id }) => {
               </Sec>
             );
           })}
+      {canEdit() &&
+        s === 'Draft' &&
+        !i.seen &&
+        !hoursWait() &&
+        storesOn(i, true)
+          .filter((k) => unlike(i, k))
+          .map((k) => (
+            <Sec key={k} h={t('Not what was approved')}>
+              <Li
+                a={nm(ST[k])}
+                b={t('Approved are {c} hours for {d} KWD.', { c: num(storeDue(k).h), d: kwd(storeDue(k).k) })}
+              />
+            </Sec>
+          ))}
       {apart.length > 0 && (
         <Sec h={t('Not on this bill')}>
           {apart.map(([k, b]) => (

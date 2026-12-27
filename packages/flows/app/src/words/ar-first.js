@@ -411,6 +411,8 @@ Object.assign(AR, {
     'فرع {s} ليس في هذه الفاتورة ولا في فاتورة أخرى. تخلص من هذه المسودة وأنشئ مسودة جديدة.',
   '{s} is left out because it is on {n}, and that is still a draft. Send that one first. If it is wrong, throw both away and make a new one.':
     'فرع {s} ليس هنا لأنه في {n}، وهي ما زالت مسودة. أرسل تلك أولًا. وإن كانت خطأ، فتخلص من الاثنتين وأنشئ مسودة جديدة.',
+  'Not what was approved': 'يختلف عن المعتمد',
+  'Approved are {c} hours for {d} KWD.': 'المعتمد {c} ساعة بمبلغ {d} د.ك.',
   '{s} is on bill {n} with other hours or another amount than approved. Throw this draft away and make a new one, and you will be asked.':
     'فرع {s} في الفاتورة {n} بساعات أو بمبلغ غير المعتمد. تخلص من هذه المسودة وأنشئ مسودة جديدة، وسنسألك عن ذلك.',
   'If that is a mistake, or only a part, cancel that bill first and bill the whole store here. If it is right, say why.':

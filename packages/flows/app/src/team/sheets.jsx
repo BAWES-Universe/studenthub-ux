@@ -3548,7 +3548,7 @@ const billed = () =>
   });
 /* What a draft is worked out from. No basis, no draft: a bill is never copied from an older one. */
 const HOW = ['As in the contract', 'From approved hours', 'Fixed price', 'By the month', 'From an Excel sheet'];
-const draftOf = (v) => {
+export const draftOf = (v) => {
   const c = Object.keys(CO).find((k) => CO[k].en === v.Company),
     k = CORE[c],
     agreed = val('ct' + c, 'How it is billed', k.contract[0]),
@@ -3683,6 +3683,23 @@ const draftOf = (v) => {
   if (off) parts.push([() => t('Discount'), -off]);
   return { c, sum: +(sum - off).toFixed(3), parts, seen, lines };
 };
+export const makeDraft = (v) => {
+  const { c, sum, parts, seen, lines } = draftOf(v),
+    id = 'n' + INV.length;
+  INV.unshift({
+    id,
+    co: c,
+    m: v.Month,
+    sum,
+    parts,
+    seen,
+    lines,
+    got: 0,
+    draft: true,
+    no: 'DEMO-' + (1112 + INV.length),
+  });
+  return id;
+};
 SHEETS.newbill = () => (
   <>
     <H
@@ -3702,20 +3719,7 @@ SHEETS.newbill = () => (
       ]}
       check={(v) => draftOf(v).no}
       then={(v) => {
-        const { c, sum, parts, seen, lines } = draftOf(v),
-          id = 'n' + INV.length;
-        INV.unshift({
-          id,
-          co: c,
-          m: v.Month,
-          sum,
-          parts,
-          seen,
-          lines,
-          got: 0,
-          draft: true,
-          no: 'DEMO-' + (1112 + INV.length),
-        });
+        const id = makeDraft(v);
         S.f.nb = undefined;
         S.text = {};
         S.pick = undefined;
