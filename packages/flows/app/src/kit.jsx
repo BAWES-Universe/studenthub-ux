@@ -215,6 +215,7 @@ export const Form = ({ id, fields, save, done, then, sync, check, stay, rec: rec
   const read = async (k, file) => {
     const mine = ++turn.current;
     S.text = { ...S.text, [id]: undefined };
+    S.pick = undefined;
     set(k, '');
     setReading(true);
     const text = await file.text().catch(() => null);

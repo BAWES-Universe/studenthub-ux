@@ -1165,6 +1165,86 @@ for (const lang of ['en', 'ar'])
   );
 
 for (const lang of ['en', 'ar'])
+  await journey(
+    `A store that gets another name is still the same store on a bill (pay, ${lang})`,
+    { view: 'moneyin' },
+    async (u) => {
+      const word = (text, o) => u.page.evaluate(([x, y]) => sh.t(x, y), [text, o]),
+        close = () => u.page.evaluate(() => sh.up({ stack: [] })),
+        bills = () => u.page.evaluate(() => sh.INV.length),
+        bring = async (row) => {
+          await close();
+          await u.go('moneyin');
+          await u.page.evaluate(() =>
+            sh.up({ f: { ...sh.S.f, nb: { Company: sh.CO.dana.en, 'How it is billed': 'From an Excel sheet' } } }),
+          );
+          await u.open('newbill');
+          await bringSheet(u, `Work,Hours,Rate\n${row}`);
+        },
+        make = async (row, pick) => {
+          const was = await bills();
+          await bring(row);
+          if (pick) {
+            if ((await bills()) !== was) throw new Error(`nobody was asked which store ${row} is`);
+            await u.press(pick, '.pane .err');
+          }
+          if ((await bills()) !== was + 1) throw new Error(`no draft was made for ${row}`);
+          const id = await u.page.evaluate(() => sh.INV[0].id);
+          await u.press(await word('Send the bill'));
+          return u.page.evaluate((x) => sh.INV.find((i) => i.id === x), id);
+        },
+        refused = async (no, row, pick) => {
+          const was = await bills();
+          await bring(row);
+          if (pick) await u.press(pick, '.pane .err');
+          if ((await bills()) !== was) throw new Error(`${row} was billed again after ${no}`);
+          await u.sees(no);
+        },
+        name = async (key, text) => {
+          await close();
+          await u.go('company');
+          await u.open('storeedit', key);
+          const change = u.page.locator('.pane .record .btn');
+          if (await change.count()) await change.click();
+          await u.page.locator('.pane input').first().fill(text);
+          if (key.startsWith('new')) await u.page.locator('.pane input').nth(1).fill('Block 1');
+          await u.send();
+        },
+        called = () => u.page.evaluate(() => sh.ST.salmiya.en);
+      await u.page.evaluate((l) => sh.up({ lang: l }), lang);
+      const [en, arabic] = await u.page.evaluate(() => [sh.ST.salmiya.en, sh.ST.salmiya.ar]),
+        old = lang === 'ar' ? arabic : en,
+        row = `${old},10,5`,
+        first = await make(row);
+      /* the same file after the store has another name, and the new name itself */
+      await name('salmiya', 'Harbour House');
+      if ((await called()) !== 'Harbour House') throw new Error('the store was not renamed');
+      await refused(first.no, row);
+      await refused(first.no, `${lang === 'ar' ? en : arabic},10,5`);
+      await refused(first.no, 'harbour house,3,5');
+      await name('salmiya', 'Harbour Two');
+      await refused(first.no, row);
+      await refused(first.no, 'Harbour House,10,5');
+      /* a name that only has the store's name in it: the person who brings the sheet says what it is */
+      const other = await word('No store, it is other work');
+      await refused(first.no, 'Harbour Two branch,10,5', 'Harbour Two');
+      const event = await make('Opening party at Harbour Two,4,5', other);
+      await refused(event.no, 'Opening party at Harbour Two,4,5', other);
+      /* two stores never have one name, but a new one can take a name that is free again. Then the sheet can mean either. */
+      await name('new:dana', 'Harbour Two');
+      await u.sees(await word('Another store already has this name'));
+      await name('new:dana', en);
+      await refused(first.no, `${en},10,5`, 'Harbour Two');
+      const second = await make(`${en},10,5`, en);
+      await refused(second.no, `${en},10,5`, en);
+      /* work that was billed before a store got its name */
+      const work = await make('Marina,6,5');
+      await name('avenues', 'Marina');
+      await refused(work.no, 'Marina,6,5');
+    },
+  );
+
+for (const lang of ['en', 'ar'])
   await journey(`A payment that came in settles one bill (pay, ${lang})`, { view: 'moneyin' }, async (u) => {
     const word = (text, o) => u.page.evaluate(([x, y]) => sh.t(x, y), [text, o]),
       close = () => u.page.evaluate(() => sh.up({ stack: [] })),

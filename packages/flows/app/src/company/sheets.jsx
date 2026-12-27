@@ -480,6 +480,15 @@ SHEETS.staffof = ({ a: k }) => {
 
 /* stores, managers, details */
 export const newStores = (c) => stKeys.filter((k) => ST[k].co === c && ST[k].added);
+/* every name a store has or had, in both languages. Older sheets still use the old ones. */
+export const storeNames = (k) => [...new Set([ST[k].en, ST[k].ar, ...(ST[k].names || [])])];
+const taken = (name, co, k) =>
+  stKeys.some(
+    (x) =>
+      x !== k &&
+      (ST[x].co === co || (CO[co].group && CO[ST[x].co].group === CO[co].group)) &&
+      [ST[x].en, ST[x].ar].some((w) => same(w, name)),
+  );
 /* what the form says about a store is what every page shows */
 const keepStore = (k) => {
   const s = ST[k],
@@ -494,6 +503,7 @@ const keepStore = (k) => {
     S.brief = follow(S.brief);
     S.f = { ...S.f, waiting: follow(S.f.waiting) };
   }
+  s.names = storeNames(k);
   Object.assign(s, { en: name, ar: name === was.en ? was.ar : name, area: val('store' + k, 'Area', was.area) });
 };
 const coName = (c) => nm(S.fresh && c === 'dana' ? NEWCO : CO[c]);
@@ -563,6 +573,7 @@ SHEETS.storeedit = ({ a: k }) => {
         rec={!!s}
         id={'store' + (s ? k : 'new')}
         sync={s ? () => keepStore(k) : undefined}
+        check={(v) => taken(v.Name, s ? s.co : k.slice(4), s && k) && t('Another store already has this name')}
         done={s ? undefined : ''}
         fields={[
           ['Name', s ? s.en : '', 'text', 'must'],
@@ -967,8 +978,13 @@ export const hoursSeen = (stores) =>
    approved hours of each store and every kind of work named in a sheet. 'hours' without a store is all of them. A line is billed once, whatever else is on the bill and also when its
    hours or rate are different: that is a correction, and the first bill is cancelled for it. This finds the bill or draft a
    line is already on. Other work needs another name. */
-export const sameLine = (a, b) =>
-  a === b || (a === 'hours' && b.startsWith('hours ')) || (b === 'hours' && a.startsWith('hours '));
+export const sameLine = (a, b) => {
+  /* a store in a sheet is 'hours <store> = <the name it was written with>'. Between two stores the store decides, so a new name
+     changes nothing. Beside work that was not known as a store, the written name does. */
+  const [x, y] = [a, b].map((l) => /^hours(?: (\S+))?(?: = (.*))?$/.exec(l));
+  if (x && y) return !x[1] || !y[1] || x[1] === y[1];
+  return a === b || (!!x?.[2] && b === 'sheet ' + x[2]) || (!!y?.[2] && a === 'sheet ' + y[2]);
+};
 const onBoth = (a, b) => !!a && !!b && a.some((x) => b.some((y) => sameLine(x, y)));
 const storesOn = (i) => stKeys.filter((k) => i.lines.includes('hours ' + k));
 export const billedOn = ({ co, m, lines, id }, sent) =>

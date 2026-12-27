@@ -100,6 +100,7 @@ import {
   newStores,
   onBill,
   sameLine,
+  storeNames,
   owes,
   save_,
   storeOf,
@@ -3339,18 +3340,58 @@ const WORK = { what: ['Work', 'العمل'], h: ['Hours', 'الساعات'], rat
 const plain = (w) => w.normalize('NFKC').trim().replace(/\s+/g, ' ').toLowerCase();
 /* what the contract already charges for, under the names our own bills give it. In a sheet it is still that same charge. */
 const inContract = (x, c) => {
-  const store = stKeys.find((k) => ST[k].co === c && [ST[k].en, ST[k].ar].some((w) => plain(w) === plain(x)));
   const called = (...names) => names.flatMap(inBoth).some((w) => plain(w) === plain(x));
   return called('Fixed price')
     ? 'fixed'
     : called('By the month') ||
         inBoth('{n} people').some((w) => new RegExp('^' + w.replace('{n}', '\\d+') + '$').test(plain(x)))
       ? 'month'
-      : store
-        ? 'hours ' + store
-        : called('From approved hours')
-          ? 'hours'
-          : '';
+      : called('From approved hours')
+        ? 'hours'
+        : '';
+};
+/* The stores a row can be for. One store with exactly this name, now or before it was renamed, is that store. When two stores
+   had the name, or the row only has a store's name in it, nobody but the person who brings the sheet can tell. */
+const bare = (w) =>
+  ` ${plain(w)
+    .split(/[^\p{L}\p{N}]+/u)
+    .map((x) => x.replace(/^ال(?=..)/, ''))
+    .filter((x) => x && x !== 'the')
+    .join(' ')} `;
+const storesFor = (x, c) => {
+  const all = stKeys.filter((k) => ST[k].co === c),
+    exact = all.filter((k) => storeNames(k).some((w) => plain(w) === plain(x)));
+  return exact.length
+    ? { stores: exact, sure: exact.length === 1 }
+    : {
+        stores: all.filter((k) => storeNames(k).some((w) => bare(w).trim() && bare(x).includes(bare(w)))),
+        other: true,
+      };
+};
+/* what was answered about the rows of this sheet for this company, and nothing older */
+const picks = (c) => (S.pick?.text === S.text?.nb && S.pick?.c === c ? S.pick.is : {});
+const Which = ({ row, c, stores, other }) => {
+  const pick = (e, k) => {
+    S.pick = { text: S.text.nb, c, is: { ...picks(c), [plain(row)]: k } };
+    e.currentTarget.form.requestSubmit();
+  };
+  return (
+    <>
+      {t('Which store is "{a}" in the sheet?', { a: row })}
+      <span className="chips" style={{ marginTop: '10px' }}>
+        {stores.map((k) => (
+          <button key={k} type="button" className="btn small pale" onClick={(e) => pick(e, k)}>
+            {nm(ST[k])}
+          </button>
+        ))}
+        {other && (
+          <button type="button" className="btn small pale" onClick={(e) => pick(e, 'other')}>
+            {t('No store, it is other work')}
+          </button>
+        )}
+      </span>
+    </>
+  );
 };
 const workOf = (x) => {
   const known = [ROLES, SKILLS, ...Object.values(L10)]
@@ -3401,7 +3442,25 @@ const draftOf = (v) => {
     if (!v['Excel sheet']) return { no: t('Choose the Excel sheet first') };
     const sheet = billed();
     if (sheet.no) return sheet;
-    parts = sheet.rows.map((r) => [...r.slice(0, 3), inContract(r[3], c) || 'sheet ' + workOf(r[3])]);
+    const known = sheet.rows.map((r) => {
+        const line = inContract(r[3], c),
+          { stores, sure, other } = line ? { stores: [] } : storesFor(r[3], c),
+          pick = sure ? stores[0] : picks(c)[plain(r[3])];
+        return { r, line, stores, other, pick };
+      }),
+      ask = known.find((x) => x.stores.length && !x.pick);
+    if (ask) return { no: <Which row={ask.r[3]} c={c} stores={ask.stores} other={ask.other} /> };
+    parts = known.map(({ r, line, stores, pick: k }) =>
+      line || !stores.length || k === 'other'
+        ? [...r.slice(0, 3), line || 'sheet ' + workOf(r[3])]
+        : [
+            r[0],
+            r[1],
+            /* under another name than the store has now, the bill says which store it is */
+            () => ([ST[k].en, ST[k].ar].some((w) => plain(w) === plain(r[3])) ? '' : nm(ST[k]) + C()) + r[2](),
+            `hours ${k} = ${workOf(r[3])}`,
+          ],
+    );
     lines = parts.map((r) => r[3]);
     const twice = parts.find((r, i) => lines.slice(0, i).some((x) => sameLine(x, r[3])));
     if (twice)
@@ -3435,7 +3494,9 @@ const draftOf = (v) => {
     seen = hoursSeen(stores.filter((s) => lines.includes('hours ' + s)));
   }
   const other = billedOn({ co: c, m: v.Month, lines });
-  if (other)
+  if (other) {
+    /* a wrong answer about a row is asked again */
+    S.pick = undefined;
     return {
       no: (
         <>
@@ -3446,6 +3507,7 @@ const draftOf = (v) => {
         </>
       ),
     };
+  }
   const sum = +parts.reduce((a, x) => a + x[1], 0).toFixed(3);
   if (off > sum) return { no: t('The discount is more than the bill') };
   if (off) parts.push([() => t('Discount'), -off]);
@@ -3486,6 +3548,7 @@ SHEETS.newbill = () => (
         });
         S.f.nb = undefined;
         S.text = {};
+        S.pick = undefined;
         S.stack = [{ n: 'bill', a: id, k: nextId() }];
       }}
     />
