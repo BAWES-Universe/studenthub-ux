@@ -1285,6 +1285,8 @@ for (const lang of ['en', 'ar'])
       let n = await bills();
       await ask(excel, `${salmiya},${h},0.001`);
       const cheap = await made(n);
+      await u.sees(await word('Not what was approved'));
+      await u.sees(money(k));
       /* a draft is owed by nobody, so a store that is only on a draft is not billed: the bill that leaves it out waits */
       const early = await answered(agreed, ...both(h * 0.001)),
         waits = await word(
