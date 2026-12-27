@@ -1345,7 +1345,7 @@ for (const lang of ['en', 'ar'])
           return x;
         },
         text = async () => (await u.page.locator('.pane').last().innerText()).replace(/\s+/g, ' '),
-        none = await word("{s}'s approved hours are on no bill", { s: salmiya });
+        none = await word('Approved hours from {s} are on no bill', { s: salmiya });
       await press(all.id, 'Cancel this bill');
       const alone = await lone(`${salmiya},10,5`),
         others = await answered(rest, alone.no);
@@ -1370,13 +1370,43 @@ for (const lang of ['en', 'ar'])
       const last = await made(n);
       if (Math.abs(last.sum - k) > 0.002) throw new Error('the missing store is not billed in full');
       await close();
-      await u.sees(await word("{s}'s hours are only on a draft, {n}", { s: salmiya, n: last.no }));
+      await u.sees(await word('Hours from {s} are only on a draft, {n}', { s: salmiya, n: last.no }));
       await press(last.id, 'Send the bill');
       await close();
-      await u.gone(await word("{s}'s hours are only on a draft, {n}", { s: salmiya, n: last.no }));
+      await u.gone(await word('Hours from {s} are only on a draft, {n}', { s: salmiya, n: last.no }));
       await u.open('bill', others.id);
       await u.sees(then);
-      await u.sees(await word("{s}'s hours are now on bill {n}", { s: salmiya, n: last.no }));
+      await u.sees(await word('Hours from {s} are now on bill {n}', { s: salmiya, n: last.no }));
+      /* with every bill cancelled, also the last one, no store is forgotten, and one bill for all of them settles it */
+      await press(others.id, 'Cancel this bill');
+      await press(last.id, 'Cancel this bill');
+      const stores = await u.page.evaluate(() => ['salmiya', 'avenues', 'sharq'].map((k) => sh.nm(sh.ST[k]))),
+        missing = [];
+      for (const s of stores) missing.push(await word('Approved hours from {s} are on no bill', { s }));
+      const seen = await text();
+      if (missing.some((x) => !seen.includes(x)))
+        throw new Error(`the cancelled bill does not say what is not billed: ${seen}`);
+      await close();
+      for (const x of missing) await u.sees(x);
+      /* the hours are opened again: the stores stay, and the way on is to check the hours */
+      await u.page.evaluate(() => {
+        sh.S.prepared = false;
+        sh.up({});
+      });
+      for (const s of stores) await u.sees(await word('{s} is on no December bill', { s }));
+      await u.page.evaluate(() => {
+        sh.S.prepared = true;
+        sh.up({});
+      });
+      n = await bills();
+      await u.page.locator('main button', { hasText: missing[1] }).click();
+      await u.settle();
+      await u.press(await word('Make the draft'), '.pane');
+      const again = await made(n);
+      if (Math.abs(again.sum - last.sum - others.sum) > 0.002) throw new Error('the new bill is not for every store');
+      await press(again.id, 'Send the bill');
+      await close();
+      for (const x of missing) await u.gone(x);
       /* a sent bill from approved hours is looked at in the same way when the hours change later, and stays as it was */
       await price(0.5);
       n = await bills();
@@ -1384,7 +1414,7 @@ for (const lang of ['en', 'ar'])
       if ((await bills()) !== n) throw new Error('approved hours were billed twice');
       await u.sees(await word(agreed));
       await price(-0.5);
-      if ((await u.page.evaluate((x) => sh.INV.find((i) => i.id === x).sum, last.id)) !== last.sum)
+      if ((await u.page.evaluate((x) => sh.INV.find((i) => i.id === x).sum, again.id)) !== again.sum)
         throw new Error('a sent bill changed');
     },
   );
@@ -1494,7 +1524,7 @@ await journey('No order of drafts, bills and answers bills a store twice or forg
           if (i) S.ok = { ...S.ok, [i.id]: 'cancel' };
         },
         unsay: () => {
-          const k = pick(Object.keys(S.said || {}));
+          const k = pick(Object.keys(S.said || {}).filter((x) => S.ok[x.split(' ')[0]] !== 'cancel'));
           if (k) S.said = { ...S.said, [k]: undefined };
         },
         change: () => {
@@ -1537,10 +1567,12 @@ await journey('No order of drafts, bills and answers bills a store twice or forg
         did.push(act);
         bad = typeof (bad = acts[act]()) === 'string' ? bad : '';
         count.made += INV.length - made;
-        /* the team sees every store that is on no sent bill, once the company has one */
+        /* the team sees every store that is on no sent bill, once the company was sent one, also
+           when every bill was cancelled since */
         const lost = stores.filter((k) => !on(k).length && due(k)[1] > 0),
+          ever = mine().some((i) => (live(i) || S.ok[i.id] === 'cancel') && stores.some((k) => has(i, k).length)),
           told = unbilled().filter((x) => stores.includes(x.k));
-        if (told.map((x) => x.k).join() !== (lost.length < stores.length ? lost : []).join())
+        if (told.map((x) => x.k).join() !== (ever ? lost : []).join())
           bad = `${lost} is on no sent bill, and the team sees ${told.map((x) => x.k)}`;
         for (const k of stores) if (on(k).length > 1) bad = `${k} is on ${on(k).length} sent bills`;
         for (const i of mine().filter((x) => x.was)) if (i.was !== saved(i)) bad = 'a sent bill changed';

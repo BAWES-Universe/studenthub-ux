@@ -1106,13 +1106,19 @@ export const sendBill = (i) => {
     i.apart = was.apart;
   };
 };
-/* Once a company has a December bill, every store with approved hours belongs on one that was sent. These are the ones that
-   do not, also when their bill was cancelled later, and the draft they are on if there is one. */
+/* a bill that was sent for a store, also when it was cancelled since: cancelling a bill does not settle the hours on it */
+const sentFor = (i, k) =>
+  i.m === 'December' && wasSent(i) && (storesOn(i, true).includes(k) || saidSame(i.id, ['hours ' + k]));
+/* Once a company was sent a December bill for a store, every store of it with approved hours belongs on a sent bill. These
+   are the ones that do not, and the draft they are on if there is one. While hours are being checked again, only a store
+   that was billed before is still shown. */
 export const unbilled = () => {
   const on = (k, sent) => billedOn({ co: ST[k].co, m: 'December', lines: ['hours ' + k] }, sent),
-    open_ = hoursWait() ? [] : stKeys.filter((k) => storeDue(k).k > 0 && !on(k, true));
-  return open_
-    .filter((k) => stKeys.some((x) => ST[x].co === ST[k].co && on(x, true)))
+    had = (k) => INV.some((i) => sentFor(i, k)),
+    wait = hoursWait();
+  return stKeys
+    .filter((k) => storeDue(k).k > 0 && !on(k, true))
+    .filter((k) => (wait ? had(k) : stKeys.some((x) => ST[x].co === ST[k].co && had(x))))
     .map((k) => ({ k, draft: on(k) }));
 };
 export const NoBill = ({ k, on }) => (
@@ -1120,22 +1126,24 @@ export const NoBill = ({ k, on }) => (
     pic={<Pic co={ST[k].co} />}
     a={
       on
-        ? t(wasSent(on) ? "{s}'s hours are now on bill {n}" : "{s}'s hours are only on a draft, {n}", {
+        ? t(wasSent(on) ? 'Hours from {s} are now on bill {n}' : 'Hours from {s} are only on a draft, {n}', {
             s: nm(ST[k]),
             n: on.no,
           })
-        : t("{s}'s approved hours are on no bill", { s: nm(ST[k]) })
+        : t(hoursWait() ? '{s} is on no December bill' : 'Approved hours from {s} are on no bill', { s: nm(ST[k]) })
     }
     b={
       on && wasSent(on)
         ? t(invState(on.id))
         : on
           ? t('Nobody owes this until it is sent')
-          : t('{c} hours for {d} KWD. Make a bill for them.', { c: num(storeDue(k).h), d: kwd(storeDue(k).k) })
+          : hoursWait() ||
+            t('{c} hours for {d} KWD. Make a bill for them.', { c: num(storeDue(k).h), d: kwd(storeDue(k).k) })
     }
     hot={!on || !wasSent(on)}
     f={() => {
       if (on) return open('bill', on.id);
+      if (hoursWait()) return go('hours');
       S.f = {
         ...S.f,
         nb: { Company: CO[ST[k].co].en, Month: 'December', 'How it is billed': 'From approved hours' },
@@ -1172,6 +1180,7 @@ SHEETS.bill = ({ a: id }) => {
     ks = stKeys.filter((k) => ST[k].co === i.co),
     /* the stores a bill from approved hours leaves out. A sent bill keeps what was true when it was sent. */
     apart = !canEdit() || !i.seen ? [] : i.apart || notOn(i),
+    lost = unbilled().filter(({ k }) => sentFor(i, k)),
     /* a part keeps how to say itself, so it follows the language */
     parts = i.parts
       ? i.parts.map((p) => p.map((x) => (typeof x === 'function' ? x() : x)))
@@ -1248,15 +1257,18 @@ SHEETS.bill = ({ a: id }) => {
                           <br />
                         </>
                       )}
-                      {t('Press to take this back. You will be asked again.')}
+                      {invState(id) !== 'Cancelled' && t('Press to take this back. You will be asked again.')}
                     </>
                   }
-                  f={() =>
-                    doit(
-                      () => (S.said = { ...was, [x]: undefined }),
-                      () => (S.said = was),
-                      t('Taken back'),
-                    )
+                  /* what a cancelled bill was for is history, and taking it back would change nothing else */
+                  f={
+                    invState(id) !== 'Cancelled' &&
+                    (() =>
+                      doit(
+                        () => (S.said = { ...was, [x]: undefined }),
+                        () => (S.said = was),
+                        t('Taken back'),
+                      ))
                   }
                 />
               </Sec>
@@ -1276,6 +1288,13 @@ SHEETS.bill = ({ a: id }) => {
               />
             </Sec>
           ))}
+      {canEdit() && s === 'Cancelled' && lost.length > 0 && (
+        <Sec h={t('Not billed yet')}>
+          {lost.map(({ k, draft }) => (
+            <NoBill key={k} k={k} on={draft} />
+          ))}
+        </Sec>
+      )}
       {apart.length > 0 && (
         <Sec h={t('Not on this bill')}>
           {apart.map(({ k, id: b, why }) => {

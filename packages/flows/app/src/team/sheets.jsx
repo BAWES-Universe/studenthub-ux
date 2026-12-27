@@ -3203,13 +3203,20 @@ SHEETS.arrived = ({ a: id }) => {
 };
 export const MoneyIn = () => {
   const left = INV.reduce((a, i) => a + owes(i), 0),
+    lost = unbilled(),
     pays = toMatch();
   return (
     <>
       <PayNav />
       <div className="head">
         <div className="grow stackv">
-          <h1>{left ? t('Companies still owe') : t('Every company has paid')}</h1>
+          <h1>
+            {left
+              ? t('Companies still owe')
+              : lost.length
+                ? t('Some hours are on no bill')
+                : t('Every company has paid')}
+          </h1>
         </div>
         <button className="btn pale" onClick={() => open('newbill')}>
           <Ic n="plus" />
@@ -3240,7 +3247,7 @@ export const MoneyIn = () => {
             {t('Bills')}
           </h2>
           <div className="lines">
-            {unbilled().map(({ k, draft }) => (
+            {lost.map(({ k, draft }) => (
               <NoBill key={k} k={k} on={draft} />
             ))}
             {allBills().map((i, at_) => (
