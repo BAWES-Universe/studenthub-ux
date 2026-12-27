@@ -81,6 +81,7 @@ import {
   invState,
   lastBill,
   newStores,
+  owes,
   save_,
   storeOf,
   team,
@@ -3072,7 +3073,6 @@ const cameIn = () => [...CAME.map((x) => ({ ...x, from: CO[x.co].en })), ...(S.c
 /* which company a bank means by a name, however it writes it */
 const payerOf = (from) =>
   Object.keys(CO).find((c) => ['en', 'ar', 'legal', 'legalAr'].some((k) => same(CO[c][k], from)));
-const owes = (i) => (/^Paid|Canc|Draft|Thrown/.test(invState(i.id)) ? 0 : +(i.sum - i.got).toFixed(3));
 const toMatch = () =>
   cameIn()
     .filter((x) => !S.ok[x.id])
@@ -3123,7 +3123,7 @@ export const MoneyIn = () => {
                 a={nm(CO[i.co])}
                 b={t(i.m) + C() + t(invState(i.id))}
                 end={kwd(i.sum)}
-                hot={!/Paid|Canc|Draft/.test(invState(i.id).replace('Partly paid', ''))}
+                hot={owes(i) > 0}
                 f={() => open('bill', i.id)}
               />
             ))}
@@ -3251,8 +3251,9 @@ const draftOf = (v) => {
     k = CORE[c],
     agreed = val('ct' + c, 'How it is billed', k.contract[0]),
     how = v['How it is billed'] === HOW[0] ? agreed : v['How it is billed'],
-    off = +v['Discount, KWD'] || 0,
+    off = amount(String(v['Discount, KWD'] || '0').trim()),
     none = { no: t('{c} has no approved hours in {m}. Pick another way to bill.', { c: nm(CO[c]), m: t(v.Month) }) };
+  if (!(off >= 0)) return { no: t('The discount cannot be read') };
   let parts, seen;
   if (how === 'Fixed price') {
     if (!k.price) return { no: t('There is no fixed price in this contract.') };
@@ -3288,10 +3289,10 @@ const draftOf = (v) => {
       .filter((x) => x[1] > 0);
     if (!parts.length) return none;
   }
-  const sum = parts.reduce((a, x) => a + x[1], 0);
-  if (off < 0 || off > sum) return { no: t('The discount is more than the bill') };
+  const sum = +parts.reduce((a, x) => a + x[1], 0).toFixed(3);
+  if (off > sum) return { no: t('The discount is more than the bill') };
   if (off) parts.push([() => t('Discount'), -off]);
-  return { c, sum: sum - off, parts, seen };
+  return { c, sum: +(sum - off).toFixed(3), parts, seen };
 };
 SHEETS.newbill = () => (
   <>

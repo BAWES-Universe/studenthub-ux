@@ -913,21 +913,34 @@ SHEETS.contractedit = ({ a: c }) => (
 /* A bill is a draft until somebody sends it. A draft is owed by nobody: it is in no total, no statement and no match, and
    the company does not see it. One that is thrown away was never a bill: it is gone from every list, unlike a bill that was
    sent and then cancelled. */
-export const invState = (i) => {
-  const x = INV.find((v) => v.id === i),
-    s = S.ok[i];
-  if (s === 'tossed') return 'Thrown away';
-  return s === 'cancel'
-    ? 'Cancelled'
-    : s === 'paid' || x.got >= x.sum
-      ? 'Paid'
-      : x.draft && s !== 'sent'
+/* Whether a bill was sent is one question and whether it is paid is another. A draft is a draft whatever its amount is. */
+const billStage = (id) => {
+  const s = S.ok[id];
+  return s === 'tossed'
+    ? 'Thrown away'
+    : s === 'cancel'
+      ? 'Cancelled'
+      : INV.find((x) => x.id === id).draft && !s
         ? 'Draft'
+        : 'Sent';
+};
+export const invState = (id) => {
+  const x = INV.find((v) => v.id === id),
+    stage = billStage(id);
+  return stage !== 'Sent'
+    ? stage
+    : !x.sum
+      ? 'No payment due'
+      : S.ok[id] === 'paid' || x.got >= x.sum
+        ? 'Paid'
         : x.got
           ? 'Partly paid'
           : 'Waiting for payment';
 };
-export const wasSent = (i) => !/Draft|Thrown/.test(invState(i.id));
+export const wasSent = (i) => /Sent|Cancelled/.test(billStage(i.id));
+/* what a company still has to pay on a bill */
+export const owes = (i) =>
+  /^(Partly paid|Waiting for payment)$/.test(invState(i.id)) ? +(i.sum - i.got).toFixed(3) : 0;
 export const lastBill = (c) => INV.find((i) => i.co === c && wasSent(i));
 /* every bill and draft there is, without what was thrown away */
 export const allBills = () => INV.filter((i) => invState(i.id) !== 'Thrown away');
@@ -1023,11 +1036,7 @@ SHEETS.bill = ({ a: id }) => {
       </Sec>
       <Sec h={t('Payments')}>
         <Li a={t('Received')} end={kwd(got)} />
-        <Li
-          a={t('Left to pay')}
-          end={kwd(/Draft|Canc|Thrown/.test(s) ? 0 : i.sum - got)}
-          hot={!/Draft|Canc|Thrown/.test(s) && i.sum > got}
-        />
+        <Li a={t('Left to pay')} end={kwd(owes(i))} hot={owes(i) > 0} />
       </Sec>
       {held && (
         <Sec h={t('This bill cannot be sent yet')}>
@@ -1043,14 +1052,12 @@ SHEETS.bill = ({ a: id }) => {
           canEdit() && s === 'Draft' && [t('Throw the draft away'), () => mark(id, 'tossed', t('Draft thrown away'))],
           canEdit() &&
             s === 'Thrown away' && [t('Keep it as a draft'), () => mark(id, undefined, t('Back to a draft'))],
+          canEdit() && owes(i) > 0 && [t('Money arrived'), () => mark(id, 'paid', t('Marked as paid')), 'hot'],
           canEdit() &&
-            !/^Paid|Canc|Draft|Thrown/.test(s) && [
-              t('Money arrived'),
-              () => mark(id, 'paid', t('Marked as paid')),
-              'hot',
+            /^(Waiting for payment|No payment due)$/.test(s) && [
+              t('Cancel this bill'),
+              () => mark(id, 'cancel', t('Bill cancelled')),
             ],
-          canEdit() &&
-            s === 'Waiting for payment' && [t('Cancel this bill'), () => mark(id, 'cancel', t('Bill cancelled'))],
           !canEdit() && [t('Ask about this bill'), () => open('help')],
         ]}
       />
@@ -1060,7 +1067,7 @@ SHEETS.bill = ({ a: id }) => {
 SHEETS.bills = ({ a: c }) => {
   const xs = allBills().filter((i) => (c === 'dg' ? CO[i.co].group : i.co === c) && (canEdit() || wasSent(i))),
     sent = xs.filter(wasSent),
-    left = sent.reduce((a, i) => a + (/^Paid|Canc/.test(invState(i.id)) ? 0 : i.sum - i.got), 0);
+    left = sent.reduce((a, i) => a + owes(i), 0);
   return (
     <>
       <H

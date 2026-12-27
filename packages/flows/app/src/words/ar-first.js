@@ -391,4 +391,6 @@ Object.assign(AR, {
   'The hours changed after this draft was made. Throw it away and make a new one.':
     'تغيرت الساعات بعد إعداد هذه المسودة. تخلص منها وأعد إعدادها.',
   'This bill cannot be sent yet': 'لا يمكن إرسال هذه الفاتورة بعد',
+  'No payment due': 'لا يوجد مبلغ مستحق',
+  'The discount cannot be read': 'تعذرت قراءة الخصم',
 });

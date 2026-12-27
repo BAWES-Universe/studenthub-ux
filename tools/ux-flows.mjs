@@ -849,6 +849,53 @@ for (const lang of ['en', 'ar'])
     },
   );
 
+for (const lang of ['en', 'ar'])
+  await journey(
+    `A bill discounted to nothing stays a draft until it is sent, and is never called paid (pay, ${lang})`,
+    { view: 'moneyin' },
+    async (u) => {
+      const word = (text) => u.page.evaluate((x) => sh.t(x), text),
+        close = () => u.page.evaluate(() => sh.up({ stack: [] })),
+        make = async (discount) => {
+          await close();
+          await u.go('moneyin');
+          await u.open('newbill');
+          await u.page.locator('.pane .chips button').nth(2).click();
+          await u.press(await word('From an Excel sheet'), '.pane');
+          await u.page.locator('.pane input:not([type=file])').last().fill(discount);
+          await bringSheet(u, 'Work,Hours,Rate\nEvent host,10,5');
+        },
+        statement = async () => {
+          await close();
+          await u.go('bills');
+          await u.open('bills', 'seef');
+          const file = u.page.waitForEvent('download');
+          await u.press(await word('Download statement'));
+          return readFileSync(await (await file).path(), 'utf8');
+        };
+      await u.page.evaluate((l) => sh.up({ lang: l }), lang);
+      await make('1.2345');
+      await u.sees(await word('The discount cannot be read'));
+      await make('50.001');
+      await u.sees(await word('The discount is more than the bill'));
+      if (await u.page.evaluate(() => sh.INV[0].draft)) throw new Error('a bill was made with a wrong discount');
+      await make('50');
+      const id = await u.page.evaluate(() => sh.S.stack[0].a),
+        says = async () => (await u.page.locator('.pane:last-of-type .bill').innerText()).trim().split('\n').pop();
+      if ((await says()) !== (await word('Draft'))) throw new Error(`a draft of nothing says ${await says()}`);
+      if ((await statement()).includes('DEMO-1117')) throw new Error('the company sees a draft of nothing');
+      await close();
+      await u.go('moneyin');
+      await u.open('bill', id);
+      await u.press(await word('Send the bill'));
+      if ((await says()) !== (await word('No payment due')))
+        throw new Error(`a sent bill of nothing says ${await says()}`);
+      await u.gone(await word('Money arrived'));
+      if (!(await statement()).includes('"DEMO-1117","0","No payment due"'))
+        throw new Error('the bill that was sent is not in the statement');
+    },
+  );
+
 await journey(
   "Someone else's account is checked first, and whoever was not paid goes in a new file (pay)",
   { view: 'payout' },
