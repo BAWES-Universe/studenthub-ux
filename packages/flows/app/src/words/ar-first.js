@@ -378,4 +378,7 @@ Object.assign(AR, {
   'Throw the draft away': 'التخلص من المسودة',
   'Draft thrown away': 'أُلغيت المسودة',
   'From {n}. Which bill is it for?': 'من {n}. لأي فاتورة هو؟',
+  'Thrown away': 'أُلغيت قبل الإرسال',
+  'Keep it as a draft': 'إبقاؤها مسودة',
+  'Back to a draft': 'عادت مسودة',
 });

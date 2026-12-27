@@ -911,10 +911,12 @@ SHEETS.contractedit = ({ a: c }) => (
   </>
 );
 /* A bill is a draft until somebody sends it. A draft is owed by nobody: it is in no total, no statement and no match, and
-   the company does not see it. */
+   the company does not see it. One that is thrown away was never a bill: it is gone from every list, unlike a bill that was
+   sent and then cancelled. */
 export const invState = (i) => {
   const x = INV.find((v) => v.id === i),
     s = S.ok[i];
+  if (s === 'tossed') return 'Thrown away';
   return s === 'cancel'
     ? 'Cancelled'
     : s === 'paid' || x.got >= x.sum
@@ -925,7 +927,10 @@ export const invState = (i) => {
           ? 'Partly paid'
           : 'Waiting for payment';
 };
-export const lastBill = (c) => INV.find((i) => i.co === c && invState(i.id) !== 'Draft');
+export const wasSent = (i) => !/Draft|Thrown/.test(invState(i.id));
+export const lastBill = (c) => INV.find((i) => i.co === c && wasSent(i));
+/* every bill and draft there is, without what was thrown away */
+export const allBills = () => INV.filter((i) => invState(i.id) !== 'Thrown away');
 SHEETS.bill = ({ a: id }) => {
   const i = INV.find((x) => x.id === id),
     s = invState(id),
@@ -976,8 +981,8 @@ SHEETS.bill = ({ a: id }) => {
         <Li a={t('Received')} end={kwd(got)} />
         <Li
           a={t('Left to pay')}
-          end={kwd(/Draft|Canc/.test(s) ? 0 : i.sum - got)}
-          hot={!/Draft|Canc/.test(s) && i.sum > got}
+          end={kwd(/Draft|Canc|Thrown/.test(s) ? 0 : i.sum - got)}
+          hot={!/Draft|Canc|Thrown/.test(s) && i.sum > got}
         />
       </Sec>
       <Go
@@ -985,9 +990,15 @@ SHEETS.bill = ({ a: id }) => {
           [t('Print or save as PDF'), () => print()],
           [t('Download as Excel'), () => save_(i.no, [['Part', 'KWD'], ...parts.map((p) => p.slice(0, 2))])],
           canEdit() && s === 'Draft' && [t('Send the bill'), () => mark(id, 'sent', t('Bill sent')), 'hot'],
-          canEdit() && s === 'Draft' && [t('Throw the draft away'), () => mark(id, 'cancel', t('Draft thrown away'))],
+          canEdit() && s === 'Draft' && [t('Throw the draft away'), () => mark(id, 'tossed', t('Draft thrown away'))],
           canEdit() &&
-            !/^Paid|Canc|Draft/.test(s) && [t('Money arrived'), () => mark(id, 'paid', t('Marked as paid')), 'hot'],
+            s === 'Thrown away' && [t('Keep it as a draft'), () => mark(id, undefined, t('Back to a draft'))],
+          canEdit() &&
+            !/^Paid|Canc|Draft|Thrown/.test(s) && [
+              t('Money arrived'),
+              () => mark(id, 'paid', t('Marked as paid')),
+              'hot',
+            ],
           canEdit() &&
             s === 'Waiting for payment' && [t('Cancel this bill'), () => mark(id, 'cancel', t('Bill cancelled'))],
           !canEdit() && [t('Ask about this bill'), () => open('help')],
@@ -997,8 +1008,8 @@ SHEETS.bill = ({ a: id }) => {
   );
 };
 SHEETS.bills = ({ a: c }) => {
-  const xs = INV.filter((i) => (c === 'dg' ? CO[i.co].group : i.co === c) && (canEdit() || invState(i.id) !== 'Draft')),
-    sent = xs.filter((i) => invState(i.id) !== 'Draft'),
+  const xs = allBills().filter((i) => (c === 'dg' ? CO[i.co].group : i.co === c) && (canEdit() || wasSent(i))),
+    sent = xs.filter(wasSent),
     left = sent.reduce((a, i) => a + (/^Paid|Canc/.test(invState(i.id)) ? 0 : i.sum - i.got), 0);
   return (
     <>
@@ -1036,6 +1047,7 @@ SHEETS.bills = ({ a: c }) => {
     </>
   );
 };
+/* the year up to November, so a bill for a later month never changes it */
 export const YEAR = (c) =>
   ['Jul', 'Aug', 'Sep', 'Oct', 'Nov'].map((m, i) => [
     ar()
@@ -1047,7 +1059,9 @@ export const YEAR = (c) =>
           Nov: 'نوفمبر',
         }[m]
       : m,
-    Math.round((c === 'dg' ? 23140 : lastBill(c).sum) * [0.7, 0.78, 0.84, 0.95, 1][i]),
+    Math.round(
+      (c === 'dg' ? 23140 : INV.find((x) => x.co === c && x.m === 'November').sum) * [0.7, 0.78, 0.84, 0.95, 1][i],
+    ),
   ]);
 SHEETS.year = ({ a: c }) => (
   <>

@@ -688,6 +688,56 @@ for (const lang of ['en', 'ar'])
     await u.settle();
     if ((await state('i3')) || (await state(first)) !== 'paid')
       throw new Error('the bill that was picked was not paid');
+    /* a draft that is thrown away was never a bill, and nobody sees it again. A bill that was sent and cancelled stays. */
+    const no = async (id) => u.page.evaluate((x) => sh.INV.find((i) => i.id === x).no, id),
+      word = (text) => u.page.evaluate((x) => sh.t(x), text),
+      seen = async (view) => {
+        await u.go(view);
+        await u.open('bills', 'seef');
+        const file = u.page.waitForEvent('download');
+        await u.press(await word('Download statement'));
+        const text = readFileSync(await (await file).path(), 'utf8'),
+          list = await u.page.locator('.pane .lines').first().locator('button').count();
+        await u.page.evaluate(() => sh.up({ stack: [] }));
+        return [text, list];
+      };
+    const second = await draft();
+    const [, team] = await seen('companies');
+    let [, company] = await seen('bills');
+    await home();
+    await u.open('bill', second);
+    await u.press(await word('Throw the draft away'));
+    for (const [view, was] of [
+      ['companies', team - 1],
+      ['bills', company],
+    ]) {
+      const [text, list] = await seen(view);
+      if (text.includes(await no(second)) || list !== was) throw new Error(`a draft thrown away is still in ${view}`);
+    }
+    await home();
+    /* a December bill of another amount does not rewrite November in the year */
+    const year = async () => {
+      await u.open('year', 'seef');
+      const text = await u.page.locator('.pane:last-of-type').innerText();
+      await u.page.evaluate(() => sh.up({ stack: [] }));
+      return text;
+    };
+    const wasYear = await year();
+    await u.open('newbill');
+    await u.page.locator('.pane .chips button').nth(2).click();
+    await u.press(E ? 'From an Excel sheet' : 'Excel', '.pane');
+    await bringSheet(u, 'Work,Hours,Rate\nEvent host,10,5');
+    await u.press(await word('Send the bill'));
+    await home();
+    if ((await year()) !== wasYear) throw new Error('a December bill changed the months before it');
+    company++;
+    const third = await draft();
+    await u.open('bill', third);
+    await u.press(await word('Send the bill'));
+    await u.press(await word('Cancel this bill'));
+    const [text, list] = await seen('bills');
+    if (!text.includes(`"${await no(third)}","2480","Cancelled"`) || list !== company + 1)
+      throw new Error('a bill that was sent and cancelled is not in the statement');
   });
 
 await journey(

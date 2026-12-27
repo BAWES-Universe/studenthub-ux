@@ -14,6 +14,7 @@ export const expose = () => {
     ...kit,
     ...data,
     MGR: more.MGR,
+    INV: more.INV,
     byDay: more.byDay,
     setHours: more.setHours,
     readReply,

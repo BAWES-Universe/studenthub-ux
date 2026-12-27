@@ -1,7 +1,7 @@
 import { css } from '../css';
 import { AR } from '../words/ar';
 import { CO, HOURS, JOBS, MAHA, NEWCO, P, REQS, ST, stKeys } from '../data/data';
-import { CATS, INV, TEAM, word } from '../data/more';
+import { CATS, TEAM, word } from '../data/more';
 import { Bars, Facts, Form, Go, H, Li, Note, SHEETS, Sec, doit, mark, open, nextId, val } from '../kit';
 import { flip, startFresh } from '../first/reset';
 import {
@@ -31,7 +31,7 @@ import {
 } from '../ui';
 import { dec } from '../worker/sheets';
 import { side } from '../company/pages';
-import { QS, SheetHelp, fromSheet, invState, newStores, save_ } from '../company/sheets';
+import { QS, SheetHelp, allBills, fromSheet, invState, newStores, save_ } from '../company/sheets';
 import { amount, same } from '../sheet';
 import { FOK } from './sheets';
 import { job } from '../worker/pages';
@@ -438,7 +438,7 @@ SHEETS.lists = () => (
         ['Who worked where', P.map((p) => [p.en, CO[ST[p.store].co].en, ST[p.store].en, p.since])],
         ['Hours', HOURS.map((h) => [P[h.id].en, h.h])],
         ['Pay', HOURS.map((h) => [P[h.id].en, kwd(h.h * h.pay)])],
-        ['Bills', INV.map((i) => [i.no, CO[i.co].en, i.sum, invState(i.id)])],
+        ['Bills', allBills().map((i) => [i.no, CO[i.co].en, i.sum, invState(i.id)])],
       ].map(([n, r], at_) => (
         <Li
           key={at_}

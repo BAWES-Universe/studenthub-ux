@@ -73,6 +73,7 @@ import { reqCo, sendBrief, side } from '../company/pages';
 import {
   RATES,
   SheetHelp,
+  allBills,
   fromSheet,
   invState,
   lastBill,
@@ -3068,7 +3069,7 @@ const cameIn = () => [...CAME.map((x) => ({ ...x, from: CO[x.co].en })), ...(S.c
 /* which company a bank means by a name, however it writes it */
 const payerOf = (from) =>
   Object.keys(CO).find((c) => ['en', 'ar', 'legal', 'legalAr'].some((k) => same(CO[c][k], from)));
-const owes = (i) => (/^Paid|Canc|Draft/.test(invState(i.id)) ? 0 : +(i.sum - i.got).toFixed(3));
+const owes = (i) => (/^Paid|Canc|Draft|Thrown/.test(invState(i.id)) ? 0 : +(i.sum - i.got).toFixed(3));
 const toMatch = () =>
   cameIn()
     .filter((x) => !S.ok[x.id])
@@ -3112,7 +3113,7 @@ export const MoneyIn = () => {
             {t('Bills')}
           </h2>
           <div className="lines">
-            {INV.map((i, at_) => (
+            {allBills().map((i, at_) => (
               <Li
                 key={at_}
                 pic={<Pic co={i.co} />}
