@@ -647,12 +647,14 @@ for (const lang of ['en', 'ar'])
       match = (text) => u.page.locator('main .ask1 button', { hasText: text });
     await u.page.evaluate((l) => sh.up({ lang: l }), lang);
     await home();
+    let made = 0;
     const before = await owed(),
       draft = async () => {
         await u.open('newbill');
         await u.page.locator('.pane .chips button').nth(2).click();
         await u.press(E ? 'From an Excel sheet' : 'Excel', '.pane');
-        await bringSheet(u, 'Work,Hours,Rate\nEvent host,100,24.8');
+        /* other work each time: the same sheet cannot be billed twice */
+        await bringSheet(u, `Work,Hours,Rate\nEvent ${++made},100,24.8`);
         await u.sees('2,480.000');
         await u.sees(E ? 'Draft' : 'مسودة');
         const id = await u.page.evaluate(() => sh.S.stack[0].a);
@@ -811,7 +813,7 @@ for (const lang of ['en', 'ar'])
       };
       await finance();
       const first = await made('From approved hours');
-      await refused(await word('These hours are already on bill {n}', { n: 'DEMO-1118' }));
+      await refused(await word('This is already on bill {n}', { n: 'DEMO-1118' }));
       /* the month is taken back, and then hours change, after the draft was made */
       await u.page.evaluate(() => sh.up({ prepared: false }));
       await cannotSend(first, await word("December's hours are checked, but not sent to finance yet"));
@@ -845,7 +847,7 @@ for (const lang of ['en', 'ar'])
       await close();
       await u.open('bill', first);
       await u.press(await word('Keep it as a draft'));
-      await cannotSend(first, await word('These hours are already on bill {n}', { n: 'DEMO-1119' }));
+      await cannotSend(first, await word('This is already on bill {n}', { n: 'DEMO-1119' }));
     },
   );
 
@@ -895,6 +897,81 @@ for (const lang of ['en', 'ar'])
         throw new Error('the bill that was sent is not in the statement');
     },
   );
+
+for (const lang of ['en', 'ar'])
+  await journey(`The same thing is billed once for a month (pay, ${lang})`, { view: 'moneyin' }, async (u) => {
+    const word = (text, o) => u.page.evaluate(([x, y]) => sh.t(x, y), [text, o]),
+      close = () => u.page.evaluate(() => sh.up({ stack: [] })),
+      bills = () => u.page.evaluate(() => sh.INV.length),
+      ask = async (co, values = {}, sheet) => {
+        await close();
+        await u.go('moneyin');
+        await u.page.evaluate(
+          ([c, v]) => sh.up({ f: { ...sh.S.f, nb: { Company: sh.CO[c].en, ...v } } }),
+          [co, values],
+        );
+        await u.open('newbill');
+        if (sheet) await bringSheet(u, sheet);
+        else await u.send();
+      },
+      make = async (...a) => {
+        const was = await bills();
+        await ask(...a);
+        if ((await bills()) !== was + 1) throw new Error('no draft was made');
+        return u.page.evaluate(() => sh.INV[0]);
+      },
+      refused = async (no, ...a) => {
+        const was = await bills();
+        await ask(...a);
+        if ((await bills()) !== was) throw new Error(`the same thing as ${no} was billed again`);
+        await u.sees(await word('This is already on bill {n}', { n: no }));
+        await u.press(await word('Open it'));
+        if ((await u.page.evaluate(() => sh.INV.find((i) => i.id === sh.S.stack.at(-1).a)?.no)) !== no)
+          throw new Error('the bill it is on did not open');
+      },
+      send = async (id) => {
+        await close();
+        await u.open('bill', id);
+        await u.press(await word('Send the bill'));
+      };
+    await u.page.evaluate((l) => sh.up({ lang: l }), lang);
+    /* by the month: a draft already counts, and so does the bill once it is sent */
+    const december = await make('failaka');
+    await refused(december.no, 'failaka');
+    await send(december.id);
+    await refused(december.no, 'failaka', { 'How it is billed': 'By the month' });
+    await refused(december.no, 'failaka', { 'Discount, KWD': '5' });
+    /* another month is another bill */
+    const january = await make('failaka', { Month: 'January' });
+    await send(january.id);
+    /* a fixed price, and the rows of a sheet in any order. Other work is an extra bill. */
+    const fixed = await make('seef');
+    await refused(fixed.no, 'seef');
+    const excel = { 'How it is billed': 'From an Excel sheet' },
+      sheet = await make('failaka', excel, 'Work,Hours,Rate\nSetup,10,5\nHost,8,4');
+    await refused(sheet.no, 'failaka', excel, 'Work,Hours,Rate\nHost,8,4.000\nSetup,10,5');
+    await send((await make('failaka', excel, 'Work,Hours,Rate\nSetup,11,5')).id);
+    /* a cancelled bill can be made again. A draft that is brought back is looked at again before it is sent. */
+    await u.press(await word('Cancel this bill'));
+    await make('failaka', excel, 'Work,Hours,Rate\nSetup,11,5');
+    await close();
+    await u.open('bill', fixed.id);
+    await u.press(await word('Throw the draft away'));
+    await send((await make('seef')).id);
+    await close();
+    await u.open('bill', fixed.id);
+    await u.press(await word('Keep it as a draft'));
+    await u.sees(await word('This bill cannot be sent yet'));
+    await u.gone(await word('Send the bill'));
+    /* the company */
+    await close();
+    await u.go('bills');
+    await u.open('bills', 'failaka');
+    const file = u.page.waitForEvent('download');
+    await u.press(await word('Download statement'));
+    const text = readFileSync(await (await file).path(), 'utf8');
+    if (text.split('"912.75"').length !== 4) throw new Error(`the company has not one bill a month: ${text}`);
+  });
 
 await journey(
   "Someone else's account is checked first, and whoever was not paid goes in a new file (pay)",

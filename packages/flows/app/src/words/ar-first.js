@@ -387,10 +387,11 @@ Object.assign(AR, {
   "December's hours are checked, but not sent to finance yet": 'روجعت ساعات ديسمبر، لكنها لم تُرسل إلى المالية بعد',
   'This bill is made from hours that are checked and sent to finance.':
     'تُعد هذه الفاتورة من ساعات روجعت وأُرسلت إلى المالية.',
-  'These hours are already on bill {n}': 'هذه الساعات موجودة في الفاتورة {n}',
+  'This is already on bill {n}': 'هذا موجود في الفاتورة {n}',
   'The hours changed after this draft was made. Throw it away and make a new one.':
     'تغيرت الساعات بعد إعداد هذه المسودة. تخلص منها وأعد إعدادها.',
   'This bill cannot be sent yet': 'لا يمكن إرسال هذه الفاتورة بعد',
   'No payment due': 'لا يوجد مبلغ مستحق',
   'The discount cannot be read': 'تعذرت قراءة الخصم',
+  'Open it': 'افتحها',
 });

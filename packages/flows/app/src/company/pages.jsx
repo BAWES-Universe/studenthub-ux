@@ -17,7 +17,7 @@ import {
   WEEK,
   stKeys,
 } from '../data/data';
-import { Approve, LogBody, hoursBilled, inScope, invState, newStores, toApprove } from './sheets';
+import { Approve, LogBody, billedOn, inScope, invState, newStores, toApprove } from './sheets';
 import { word } from '../data/more';
 import { clash, overlap } from '../worker/pages';
 import {
@@ -1298,7 +1298,7 @@ export const Bills = () => {
         {['dana', 'burgan'].map((c, at_) => {
           const ks = stKeys.filter((k) => ST[k].co === c && tot[k]),
             /* once the hours are on a bill that was sent, that bill is what the company owes, not the running hours */
-            sent = hoursBilled(c, true),
+            sent = billedOn({ co: c, m: 'December', basis: 'hours' }, true),
             lines = sent
               ? sent.parts.map((p) => p.map((x) => (typeof x === 'function' ? x() : x)))
               : ks.map((k) => [

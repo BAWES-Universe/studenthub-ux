@@ -964,34 +964,34 @@ export const hoursSeen = (c) =>
   hoursRows(c)
     .map((r) => [r.id, r.h, r.bill].join(':'))
     .join();
-/* the same hours are billed once: the bill they are on, if there is one */
-export const hoursBilled = (c, sent, but) =>
+/* What a bill is for: a company, a month and a basis. The basis is the hours, the monthly price, the fixed price, or the
+   very rows of a sheet. The same thing is billed once, so this finds the bill or draft it is already on. Something else for
+   the same month needs another basis, like a sheet with other work. */
+export const billedOn = ({ co, m, basis, id }, sent) =>
   INV.find(
     (i) =>
-      i.seen &&
-      i.co === c &&
-      i.id !== but &&
+      i.basis &&
+      i.basis === basis &&
+      i.co === co &&
+      i.m === m &&
+      i.id !== id &&
       invState(i.id) !== 'Cancelled' &&
       (sent ? wasSent(i) : invState(i.id) !== 'Thrown away'),
   );
-/* why a draft from approved hours cannot be sent now. The hours can change after it was made. */
-const heldBack = (i) => {
-  if (!i.seen) return '';
-  const other = hoursBilled(i.co, true, i.id);
-  return (
-    hoursWait() ||
-    (other
-      ? t('These hours are already on bill {n}', { n: other.no })
-      : hoursSeen(i.co) !== i.seen
-        ? t('The hours changed after this draft was made. Throw it away and make a new one.')
-        : '')
-  );
-};
+/* why a draft cannot be sent now, looked at again each time: things can change after it was made */
+const heldBack = (i, other) =>
+  (i.seen && hoursWait()) ||
+  (other
+    ? t('This is already on bill {n}', { n: other.no })
+    : i.seen && hoursSeen(i.co) !== i.seen
+      ? t('The hours changed after this draft was made. Throw it away and make a new one.')
+      : '');
 SHEETS.bill = ({ a: id }) => {
   const i = INV.find((x) => x.id === id),
     s = invState(id),
     got = s === 'Paid' ? i.sum : i.got,
-    held = canEdit() && s === 'Draft' && heldBack(i),
+    other = s === 'Draft' && billedOn(i, true),
+    held = canEdit() && s === 'Draft' && heldBack(i, other),
     ks = stKeys.filter((k) => ST[k].co === i.co),
     /* a part keeps how to say itself, so it follows the language */
     parts = i.parts
@@ -1040,12 +1040,12 @@ SHEETS.bill = ({ a: id }) => {
       </Sec>
       {held && (
         <Sec h={t('This bill cannot be sent yet')}>
-          <Li a={held} />
+          <Li a={held} f={other ? () => open('bill', other.id) : undefined} />
         </Sec>
       )}
       <Go
         x={[
-          held && hoursWait() && [t("Check the month's hours"), () => go('hours'), 'hot'],
+          held && i.seen && hoursWait() && [t("Check the month's hours"), () => go('hours'), 'hot'],
           [t('Print or save as PDF'), () => print()],
           [t('Download as Excel'), () => save_(i.no, [['Part', 'KWD'], ...parts.map((p) => p.slice(0, 2))])],
           canEdit() && s === 'Draft' && !held && [t('Send the bill'), () => mark(id, 'sent', t('Bill sent')), 'hot'],
