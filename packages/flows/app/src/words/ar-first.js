@@ -394,4 +394,8 @@ Object.assign(AR, {
   'No payment due': 'لا يوجد مبلغ مستحق',
   'The discount cannot be read': 'تعذرت قراءة الخصم',
   'Open it': 'افتحها',
+  '{a} is already on bill {n}. If this is other work, give it another name in the sheet.':
+    '{a} موجود في الفاتورة {n}. إن كان عملاً آخر فسمّه باسم آخر في الملف.',
+  '{a} is in the sheet twice with the same hours and rate. If this is other work, give it another name.':
+    '{a} مكرر في الملف بالساعات والسعر نفسيهما. إن كان عملاً آخر فسمّه باسم آخر.',
 });

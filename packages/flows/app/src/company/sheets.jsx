@@ -964,25 +964,34 @@ export const hoursSeen = (c) =>
   hoursRows(c)
     .map((r) => [r.id, r.h, r.bill].join(':'))
     .join();
-/* What a bill is for: a company, a month and a basis. The basis is the hours, the monthly price, the fixed price, or the
-   very rows of a sheet. The same thing is billed once, so this finds the bill or draft it is already on. Something else for
-   the same month needs another basis, like a sheet with other work. */
-export const billedOn = ({ co, m, basis, id }, sent) =>
+/* What a bill is for: a company, a month and its lines. The approved hours, the monthly price and the fixed price are one line
+   each, and so is every kind of work named in a sheet. A line is billed once, whatever else is on the bill and also when its
+   hours or rate are different: that is a correction, and the first bill is cancelled for it. This finds the bill or draft a
+   line is already on. Other work needs another name. */
+export const billedOn = ({ co, m, lines, id }, sent) =>
   INV.find(
     (i) =>
-      i.basis &&
-      i.basis === basis &&
+      i.lines?.some((x) => lines?.includes(x)) &&
       i.co === co &&
       i.m === m &&
       i.id !== id &&
       invState(i.id) !== 'Cancelled' &&
       (sent ? wasSent(i) : invState(i.id) !== 'Thrown away'),
   );
+export const onBill = ({ lines, parts }, other) => {
+  const at = lines[0].startsWith('sheet ') ? lines.findIndex((x) => other.lines.includes(x)) : -1;
+  return at < 0
+    ? t('This is already on bill {n}', { n: other.no })
+    : t('{a} is already on bill {n}. If this is other work, give it another name in the sheet.', {
+        a: parts[at][0](),
+        n: other.no,
+      });
+};
 /* why a draft cannot be sent now, looked at again each time: things can change after it was made */
 const heldBack = (i, other) =>
   (i.seen && hoursWait()) ||
   (other
-    ? t('This is already on bill {n}', { n: other.no })
+    ? onBill(i, other)
     : i.seen && hoursSeen(i.co) !== i.seen
       ? t('The hours changed after this draft was made. Throw it away and make a new one.')
       : '');

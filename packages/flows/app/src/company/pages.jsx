@@ -1298,7 +1298,7 @@ export const Bills = () => {
         {['dana', 'burgan'].map((c, at_) => {
           const ks = stKeys.filter((k) => ST[k].co === c && tot[k]),
             /* once the hours are on a bill that was sent, that bill is what the company owes, not the running hours */
-            sent = billedOn({ co: c, m: 'December', basis: 'hours' }, true),
+            sent = billedOn({ co: c, m: 'December', lines: ['hours'] }, true),
             lines = sent
               ? sent.parts.map((p) => p.map((x) => (typeof x === 'function' ? x() : x)))
               : ks.map((k) => [

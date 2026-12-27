@@ -60,11 +60,12 @@ import {
   P,
   REQS,
   ROLES,
+  SKILLS,
   ST,
   stKeys,
 } from '../data/data';
 import { MEET, dec, hourOf } from '../worker/sheets';
-import { CORE, FILTERS, INV, MGR, TEAM, around, blend, fval, opts, setHours, word } from '../data/more';
+import { CORE, FILTERS, INV, L10, MGR, TEAM, around, blend, fval, opts, setHours, word } from '../data/more';
 import { PASTD, dayName } from '../worker/pages';
 import { PersonMore, search } from './pages';
 import { HEAD, readReply, toAccount } from './reply';
@@ -81,6 +82,7 @@ import {
   invState,
   lastBill,
   newStores,
+  onBill,
   owes,
   save_,
   storeOf,
@@ -3235,6 +3237,14 @@ SHEETS.stmt = () => (
   </>
 );
 const WORK = { what: ['Work', 'العمل'], h: ['Hours', 'الساعات'], rate: ['Rate', 'سعر الساعة'] };
+/* one kind of work, however a sheet writes its name: spaces, capitals, English or Arabic */
+const workOf = (x) => {
+  const plain = (w) => w.normalize('NFKC').trim().replace(/\s+/g, ' ').toLowerCase(),
+    known = [ROLES, SKILLS, ...Object.values(L10)]
+      .flatMap(Object.entries)
+      .find(([, there]) => typeof there === 'string' && plain(there) === plain(x));
+  return plain(known ? known[0] : x);
+};
 const billed = () =>
   fromSheet('nb', WORK, (r) => {
     const h = amount(r.h),
@@ -3246,7 +3256,8 @@ const billed = () =>
       () => word(r.what),
       +(h * rate).toFixed(3),
       () => t('{h} hours at {k}', { h: num(h), k: kwd(rate) }),
-      [r.what.trim().toLowerCase(), h, rate].join('|'),
+      workOf(r.what),
+      h + ' ' + rate,
     ];
   });
 /* What a draft is worked out from. No basis, no draft: a bill is never copied from an older one. */
@@ -3259,14 +3270,14 @@ const draftOf = (v) => {
     off = amount(String(v['Discount, KWD'] || '0').trim()),
     none = { no: t('{c} has no approved hours in {m}. Pick another way to bill.', { c: nm(CO[c]), m: t(v.Month) }) };
   if (!(off >= 0)) return { no: t('The discount cannot be read') };
-  let parts, seen, basis;
+  let parts, seen, lines;
   if (how === 'Fixed price') {
     if (!k.price) return { no: t('There is no fixed price in this contract.') };
-    basis = 'fixed';
+    lines = ['fixed'];
     parts = [[() => t('Fixed price'), k.price, () => t('From the contract')]];
   } else if (how === 'By the month') {
     if (!k.each) return { no: t('There is no monthly price in this contract.') };
-    basis = 'month';
+    lines = ['month'];
     parts = [
       [
         () => t('{n} people', { n: k.people }),
@@ -3278,14 +3289,20 @@ const draftOf = (v) => {
     if (!v['Excel sheet']) return { no: t('Choose the Excel sheet first') };
     const sheet = billed();
     if (sheet.no) return sheet;
-    /* the rows in any order: the same work, hours and rates are the same sheet */
-    basis = 'sheet ' + JSON.stringify(sheet.rows.map((r) => r[3]).sort());
     parts = sheet.rows;
+    lines = parts.map((r) => 'sheet ' + r[3]);
+    const twice = parts.find((r, i) => parts.some((x, j) => j < i && x[3] === r[3] && x[4] === r[4]));
+    if (twice)
+      return {
+        no: t('{a} is in the sheet twice with the same hours and rate. If this is other work, give it another name.', {
+          a: twice[0](),
+        }),
+      };
   } else {
     if (v.Month !== 'December' || !hoursSeen(c)) return none;
     if (hoursWait())
       return { no: hoursWait() + '. ' + t('This bill is made from hours that are checked and sent to finance.') };
-    basis = 'hours';
+    lines = ['hours'];
     seen = hoursSeen(c);
     parts = stKeys
       .filter((s) => ST[s].co === c)
@@ -3297,12 +3314,12 @@ const draftOf = (v) => {
       .filter((x) => x[1] > 0);
     if (!parts.length) return none;
   }
-  const other = billedOn({ co: c, m: v.Month, basis });
+  const other = billedOn({ co: c, m: v.Month, lines });
   if (other)
     return {
       no: (
         <>
-          {t('This is already on bill {n}', { n: other.no })}{' '}
+          {onBill({ lines, parts }, other)}{' '}
           <button type="button" className="link" onClick={() => open('bill', other.id)}>
             {t('Open it')}
           </button>
@@ -3312,7 +3329,7 @@ const draftOf = (v) => {
   const sum = +parts.reduce((a, x) => a + x[1], 0).toFixed(3);
   if (off > sum) return { no: t('The discount is more than the bill') };
   if (off) parts.push([() => t('Discount'), -off]);
-  return { c, sum: +(sum - off).toFixed(3), parts, seen, basis };
+  return { c, sum: +(sum - off).toFixed(3), parts, seen, lines };
 };
 SHEETS.newbill = () => (
   <>
@@ -3333,7 +3350,7 @@ SHEETS.newbill = () => (
       ]}
       check={(v) => draftOf(v).no}
       then={(v) => {
-        const { c, sum, parts, seen, basis } = draftOf(v),
+        const { c, sum, parts, seen, lines } = draftOf(v),
           id = 'n' + INV.length;
         INV.unshift({
           id,
@@ -3342,7 +3359,7 @@ SHEETS.newbill = () => (
           sum,
           parts,
           seen,
-          basis,
+          lines,
           got: 0,
           draft: true,
           no: 'DEMO-' + (1112 + INV.length),

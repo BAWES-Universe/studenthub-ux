@@ -924,7 +924,7 @@ for (const lang of ['en', 'ar'])
         const was = await bills();
         await ask(...a);
         if ((await bills()) !== was) throw new Error(`the same thing as ${no} was billed again`);
-        await u.sees(await word('This is already on bill {n}', { n: no }));
+        await u.sees(no);
         await u.press(await word('Open it'));
         if ((await u.page.evaluate(() => sh.INV.find((i) => i.id === sh.S.stack.at(-1).a)?.no)) !== no)
           throw new Error('the bill it is on did not open');
@@ -950,10 +950,26 @@ for (const lang of ['en', 'ar'])
     const excel = { 'How it is billed': 'From an Excel sheet' },
       sheet = await make('failaka', excel, 'Work,Hours,Rate\nSetup,10,5\nHost,8,4');
     await refused(sheet.no, 'failaka', excel, 'Work,Hours,Rate\nHost,8,4.000\nSetup,10,5');
-    await send((await make('failaka', excel, 'Work,Hours,Rate\nSetup,11,5')).id);
+    /* one line that was billed is enough, beside new work, with other hours, or written another way */
+    await refused(sheet.no, 'failaka', excel, 'Work,Hours,Rate\nSetup,10,5\nCleanup,4,5');
+    await refused(sheet.no, 'failaka', excel, 'Work,Hours,Rate\nCleanup,4,5\n  SETUP ,11,5');
+    const [job, inArabic] = await u.page.evaluate(() => Object.entries(sh.ROLES)[0]),
+      named = await make('seef', excel, `Work,Hours,Rate\n${job},3,5`);
+    await refused(named.no, 'seef', excel, `Work,Hours,Rate\n${inArabic},3,5`);
+    await ask('failaka', excel, 'Work,Hours,Rate\nCleanup,4,5\ncleanup,4,5');
+    await u.sees(
+      'leanup ' +
+        (
+          await word(
+            '{a} is in the sheet twice with the same hours and rate. If this is other work, give it another name.',
+            { a: '' },
+          )
+        ).trim(),
+    );
+    await send((await make('failaka', excel, 'Work,Hours,Rate\nCleanup,4,5')).id);
     /* a cancelled bill can be made again. A draft that is brought back is looked at again before it is sent. */
     await u.press(await word('Cancel this bill'));
-    await make('failaka', excel, 'Work,Hours,Rate\nSetup,11,5');
+    await make('failaka', excel, 'Work,Hours,Rate\nCleanup,4,5');
     await close();
     await u.open('bill', fixed.id);
     await u.press(await word('Throw the draft away'));
@@ -970,6 +986,7 @@ for (const lang of ['en', 'ar'])
     const file = u.page.waitForEvent('download');
     await u.press(await word('Download statement'));
     const text = readFileSync(await (await file).path(), 'utf8');
+    if (/"(50|70|82)",/.test(text)) throw new Error(`a line of a sheet was billed again: ${text}`);
     if (text.split('"912.75"').length !== 4) throw new Error(`the company has not one bill a month: ${text}`);
   });
 
