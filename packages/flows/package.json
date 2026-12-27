@@ -6,7 +6,7 @@
   "description": "Clickable, fake-data StudentHub flow mock. Three competing looks share one data file.",
   "license": "AGPL-3.0-only",
   "engines": {
-    "node": ">=20.19"
+    "node": ">=22.12"
   },
   "scripts": {
     "dev": "vite",
@@ -15,6 +15,8 @@
     "preview": "vite preview"
   },
   "dependencies": {
+    "@studenthub-ux/tokens": "0.1.0",
+    "@studenthub-ux/ui": "0.1.0",
     "react": "^19.1.1",
     "react-dom": "^19.1.1"
   },

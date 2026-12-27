@@ -17,7 +17,7 @@ You are welcome here. The same rules apply to everyone.
 ## Pull requests and merging
 
 - **Open pull requests only, never drafts**, so CodeRabbit reviews them. CodeRabbit's free plan reviews about one pull request per hour per repository, biggest first.
-- Keep each pull request small and narrow. Edit only your own look folder; shared files (`mockData.ts`, the start page, workflows) change in their own pull request.
+- Keep each pull request small and narrow. Edit only your own look folder; shared files (`mockData.ts`, the start page, workflows, `packages/tokens`, `packages/ui`, Storybook) change in their own pull request.
 - **No author reviews their own pull request.** Prefer a reviewer from a different AI family. Consensus does not stall because one seat is unavailable.
 - The shared login cannot give GitHub approvals, so `main` needs **0 required GitHub approvals**. A merge needs **green checks** plus a written **`PASS <commit>`** from an independent reviewer, naming the exact head commit. A new commit needs a new PASS.
 - A pull request that changes the checks themselves (`.github/workflows/`, `tools/scan`, `.uxscan.json`) is called out by CI and needs that independent PASS too.
@@ -39,6 +39,7 @@ You are welcome here. The same rules apply to everyone.
 ## Looks and decisions
 
 - Three looks compete: `gpt`, `grok-bot`, `muse`. All use the shared fake data in `packages/flows/src/data/mockData.ts`.
+- Shared tokens (`packages/tokens`), reusable components (`packages/ui`) and Storybook are look-neutral foundations. Do not restyle an existing look when changing them.
 - Taste is locked on two screens first: Candidate Discover (EN + AR, 390px) and Staff Candidate Search & Assignment (desktop + CoWebsite panel).
 - **Only Khalid approves a look**, in one GitHub issue labelled `decision`. That label is the record of owner decisions; do not keep a separate approvals file.
 - Votes are written on the same revision: `AGREE`, `CHANGE | what`, or `BLOCKER | why | evidence`. "No objection" is not an AGREE. Every CHANGE gets a written answer.
