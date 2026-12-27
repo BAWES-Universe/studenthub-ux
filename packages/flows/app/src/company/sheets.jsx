@@ -1,3 +1,4 @@
+import { Fragment } from 'react';
 import { css } from '../css';
 import { BOARD, CO, GROUPS, HOURS, NEWCO, P, ST, TODAY, stKeys } from '../data/data';
 import {
@@ -1087,6 +1088,62 @@ const leftOut = (i) => {
       ];
   }
 };
+/* which bill each store is on that a bill leaves out, and why that is enough */
+const notOn = (i) =>
+  stKeys
+    .filter((k) => ST[k].co === i.co && !storesOn(i).includes(k))
+    .flatMap((k) => {
+      const b = billedOn({ ...i, lines: ['hours ' + k] });
+      return b ? [{ k, id: b.id, why: S.said?.[`${b.id} ${k} whole`]?.why }] : [];
+    });
+/* A sent bill is never worked out again, so what it leaves out and why is written on it when it is sent. */
+export const sendBill = (i) => {
+  const was = { ok: S.ok[i.id], apart: i.apart };
+  if (i.seen) i.apart = notOn(i);
+  S.ok = { ...S.ok, [i.id]: 'sent' };
+  return () => {
+    S.ok = { ...S.ok, [i.id]: was.ok };
+    i.apart = was.apart;
+  };
+};
+/* Once a company has a December bill, every store with approved hours belongs on one that was sent. These are the ones that
+   do not, also when their bill was cancelled later, and the draft they are on if there is one. */
+export const unbilled = () => {
+  const on = (k, sent) => billedOn({ co: ST[k].co, m: 'December', lines: ['hours ' + k] }, sent),
+    open_ = hoursWait() ? [] : stKeys.filter((k) => storeDue(k).k > 0 && !on(k, true));
+  return open_
+    .filter((k) => stKeys.some((x) => ST[x].co === ST[k].co && on(x, true)))
+    .map((k) => ({ k, draft: on(k) }));
+};
+export const NoBill = ({ k, on }) => (
+  <Li
+    pic={<Pic co={ST[k].co} />}
+    a={
+      on
+        ? t(wasSent(on) ? "{s}'s hours are now on bill {n}" : "{s}'s hours are only on a draft, {n}", {
+            s: nm(ST[k]),
+            n: on.no,
+          })
+        : t("{s}'s approved hours are on no bill", { s: nm(ST[k]) })
+    }
+    b={
+      on && wasSent(on)
+        ? t(invState(on.id))
+        : on
+          ? t('Nobody owes this until it is sent')
+          : t('{c} hours for {d} KWD. Make a bill for them.', { c: num(storeDue(k).h), d: kwd(storeDue(k).k) })
+    }
+    hot={!on || !wasSent(on)}
+    f={() => {
+      if (on) return open('bill', on.id);
+      S.f = {
+        ...S.f,
+        nb: { Company: CO[ST[k].co].en, Month: 'December', 'How it is billed': 'From approved hours' },
+      };
+      open('newbill');
+    }}
+  />
+);
 /* why a draft cannot be sent now, and the bill it is about, looked at again each time: things can change after it was made */
 export const heldBack = (i, other = billedOn(i, true)) => {
   if (i.seen && hoursWait()) return [hoursWait()];
@@ -1113,14 +1170,8 @@ SHEETS.bill = ({ a: id }) => {
     other = s === 'Draft' && billedOn(i, true),
     held = canEdit() && s === 'Draft' && heldBack(i, other),
     ks = stKeys.filter((k) => ST[k].co === i.co),
-    /* the stores a bill from approved hours leaves out, because another bill has them */
-    apart =
-      canEdit() && i.seen
-        ? ks
-            .filter((k) => !storesOn(i).includes(k))
-            .map((k) => [k, billedOn({ ...i, lines: ['hours ' + k] })])
-            .filter((x) => x[1])
-        : [],
+    /* the stores a bill from approved hours leaves out. A sent bill keeps what was true when it was sent. */
+    apart = !canEdit() || !i.seen ? [] : i.apart || notOn(i),
     /* a part keeps how to say itself, so it follows the language */
     parts = i.parts
       ? i.parts.map((p) => p.map((x) => (typeof x === 'function' ? x() : x)))
@@ -1227,14 +1278,32 @@ SHEETS.bill = ({ a: id }) => {
           ))}
       {apart.length > 0 && (
         <Sec h={t('Not on this bill')}>
-          {apart.map(([k, b]) => (
-            <Li
-              key={k}
-              a={nm(ST[k])}
-              b={t('Already on bill {n}', { n: b.no }) + C() + t(invState(b.id))}
-              f={() => open('bill', b.id)}
-            />
-          ))}
+          {apart.map(({ k, id: b, why }) => {
+            const no = INV.find((x) => x.id === b).no,
+              now = billedOn({ ...i, lines: ['hours ' + k] });
+            return (
+              <Fragment key={k}>
+                <Li
+                  a={nm(ST[k])}
+                  b={
+                    <>
+                      {t(i.apart ? 'On bill {n} when this one was sent' : 'Already on bill {n}', { n: no })}
+                      {C()}
+                      {i.apart ? t('now: {a}', { a: t(invState(b)) }) : t(invState(b))}
+                      {why && (
+                        <>
+                          <br />
+                          {t(why)}
+                        </>
+                      )}
+                    </>
+                  }
+                  f={() => open('bill', b)}
+                />
+                {i.apart && now?.id !== b && <NoBill k={k} on={now} />}
+              </Fragment>
+            );
+          })}
         </Sec>
       )}
       <Sec h={t('Payments')}>
@@ -1259,7 +1328,20 @@ SHEETS.bill = ({ a: id }) => {
           held && i.seen && hoursWait() && [t("Check the month's hours"), () => go('hours'), 'hot'],
           [t('Print or save as PDF'), () => print()],
           [t('Download as Excel'), () => save_(i.no, [['Part', 'KWD'], ...parts.map((p) => p.slice(0, 2))])],
-          canEdit() && s === 'Draft' && !held && [t('Send the bill'), () => mark(id, 'sent', t('Bill sent')), 'hot'],
+          canEdit() &&
+            s === 'Draft' &&
+            !held && [
+              t('Send the bill'),
+              () => {
+                let undo;
+                doit(
+                  () => (undo = sendBill(i)),
+                  () => undo(),
+                  t('Bill sent'),
+                );
+              },
+              'hot',
+            ],
           canEdit() && s === 'Draft' && [t('Throw the draft away'), () => mark(id, 'tossed', t('Draft thrown away'))],
           canEdit() &&
             s === 'Thrown away' && [t('Keep it as a draft'), () => mark(id, undefined, t('Back to a draft'))],

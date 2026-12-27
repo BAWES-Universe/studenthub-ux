@@ -99,6 +99,8 @@ import {
   storeDue,
   basisOf,
   unlike,
+  unbilled,
+  NoBill,
   hoursWait,
   invState,
   lastBill,
@@ -3238,6 +3240,9 @@ export const MoneyIn = () => {
             {t('Bills')}
           </h2>
           <div className="lines">
+            {unbilled().map(({ k, draft }) => (
+              <NoBill key={k} k={k} on={draft} />
+            ))}
             {allBills().map((i, at_) => (
               <Li
                 key={at_}

@@ -1336,6 +1336,47 @@ for (const lang of ['en', 'ar'])
       const all = await made(n);
       if (Math.abs(all.sum - first.sum - k) > 0.002) throw new Error('the store that came back is not billed in full');
       await press(all.id, 'Send the bill');
+      /* sent, and then the other bill is cancelled: this one still says where the store was, and the team is told it is on none */
+      const lone = async (sheet) => {
+          n = await bills();
+          await ask(excel, sheet);
+          const x = await made(n);
+          await press(x.id, 'Send the bill');
+          return x;
+        },
+        text = async () => (await u.page.locator('.pane').last().innerText()).replace(/\s+/g, ' '),
+        none = await word("{s}'s approved hours are on no bill", { s: salmiya });
+      await press(all.id, 'Cancel this bill');
+      const alone = await lone(`${salmiya},10,5`),
+        others = await answered(rest, alone.no);
+      await press(others.id, 'Send the bill');
+      const then = await word('On bill {n} when this one was sent', { n: alone.no });
+      await u.sees(then);
+      await close();
+      await u.gone(none);
+      await press(alone.id, 'Cancel this bill');
+      await close();
+      await u.sees(none);
+      await u.open('bill', others.id);
+      const kept = await text();
+      for (const x of [then, await word('Cancelled'), await word(rest), none])
+        if (!kept.includes(x)) throw new Error(`the sent bill does not say "${x}": ${kept}`);
+      /* one press starts the bill that is missing. As a draft it is not enough, sent it is. */
+      n = await bills();
+      await close();
+      await u.page.locator('main button', { hasText: none }).click();
+      await u.settle();
+      await u.press(await word('Make the draft'), '.pane');
+      const last = await made(n);
+      if (Math.abs(last.sum - k) > 0.002) throw new Error('the missing store is not billed in full');
+      await close();
+      await u.sees(await word("{s}'s hours are only on a draft, {n}", { s: salmiya, n: last.no }));
+      await press(last.id, 'Send the bill');
+      await close();
+      await u.gone(await word("{s}'s hours are only on a draft, {n}", { s: salmiya, n: last.no }));
+      await u.open('bill', others.id);
+      await u.sees(then);
+      await u.sees(await word("{s}'s hours are now on bill {n}", { s: salmiya, n: last.no }));
       /* a sent bill from approved hours is looked at in the same way when the hours change later, and stays as it was */
       await price(0.5);
       n = await bills();
@@ -1343,7 +1384,7 @@ for (const lang of ['en', 'ar'])
       if ((await bills()) !== n) throw new Error('approved hours were billed twice');
       await u.sees(await word(agreed));
       await price(-0.5);
-      if ((await u.page.evaluate((x) => sh.INV.find((i) => i.id === x).sum, all.id)) !== all.sum)
+      if ((await u.page.evaluate((x) => sh.INV.find((i) => i.id === x).sum, last.id)) !== last.sum)
         throw new Error('a sent bill changed');
     },
   );
@@ -1353,7 +1394,7 @@ for (const lang of ['en', 'ar'])
 await journey('No order of drafts, bills and answers bills a store twice or forgets one (pay)', {}, async (u) => {
   const said = await u.page.evaluate(() => {
     const { INV, S, ST, HOURS, P, CO } = sh,
-      { basisOf, draftOf, heldBack, makeDraft } = sh.bills,
+      { basisOf, draftOf, heldBack, makeDraft, sendBill, unbilled } = sh.bills,
       stores = ['salmiya', 'avenues', 'sharq'],
       start = INV.length,
       rows = HOURS.map((r) => ({ ...r })),
@@ -1376,6 +1417,8 @@ await journey('No order of drafts, bills and answers bills a store twice or forg
             (k === 'avenues' && p[3] === 'sheet marina' && S.said?.[i.id + ' avenues'] === 'same'),
         ),
       on = (k) => mine().filter((i) => live(i) && has(i, k).length),
+      /* what a sent bill says, with the stores it leaves out */
+      saved = (i) => JSON.stringify([i.sum, i.lines, i.parts.map((p) => p[1]), i.apart]),
       form = (how, text) => {
         S.text = { nb: text };
         S.pick = undefined;
@@ -1425,14 +1468,15 @@ await journey('No order of drafts, bills and answers bills a store twice or forg
           const i = pick(drafts());
           if (!i) return;
           if (heldBack(i)) return count.held++;
-          S.ok = { ...S.ok, [i.id]: 'sent' };
-          i.was = JSON.stringify([i.sum, i.lines, i.parts.map((p) => p[1])]);
+          sendBill(i);
+          i.was = saved(i);
           count.sent++;
           if (!i.seen) return;
           for (const k of stores.filter((x) => !has(i, x).length && due(x)[1] > 0)) {
             count.rest++;
             const [other] = on(k);
             if (!other) return `a bill was sent without ${k}, and no sent bill has it`;
+            if (i.apart.find((x) => x.k === k)?.id !== other.id) return `a sent bill does not say where ${k} was`;
             const ps = has(other, k),
               is = [+ps.reduce((a, p) => a + p[4], 0).toFixed(2), +ps.reduce((a, p) => a + p[1], 0).toFixed(3)],
               why = S.said?.[`${other.id} ${k} whole`];
@@ -1493,9 +1537,13 @@ await journey('No order of drafts, bills and answers bills a store twice or forg
         did.push(act);
         bad = typeof (bad = acts[act]()) === 'string' ? bad : '';
         count.made += INV.length - made;
+        /* the team sees every store that is on no sent bill, once the company has one */
+        const lost = stores.filter((k) => !on(k).length && due(k)[1] > 0),
+          told = unbilled().filter((x) => stores.includes(x.k));
+        if (told.map((x) => x.k).join() !== (lost.length < stores.length ? lost : []).join())
+          bad = `${lost} is on no sent bill, and the team sees ${told.map((x) => x.k)}`;
         for (const k of stores) if (on(k).length > 1) bad = `${k} is on ${on(k).length} sent bills`;
-        for (const i of mine().filter((x) => x.was))
-          if (i.was !== JSON.stringify([i.sum, i.lines, i.parts.map((p) => p[1])])) bad = 'a sent bill changed';
+        for (const i of mine().filter((x) => x.was)) if (i.was !== saved(i)) bad = 'a sent bill changed';
       }
       /* there is always a way on: with no drafts left and every question answered, what is not billed yet can be */
       if (!bad) {

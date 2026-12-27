@@ -7,7 +7,7 @@ import { EVERY, OUT } from './every';
 import { FIRST } from './first/pages';
 import { readReply } from './team/reply';
 import { readSheet } from './sheet';
-import { basisOf, heldBack, storeNames } from './company/sheets';
+import { basisOf, heldBack, sendBill, storeNames, unbilled } from './company/sheets';
 import { draftOf, makeDraft } from './team/sheets';
 
 export const expose = () => {
@@ -21,7 +21,7 @@ export const expose = () => {
     setHours: more.setHours,
     readReply,
     readSheet,
-    bills: { basisOf, draftOf, heldBack, makeDraft, storeNames },
+    bills: { basisOf, draftOf, heldBack, makeDraft, sendBill, storeNames, unbilled },
     EVERY,
     OUT,
     FIRST,
