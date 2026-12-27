@@ -988,8 +988,18 @@ export const sameLine = (a, b) => {
 const onBoth = (a, b) => !!a && !!b && a.some((x) => b.some((y) => sameLine(x, y)));
 /* Work that was billed under a name a store has or had, before or after it had it, may be that store's hours or not. Nobody can
    tell from the bill, and a sent bill is never rewritten, so what a person says about it is kept beside it, in S.said. */
-const storesIn = (lines) => (lines || []).flatMap((l) => /^hours (\S+)/.exec(l)?.[1] || []);
+const storesIn = (lines) => (lines || []).flatMap((l) => /^hours (\S+)/.exec(l || '')?.[1] || []);
 const saidSame = (id, lines) => !!id && storesIn(lines).some((k) => S.said?.[id + ' ' + k] === 'same');
+/* how many hours of a store a bill from a sheet has */
+export const hoursOn = (i, k) =>
+  +i.parts
+    .filter(
+      (p) =>
+        storesIn([p[3]])[0] === k ||
+        (S.said?.[i.id + ' ' + k] === 'same' && storeNames(k).some((w) => p[3] === 'sheet ' + plain(w))),
+    )
+    .reduce((a, p) => a + (p[4] || 0), 0)
+    .toFixed(2);
 export const mayBe = ({ co, m, lines, id }, sent) => {
   const pairs = (stores, work, i) =>
     storesIn(stores)
@@ -1111,7 +1121,13 @@ SHEETS.bill = ({ a: id }) => {
             return (
               <Sec key={x} h={t('What you said about this bill')}>
                 <Li
-                  a={y === 'same' ? t("It has {s}'s hours", { s }) : t("It is other work, not {s}'s hours", { s })}
+                  a={
+                    /^whole/.test(y)
+                      ? t('It is for the whole store {s}', { s })
+                      : y === 'same'
+                        ? t("It has {s}'s hours", { s })
+                        : t("It is other work, not {s}'s hours", { s })
+                  }
                   b={t('Press to take this back. You will be asked again.')}
                   f={() =>
                     doit(

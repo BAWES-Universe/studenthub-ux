@@ -1122,7 +1122,24 @@ for (const lang of ['en', 'ar'])
       const second = await make(excel, `${avenues},4,5`);
       await press(second.id, 'Throw the draft away');
       /* the approved hours bill the stores that are left, and say which one is on another bill */
-      const rest = await make(hours);
+      /* a sheet with a part of a store's hours does not make the store done: both numbers are shown first */
+      await refused(
+        await word('Bill {n} has {h} hours of {s}, and {a} were approved.', {
+          n: one.no,
+          h: '10',
+          s: salmiya,
+          a: await u.page.evaluate(() =>
+            sh.HOURS.reduce((a, r) => a + (sh.P[r.id].store === 'salmiya' ? r.h : 0), 0).toLocaleString('en', {
+              maximumFractionDigits: 2,
+            }),
+          ),
+        }),
+        hours,
+      );
+      const drafts = await bills();
+      await u.press(await word('That bill is for the whole store'), '.pane .err');
+      if ((await bills()) !== drafts + 1) throw new Error('the other stores could not be billed');
+      const rest = await u.page.evaluate(() => ({ id: sh.INV[0].id, no: sh.INV[0].no, sum: sh.INV[0].sum }));
       near(rest.sum, due.avenues + due.sharq, 'the stores that are left');
       await u.sees(await word('Not on this bill'));
       await u.sees(await word('Already on bill {n}', { n: one.no }));
@@ -1379,22 +1396,28 @@ for (const lang of ['en', 'ar'])
         'السا\u2009لمية',
       ])
         await refused(first, `${name},10,5`);
-      /* a job of the contract, or a person who works there: their hours are a store's approved hours, unless it is other work */
-      for (const job of ['Cashier', 'كاشير']) {
-        await refused(await word('Say which store each of these rows is for, then make the draft.'), `${job},4,5`);
-        await refused(first, `${job},4,5`, salmiya);
-      }
-      const jobs = await make('Cashier,4,5', sharq);
-      await refused(jobs, `${sharq},4,5`);
-      await refused(jobs, 'كاشير,4,5', other);
+      /* a job of the contract, or a person who works there, is only a part of a store: it is approved hours, which are billed for
+         the whole store, or it is extra work */
       const person = await u.page.evaluate(
           () =>
             sh.P.find(
               (p) => p.store === 'avenues' && sh.HOURS[p.id]?.h && sh.P.filter((x) => x.en === p.en).length === 1,
             ).en,
         ),
-        hers = await make(`${person},4,5`, avenues);
-      await refused(hers, `${avenues},4,5`);
+        extra = await word('No, it is extra work'),
+        approved = await word('Yes, they are approved hours'),
+        out = await word(
+          'Row {n}: take it out of the sheet. Approved hours are billed for the whole store, under "From approved hours".',
+          { n: 2 },
+        );
+      for (const part of ['Cashier', 'كاشير', person, `${person} evening`, `Cashier at ${salmiya}`]) {
+        await refused(await word('Say what each of these rows is, then make the draft.'), `${part},4,5`);
+        await refused(out, `${part},4,5`, approved);
+      }
+      const jobs = await make('Cashier,4,5', extra);
+      await refused(jobs, 'كاشير,4,5', extra);
+      await make(`${person},4,5`, extra);
+      await make(`${avenues},4,5`);
       /* what was other work once is not a store's hours the next time */
       const party = await make(`Party at ${sharq},3,6`, other);
       await refused(party, `PARTY at ${sharq},3,6`, other);
@@ -1402,13 +1425,23 @@ for (const lang of ['en', 'ar'])
       const [city, owner] = await u.page.evaluate((l) => [sh.ST.city[l], sh.CO.burgan[l]], lang);
       await refused(owner, `Setup,2,5\n,,\n${city},10,5`);
       await u.sees(await word('Row {n}: {a}, {h}', { n: 4, a: '', h: '' }).then((x) => x.split(':')[0]));
+      /* near the name of another company's store it is asked, and there is no way to put that store on this bill */
+      const branch = lang === 'ar' ? `${city} فرع` : `${city} branch`;
+      await refused(owner, `${branch},10,5`);
+      if ((await u.page.locator('.pane .err [role=group] button').count()) !== 1)
+        throw new Error('the store of another company can be chosen');
+      await make(`${branch},10,5`, other);
+      await refused(
+        owner,
+        `${await u.page.evaluate(() => sh.P.find((p) => p.store === 'shuwaikh' && sh.HOURS[p.id]?.h && sh.P.filter((x) => x.en === p.en).length === 1).en)},4,5`,
+      );
       await make('Setup,2,5');
       /* the name of a way to bill is not work, for a company whose contract does not have it */
       for (const name of ['Fixed price', 'سعر ثابت', 'By the month', '6 people']) await refused(name, `${name},10,5`);
       await refused('DEMO-11', 'By the hour,10,5');
       /* a name with a letter wrong is asked about */
       for (const name of ['Salmya', 'السلمية', 'Cashir'])
-        await refused(await word('Say which store each of these rows is for, then make the draft.'), `${name},10,5`);
+        await refused(await word('Say what each of these rows is, then make the draft.'), `${name},10,5`);
       await refused(first, 'Salmya,10,5', salmiya);
     },
   );

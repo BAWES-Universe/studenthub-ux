@@ -95,6 +95,7 @@ import {
   billedOn,
   fromSheet,
   hoursSeen,
+  hoursOn,
   hoursWait,
   invState,
   lastBill,
@@ -3363,23 +3364,25 @@ const bare = (w) =>
     .join(' ')} `;
 const storesFor = (x, c) => {
   const all = stKeys.filter((k) => ST[k].co === c),
-    is = (...names) => names.some((w) => plain(w) === plain(x)),
-    named = (k) => is(...storeNames(k)),
-    exact = all.filter(named),
-    works = P.filter((p) => all.includes(p.store) && HOURS[p.id]?.h && is(p.en, p.ar)).map((p) => p.store);
-  return exact.length
-    ? { stores: exact, sure: exact.length === 1 }
-    : {
-        stores: RATES(c).some(([job]) => [job, ROLES[job] || job].some((w) => close(w, x)))
-          ? all
-          : works.length
-            ? [...new Set(works)]
-            : all.filter((k) =>
-                storeNames(k).some((w) => close(w, x) || (bare(w).trim() && bare(x).includes(bare(w)))),
-              ),
-        other: true,
-        elsewhere: stKeys.find((k) => ST[k].co !== c && named(k)),
-      };
+    has = (w) => close(w, x) || (!!bare(w).trim() && bare(x).includes(bare(w))),
+    exact = (k) => storeNames(k).some((w) => plain(w) === plain(x)),
+    near = (k) => storeNames(k).some(has),
+    mine = all.filter(exact),
+    others = stKeys.filter((k) => ST[k].co !== c);
+  if (mine.length) return { stores: mine, sure: mine.length === 1 };
+  /* A job or a person is a part of a store's hours, never all of them, so it cannot stand for the store. */
+  if (
+    all.length &&
+    (RATES(c).some(([job]) => has(job) || has(ROLES[job] || job)) ||
+      P.some((p) => all.includes(p.store) && HOURS[p.id]?.h && (has(p.en) || has(p.ar))))
+  )
+    return { stores: [], ask: true, part: true, other: true };
+  const elsewhere = others.find(exact);
+  if (elsewhere) return { stores: [], elsewhere };
+  const stores = all.filter(near),
+    who = P.find((p) => others.includes(p.store) && HOURS[p.id]?.h && (has(p.en) || has(p.ar))),
+    looks = stores.length ? undefined : others.find(near) || who?.store;
+  return { stores, looks, who: !!looks && !others.some(near), ask: !!stores.length || !!looks, other: true };
 };
 /* what was answered about the rows of this sheet for this company, and nothing older */
 const picks = (c) => (S.pick?.text === S.text?.nb && S.pick?.c === c ? S.pick.is : {});
@@ -3404,8 +3407,8 @@ const Which = ({ rows, c, no }) => {
     };
   return (
     <>
-      {(!changed && no) || t('Say which store each of these rows is for, then make the draft.')}
-      {rows.map(({ r, n, stores, other }) => (
+      {(!changed && no) || t('Say what each of these rows is, then make the draft.')}
+      {rows.map(({ r, n, stores, other, part, looks, who }) => (
         <span
           key={n}
           role="group"
@@ -3413,7 +3416,27 @@ const Which = ({ rows, c, no }) => {
           style={{ display: 'block', marginTop: '16px', color: 'var(--ink)' }}
         >
           <b id={'row' + n}>{t('Row {n}: {a}, {h}', { n, a: apart(r[3]), h: r[2]() })}</b>
+          {(part || looks) && (
+            <span style={{ display: 'block', fontWeight: 500 }}>
+              {part
+                ? t('This looks like a job or a person in a store. Are these hours already in the approved hours?')
+                : t(
+                    who
+                      ? 'This looks like somebody who works in {s}, a store of {c}. Those hours go on the bill of that company.'
+                      : 'This looks like {s}, a store of {c}. Its hours go on the bill of that company.',
+                    {
+                      s: nm(ST[looks]),
+                      c: nm(CO[ST[looks].co]),
+                    },
+                  )}
+            </span>
+          )}
           <span className="chips" style={{ marginTop: '8px' }}>
+            {part && (
+              <Chip on={is[n] === 'approved'} onClick={(e) => pick(e, n, 'approved')}>
+                {t('Yes, they are approved hours')}
+              </Chip>
+            )}
             {stores.map((k) => (
               <Chip key={k} on={is[n] === k} onClick={(e) => pick(e, n, k)}>
                 {nm(ST[k])}
@@ -3422,7 +3445,7 @@ const Which = ({ rows, c, no }) => {
             ))}
             {other && (
               <Chip on={is[n] === 'other'} onClick={(e) => pick(e, n, 'other')}>
-                {t('No store, it is other work')}
+                {part ? t('No, it is extra work') : t('No store, it is other work')}
               </Chip>
             )}
           </span>
@@ -3431,6 +3454,32 @@ const Which = ({ rows, c, no }) => {
     </>
   );
 };
+/* A bill from a sheet can have fewer or more hours of a store than were approved. Then the store is not simply done: both
+   numbers are shown and somebody says whether that bill is for all of it. The answer is for these hours only. */
+const Partly = ({ rows }) =>
+  rows.map(({ i, k, h, all }) => (
+    <span key={i.id + k} role="group" aria-labelledby={'part' + i.id + k} style={{ display: 'block' }}>
+      <span id={'part' + i.id + k}>
+        {t('Bill {n} has {h} hours of {s}, and {a} were approved.', { n: i.no, h: num(h), s: nm(ST[k]), a: num(all) })}{' '}
+        {t('If it is only a part, cancel that bill first and bill the whole store here.')}
+      </span>{' '}
+      <button type="button" className="link" onClick={() => open('bill', i.id)}>
+        {t('Open it')}
+      </button>
+      <span className="chips" style={{ margin: '8px 0 14px' }}>
+        <button
+          type="button"
+          className="btn small pale"
+          onClick={(e) => {
+            S.said = { ...S.said, [`${i.id} ${k} whole`]: 'whole ' + all };
+            e.currentTarget.form.requestSubmit();
+          }}
+        >
+          {t('That bill is for the whole store')}
+        </button>
+      </span>
+    </span>
+  ));
 /* a bill that was made before has work under a name of this store: one answer for each, kept beside that bill */
 const Settle = ({ rows }) => {
   const say = (e, x, y) => {
@@ -3479,6 +3528,7 @@ const billed = () =>
       () => t('{h} hours at {k}', { h: num(h), k: kwd(rate) }),
       r.what,
       r.n,
+      h,
     ];
   });
 /* What a draft is worked out from. No basis, no draft: a bill is never copied from an older one. */
@@ -3517,8 +3567,8 @@ const draftOf = (v) => {
     if (sheet.no) return sheet;
     const known = sheet.rows.map((r) => {
       const line = inContract(r[3], c),
-        { stores, sure, other, elsewhere } = line ? { stores: [] } : storesFor(r[3], c);
-      return { r, n: r[4], line, stores, sure, other, elsewhere, pick: sure ? stores[0] : picks(c)[r[4]] };
+        is = line ? { stores: [] } : storesFor(r[3], c);
+      return { ...is, r, n: r[4], line, pick: is.sure ? is.stores[0] : picks(c)[r[4]] };
     });
     const charge = known.find((x) => x.line && !billedOn({ co: c, m: v.Month, lines: [x.line] }));
     if (charge)
@@ -3528,7 +3578,7 @@ const draftOf = (v) => {
           { n: charge.n, a: apart(charge.r[3]) },
         ),
       };
-    const wrong = known.find((x) => !x.stores.length && x.elsewhere);
+    const wrong = known.find((x) => x.elsewhere);
     if (wrong)
       return {
         no: t('Row {n}: {a} is a store of {c}. If this is other work, give it another name in the sheet.', {
@@ -3537,11 +3587,21 @@ const draftOf = (v) => {
           c: nm(CO[ST[wrong.elsewhere].co]),
         }),
       };
-    asked = known.filter((x) => x.stores.length && !x.sure);
+    asked = known.filter((x) => x.ask || (x.stores.length && !x.sure));
     if (asked.some((x) => !x.pick)) return { no: which() };
+    const inside = known.find((x) => x.pick === 'approved');
+    if (inside)
+      return {
+        no: which(
+          t(
+            'Row {n}: take it out of the sheet. Approved hours are billed for the whole store, under "From approved hours".',
+            { n: inside.n },
+          ),
+        ),
+      };
     parts = known.map(({ r, line, stores, pick: k }) =>
       line || !stores.length || k === 'other'
-        ? [...r.slice(0, 3), line || 'sheet ' + workOf(r[3])]
+        ? [...r.slice(0, 3), line || 'sheet ' + workOf(r[3]), r[5]]
         : [
             () => nm(ST[k]),
             r[1],
@@ -3551,6 +3611,7 @@ const draftOf = (v) => {
                 ? ''
                 : t('In the sheet: {a}', { a: apart(r[3]) }) + C()) + r[2](),
             `hours ${k} = ${workOf(r[3])}`,
+            r[5],
           ],
     );
     lines = parts.map((r) => r[3]);
@@ -3571,18 +3632,30 @@ const draftOf = (v) => {
     const all = stores
       .map((s) => {
         const rows = HOURS.filter((r) => P[r.id].store === s),
-          say = { n: rows.length, h: num(rows.reduce((a, r) => a + r.h, 0)) };
+          h = +rows.reduce((a, r) => a + r.h, 0).toFixed(2),
+          say = { n: rows.length, h: num(h) };
         return [
           () => nm(ST[s]),
           +rows.reduce((a, r) => a + r.h * r.bill, 0).toFixed(3),
           () => t('{n} people, {h} hours', say),
           'hours ' + s,
+          h,
         ];
       })
       .filter((x) => x[1] > 0);
     if (!all.length) return none;
     /* a store that is on another bill stays there, and this bill is for the others */
-    const left = all.filter((x) => !billedOn({ co: c, m: v.Month, lines: [x[3]] }));
+    const on = all.map((x) => billedOn({ co: c, m: v.Month, lines: [x[3]] })),
+      left = all.filter((x, n) => !on[n]),
+      partly = all.flatMap((x, n) => {
+        const k = x[3].slice(6),
+          i = on[n],
+          h = i && hoursOn(i, k);
+        return i && !i.seen && Math.abs(h - x[4]) > 0.005 && S.said?.[`${i.id} ${k} whole`] !== 'whole ' + x[4]
+          ? [{ i, k, h, all: x[4] }]
+          : [];
+      });
+    if (partly.length) return { no: <Partly rows={partly} /> };
     parts = left.length ? left : all;
     lines = parts.map((x) => x[3]);
     seen = hoursSeen(stores.filter((s) => lines.includes('hours ' + s)));

@@ -390,7 +390,23 @@ Object.assign(AR, {
   '{a} is already on bill {n}': '{a}: موجود في الفاتورة {n}',
   'Already on bill {n}': 'موجود في الفاتورة {n}',
   'Another store already has this name': 'يوجد فرع آخر بهذا الاسم',
-  'Say which store each of these rows is for, then make the draft.': 'حدد الفرع لكل صف من هذه الصفوف، ثم أنشئ المسودة.',
+  'Say what each of these rows is, then make the draft.': 'حدد ما هو كل صف من هذه الصفوف، ثم أنشئ المسودة.',
+  'This looks like a job or a person in a store. Are these hours already in the approved hours?':
+    'يبدو هذا وظيفة أو شخصًا في فرع. هل هذه الساعات ضمن الساعات المعتمدة؟',
+  'This looks like {s}, a store of {c}. Its hours go on the bill of that company.':
+    'يبدو هذا {s}، وهو فرع لشركة {c}. ساعاته تدخل في فاتورة تلك الشركة.',
+  'This looks like somebody who works in {s}, a store of {c}. Those hours go on the bill of that company.':
+    'يبدو هذا شخصًا يعمل في {s}، وهو فرع لشركة {c}. تلك الساعات تدخل في فاتورة تلك الشركة.',
+  'Yes, they are approved hours': 'نعم، هي ساعات معتمدة',
+  'No, it is extra work': 'لا، هو عمل إضافي',
+  'Row {n}: take it out of the sheet. Approved hours are billed for the whole store, under "From approved hours".':
+    'الصف {n}: احذفه من الملف. الساعات المعتمدة تُحسب للفرع كله، من "من الساعات المعتمدة".',
+  'Bill {n} has {h} hours of {s}, and {a} were approved.': 'في الفاتورة {n} {h} ساعة لفرع {s}، والمعتمد {a} ساعة.',
+  'If it is only a part, cancel that bill first and bill the whole store here.':
+    'إن كانت جزءًا فقط، فألغِ تلك الفاتورة أولًا واحسب الفرع كله هنا.',
+  'That bill is for the whole store': 'تلك الفاتورة للفرع كله',
+  'It is for the whole store {s}': 'هي لفرع {s} كله',
+  '{h} hours worked in all': 'مجموع الساعات {h}',
   'Row {n}: {a}, {h}': 'الصف {n}: {a}، {h}',
   'Row {n}: {a} is a store of {c}. If this is other work, give it another name in the sheet.':
     'الصف {n}: {a} فرع لشركة {c}. إن كان هذا عملًا آخر، فأعطه اسمًا آخر في الملف.',

@@ -17,7 +17,7 @@ import {
   WEEK,
   stKeys,
 } from '../data/data';
-import { Approve, LogBody, billedOn, inScope, invState, newStores, toApprove } from './sheets';
+import { Approve, LogBody, billedOn, hoursOn, inScope, invState, newStores, toApprove } from './sheets';
 import { word } from '../data/more';
 import { clash, overlap } from '../worker/pages';
 import {
@@ -1307,7 +1307,13 @@ export const Bills = () => {
               ...sent.flatMap((i) =>
                 i.parts.map((p) => {
                   const [a, sum, b] = p.map((x) => (typeof x === 'function' ? x() : x));
-                  return [a, sum, whole ? b : [b, i.no, t(invState(i.id))].filter(Boolean).join(C())];
+                  const k = ks.find((x) => p[3]?.startsWith(`hours ${x} = `)),
+                    /* a bill from a sheet can have other hours than were worked: then the page says both */
+                    more =
+                      k &&
+                      Math.abs(hoursOn(i, k) - tot[k].h) > 0.005 &&
+                      t('{h} hours worked in all', { h: num(tot[k].h) });
+                  return [a, sum, [b, more, ...(whole ? [] : [i.no, t(invState(i.id))])].filter(Boolean).join(C())];
                 }),
               ),
               ...open_.map((k) => [
