@@ -19,7 +19,8 @@
   "scripts": {
     "typecheck": "tsc -p tsconfig.json --noEmit",
     "storybook": "storybook dev -p 6006",
-    "build-storybook": "storybook build -o storybook-static"
+    "build-storybook": "storybook build -o storybook-static",
+    "test-tabs": "node test/tabs-keyboard.mjs"
   },
   "peerDependencies": {
     "react": "^19.1.1",

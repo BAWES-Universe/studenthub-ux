@@ -15,6 +15,7 @@
     "typecheck": "npm run typecheck --workspaces --if-present",
     "build": "npm run build -w @studenthub-ux/flows",
     "build-storybook": "npm run build-storybook -w @studenthub-ux/ui",
+    "test-tabs": "npm run test-tabs -w @studenthub-ux/ui",
     "storybook": "npm run storybook -w @studenthub-ux/ui",
     "pack-packages": "npm pack -w @studenthub-ux/tokens -w @studenthub-ux/ui --pack-destination /tmp"
   }

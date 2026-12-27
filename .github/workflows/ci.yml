@@ -116,5 +116,7 @@ jobs:
       - run: npm ci
       - name: Build Storybook
         run: npm run build-storybook
+      - name: Tabs keyboard navigation
+        run: npm run test-tabs
       - name: Scan Storybook build output
         run: node tools/scan-dist.mjs packages/ui/storybook-static --config .uxscan.json
