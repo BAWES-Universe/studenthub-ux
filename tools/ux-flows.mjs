@@ -1124,11 +1124,13 @@ for (const lang of ['en', 'ar'])
       /* the approved hours bill the stores that are left, and say which one is on another bill */
       /* a sheet with a part of a store's hours does not make the store done: both numbers are shown first */
       await refused(
-        await word('Bill {n} has {h} hours of {s}, and {a} were approved.', {
+        await word('Bill {n} has {a} hours of {s} for {b} KWD. Approved are {c} hours for {d} KWD.', {
           n: one.no,
-          h: '10',
+          a: '10',
           s: salmiya,
-          a: await u.page.evaluate(() =>
+          b: '50.000',
+          d: money(due.salmiya),
+          c: await u.page.evaluate(() =>
             sh.HOURS.reduce((a, r) => a + (sh.P[r.id].store === 'salmiya' ? r.h : 0), 0).toLocaleString('en', {
               maximumFractionDigits: 2,
             }),
@@ -1137,19 +1139,19 @@ for (const lang of ['en', 'ar'])
         hours,
       );
       const drafts = await bills();
-      await u.press(await word('That bill is for the whole store'), '.pane .err');
+      await u.press(await word('The company agreed to this amount'), '.pane .err');
       if ((await bills()) !== drafts + 1) throw new Error('the other stores could not be billed');
       const rest = await u.page.evaluate(() => ({ id: sh.INV[0].id, no: sh.INV[0].no, sum: sh.INV[0].sum }));
       near(rest.sum, due.avenues + due.sharq, 'the stores that are left');
       await u.sees(await word('Not on this bill'));
       await u.sees(await word('Already on bill {n}', { n: one.no }));
       await refused(rest.no, excel, `${sharq},4,5`);
-      /* hours that change in a store on another bill do not hold it. Hours of its own do. */
+      /* hours that change hold it: its own, and those of a store it leaves out, because what was said was about the hours then */
       const change = (store, by) =>
           u.page.evaluate(
             ([k, n]) => {
               const r = sh.HOURS.find((x) => sh.P[x.id].store === k);
-              sh.setHours(r.id, r.h + n);
+              sh.setHours(r.id, +(r.h + n).toFixed(2));
               sh.up({ prepared: true });
             },
             [store, by],
@@ -1157,6 +1159,11 @@ for (const lang of ['en', 'ar'])
         held = await word('This bill cannot be sent yet');
       await change('salmiya', 1);
       await close();
+      await u.open('bill', rest.id);
+      await u.sees(held);
+      await u.gone(await word('Send the bill'));
+      await close();
+      await change('salmiya', -1);
       await u.open('bill', rest.id);
       await u.gone(held);
       await close();
@@ -1182,11 +1189,146 @@ for (const lang of ['en', 'ar'])
       );
       /* a store whose bill is cancelled is open again */
       await press(one.id, 'Cancel this bill');
-      near(
-        (await make(hours)).sum,
-        due.salmiya + (await u.page.evaluate(() => sh.HOURS.find((x) => sh.P[x.id].store === 'salmiya').bill)),
-        'the store whose bill was cancelled',
-      );
+      near((await make(hours)).sum, due.salmiya, 'the store whose bill was cancelled');
+    },
+  );
+
+for (const lang of ['en', 'ar'])
+  await journey(
+    `A store is left out of a bill only while another bill answers for all of it (pay, ${lang})`,
+    { view: 'hours' },
+    async (u) => {
+      const word = (text, o) => u.page.evaluate(([x, y]) => sh.t(x, y), [text, o]),
+        close = () => u.page.evaluate(() => sh.up({ stack: [] })),
+        bills = () => u.page.evaluate(() => sh.INV.length),
+        store = (k) => u.page.evaluate((x) => sh.nm(sh.ST[x]), k),
+        ask = async (how, sheet) => {
+          await close();
+          await u.go('moneyin');
+          await u.page.evaluate(
+            (h) => sh.up({ f: { ...sh.S.f, nb: { Company: sh.CO.dana.en, 'How it is billed': h } } }),
+            how,
+          );
+          await u.open('newbill');
+          if (sheet) await bringSheet(u, 'Work,Hours,Rate\n' + sheet);
+          else await u.press(await word('Make the draft'), '.pane');
+        },
+        made = async (n) => {
+          if ((await bills()) !== n + 1) throw new Error('no draft was made');
+          return u.page.evaluate(() => ({ id: sh.INV[0].id, no: sh.INV[0].no, sum: sh.INV[0].sum }));
+        },
+        press = async (id, button) => {
+          await close();
+          await u.open('bill', id);
+          await u.press(await word(button));
+        },
+        hours = 'From approved hours',
+        excel = 'From an Excel sheet',
+        agreed = 'The company agreed to this amount',
+        rest = 'We do not bill the rest',
+        /* the approved hours of the stores that are not billed: the question comes first, then the answer makes the draft */
+        answered = async (why, ...question) => {
+          const n = await bills();
+          await ask(hours);
+          if ((await bills()) !== n) throw new Error('a store was left out and nobody was asked');
+          for (const x of question) await u.sees(x);
+          await u.press(await word(why), '.pane .err');
+          return made(n);
+        },
+        takeBack = async (id) => {
+          await close();
+          await u.open('bill', id);
+          await u.page
+            .locator('.pane button')
+            .filter({ hasText: await word('Press to take this back. You will be asked again.') })
+            .click();
+          await u.settle();
+        },
+        held = async (id, says) => {
+          await close();
+          await u.open('bill', id);
+          await u.sees(await word('This bill cannot be sent yet'));
+          await u.sees(says);
+          await u.gone(await word('Send the bill'));
+        },
+        free = async (id) => {
+          await close();
+          await u.open('bill', id);
+          await u.gone(await word('This bill cannot be sent yet'));
+          await u.sees(await word('Send the bill'));
+        };
+      await u.page.evaluate((l) => sh.up({ lang: l }), lang);
+      await u.press(await word('Load the December sample'), 'main');
+      await u.settle(2200);
+      for (let i = 0; i < 6; i++) {
+        await u.page.keyboard.press('1');
+        await u.settle(700);
+      }
+      await u.press(await word('Send to finance'), 'main');
+      const salmiya = await store('salmiya'),
+        [h, k] = await u.page.evaluate(() => {
+          const rows = sh.HOURS.filter((r) => sh.P[r.id].store === 'salmiya');
+          return [rows.reduce((a, r) => a + r.h, 0).toFixed(2), rows.reduce((a, r) => a + r.h * r.bill, 0)];
+        }),
+        money = (n) => (+n).toLocaleString('en', { minimumFractionDigits: 3, maximumFractionDigits: 3 }),
+        both = (b) => [money(b), money(k), money(k) !== money(b) ? (+h).toLocaleString('en') : ''],
+        unlike = (no) =>
+          word(
+            '{s} is on bill {n} with other hours or another amount than approved. Throw this draft away and make a new one, and you will be asked.',
+            { s: salmiya, n: no },
+          ),
+        nowhere = await word(
+          '{s} is not on this bill, and not on another one either. Throw this draft away and make a new one.',
+          { s: salmiya },
+        );
+      /* all the hours, at a price nobody agreed: the hours are the same and the amount is not */
+      let n = await bills();
+      await ask(excel, `${salmiya},${h},0.001`);
+      const cheap = await made(n);
+      await press(cheap.id, 'Send the bill');
+      const first = await answered(agreed, ...both(h * 0.001));
+      await u.sees(salmiya);
+      await free(first.id);
+      /* the bill keeps who said it, why, and what was compared */
+      await close();
+      await u.open('bill', cheap.id);
+      await u.sees(await word(agreed));
+      await u.sees(money(k));
+      /* taken back: the draft that relied on it waits, and a new one asks again */
+      await takeBack(cheap.id);
+      await held(first.id, await unlike(cheap.no));
+      await press(first.id, 'Throw the draft away');
+      const second = await answered(rest, cheap.no);
+      await free(second.id);
+      /* a price that changes is another basis, also when the hours stay */
+      const price = (by) =>
+        u.page.evaluate((x) => {
+          const r = sh.HOURS.find((y) => sh.P[y.id].store === 'salmiya');
+          r.bill = +(r.bill + x).toFixed(3);
+          sh.up({});
+        }, by);
+      await price(0.5);
+      await held(second.id, await unlike(cheap.no));
+      await price(-0.5);
+      await free(second.id);
+      /* the bill that had the store is cancelled: the store is on no bill */
+      await press(cheap.id, 'Cancel this bill');
+      await held(second.id, nowhere);
+      await press(second.id, 'Throw the draft away');
+      n = await bills();
+      await ask(hours);
+      const all = await made(n);
+      if (Math.abs(all.sum - first.sum - k) > 0.002) throw new Error('the store that came back is not billed in full');
+      await press(all.id, 'Send the bill');
+      /* a sent bill from approved hours is looked at in the same way when the hours change later, and stays as it was */
+      await price(0.5);
+      n = await bills();
+      await ask(hours);
+      if ((await bills()) !== n) throw new Error('approved hours were billed twice');
+      await u.sees(await word(agreed));
+      await price(-0.5);
+      if ((await u.page.evaluate((x) => sh.INV.find((i) => i.id === x).sum, all.id)) !== all.sum)
+        throw new Error('a sent bill changed');
     },
   );
 

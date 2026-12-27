@@ -95,7 +95,10 @@ import {
   billedOn,
   fromSheet,
   hoursSeen,
-  hoursOn,
+  storeOn,
+  storeDue,
+  basisOf,
+  unlike,
   hoursWait,
   invState,
   lastBill,
@@ -3457,26 +3460,38 @@ const Which = ({ rows, c, no }) => {
 /* A bill from a sheet can have fewer or more hours of a store than were approved. Then the store is not simply done: both
    numbers are shown and somebody says whether that bill is for all of it. The answer is for these hours only. */
 const Partly = ({ rows }) =>
-  rows.map(({ i, k, h, all }) => (
+  rows.map(({ i, k, is, due }) => (
     <span key={i.id + k} role="group" aria-labelledby={'part' + i.id + k} style={{ display: 'block' }}>
       <span id={'part' + i.id + k}>
-        {t('Bill {n} has {h} hours of {s}, and {a} were approved.', { n: i.no, h: num(h), s: nm(ST[k]), a: num(all) })}{' '}
-        {t('If it is only a part, cancel that bill first and bill the whole store here.')}
+        {t('Bill {n} has {a} hours of {s} for {b} KWD. Approved are {c} hours for {d} KWD.', {
+          n: i.no,
+          s: nm(ST[k]),
+          a: num(is.h),
+          b: kwd(is.k),
+          c: num(due.h),
+          d: kwd(due.k),
+        })}{' '}
+        {t(
+          'If that is a mistake, or only a part, cancel that bill first and bill the whole store here. If it is right, say why.',
+        )}
       </span>{' '}
       <button type="button" className="link" onClick={() => open('bill', i.id)}>
         {t('Open it')}
       </button>
       <span className="chips" style={{ margin: '8px 0 14px' }}>
-        <button
-          type="button"
-          className="btn small pale"
-          onClick={(e) => {
-            S.said = { ...S.said, [`${i.id} ${k} whole`]: 'whole ' + all };
-            e.currentTarget.form.requestSubmit();
-          }}
-        >
-          {t('That bill is for the whole store')}
-        </button>
+        {['The company agreed to this amount', is.k < due.k && 'We do not bill the rest'].filter(Boolean).map((why) => (
+          <button
+            key={why}
+            type="button"
+            className="btn small pale"
+            onClick={(e) => {
+              S.said = { ...S.said, [`${i.id} ${k} whole`]: { basis: basisOf(i, k), why, by: MAHA, is, due } };
+              e.currentTarget.form.requestSubmit();
+            }}
+          >
+            {t(why)}
+          </button>
+        ))}
       </span>
     </span>
   ));
@@ -3631,16 +3646,8 @@ const draftOf = (v) => {
       return { no: hoursWait() + '. ' + t('This bill is made from hours that are checked and sent to finance.') };
     const all = stores
       .map((s) => {
-        const rows = HOURS.filter((r) => P[r.id].store === s),
-          h = +rows.reduce((a, r) => a + r.h, 0).toFixed(2),
-          say = { n: rows.length, h: num(h) };
-        return [
-          () => nm(ST[s]),
-          +rows.reduce((a, r) => a + r.h * r.bill, 0).toFixed(3),
-          () => t('{n} people, {h} hours', say),
-          'hours ' + s,
-          h,
-        ];
+        const { n, h, k: due } = storeDue(s);
+        return [() => nm(ST[s]), due, () => t('{n} people, {h} hours', { n, h: num(h) }), 'hours ' + s, h];
       })
       .filter((x) => x[1] > 0);
     if (!all.length) return none;
@@ -3649,11 +3656,8 @@ const draftOf = (v) => {
       left = all.filter((x, n) => !on[n]),
       partly = all.flatMap((x, n) => {
         const k = x[3].slice(6),
-          i = on[n],
-          h = i && hoursOn(i, k);
-        return i && !i.seen && Math.abs(h - x[4]) > 0.005 && S.said?.[`${i.id} ${k} whole`] !== 'whole ' + x[4]
-          ? [{ i, k, h, all: x[4] }]
-          : [];
+          i = on[n];
+        return i && unlike(i, k) ? [{ i, k, is: storeOn(i, k), due: storeDue(k) }] : [];
       });
     if (partly.length) return { no: <Partly rows={partly} /> };
     parts = left.length ? left : all;

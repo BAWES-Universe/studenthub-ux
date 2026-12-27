@@ -401,10 +401,18 @@ Object.assign(AR, {
   'No, it is extra work': 'لا، هو عمل إضافي',
   'Row {n}: take it out of the sheet. Approved hours are billed for the whole store, under "From approved hours".':
     'الصف {n}: احذفه من الملف. الساعات المعتمدة تُحسب للفرع كله، من "من الساعات المعتمدة".',
-  'Bill {n} has {h} hours of {s}, and {a} were approved.': 'في الفاتورة {n} {h} ساعة لفرع {s}، والمعتمد {a} ساعة.',
-  'If it is only a part, cancel that bill first and bill the whole store here.':
-    'إن كانت جزءًا فقط، فألغِ تلك الفاتورة أولًا واحسب الفرع كله هنا.',
-  'That bill is for the whole store': 'تلك الفاتورة للفرع كله',
+  'Bill {n} has {a} hours of {s} for {b} KWD. Approved are {c} hours for {d} KWD.':
+    'في الفاتورة {n} لفرع {s} {a} ساعة بمبلغ {b} د.ك. والمعتمد {c} ساعة بمبلغ {d} د.ك.',
+  'The company agreed to this amount': 'وافقت الشركة على هذا المبلغ',
+  'We do not bill the rest': 'لن نطالب بالباقي',
+  'Said by {n}. Then it was {a} hours for {b} KWD on this bill, and {c} hours for {d} KWD approved.':
+    'قالها: {n}. كان في هذه الفاتورة {a} ساعة بمبلغ {b} د.ك، والمعتمد {c} ساعة بمبلغ {d} د.ك.',
+  '{s} is not on this bill, and not on another one either. Throw this draft away and make a new one.':
+    'فرع {s} ليس في هذه الفاتورة ولا في فاتورة أخرى. تخلص من هذه المسودة وأنشئ مسودة جديدة.',
+  '{s} is on bill {n} with other hours or another amount than approved. Throw this draft away and make a new one, and you will be asked.':
+    'فرع {s} في الفاتورة {n} بساعات أو بمبلغ غير المعتمد. تخلص من هذه المسودة وأنشئ مسودة جديدة، وسنسألك عن ذلك.',
+  'If that is a mistake, or only a part, cancel that bill first and bill the whole store here. If it is right, say why.':
+    'إن كان هذا خطأ أو جزءًا فقط، فألغِ تلك الفاتورة أولًا واحسب الفرع كله هنا. وإن كان صحيحًا، فاذكر السبب.',
   'It is for the whole store {s}': 'هي لفرع {s} كله',
   '{h} hours worked in all': 'مجموع الساعات {h}',
   'Row {n}: {a}, {h}': 'الصف {n}: {a}، {h}',

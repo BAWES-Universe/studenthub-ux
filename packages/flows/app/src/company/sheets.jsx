@@ -990,16 +990,32 @@ const onBoth = (a, b) => !!a && !!b && a.some((x) => b.some((y) => sameLine(x, y
    tell from the bill, and a sent bill is never rewritten, so what a person says about it is kept beside it, in S.said. */
 const storesIn = (lines) => (lines || []).flatMap((l) => /^hours (\S+)/.exec(l || '')?.[1] || []);
 const saidSame = (id, lines) => !!id && storesIn(lines).some((k) => S.said?.[id + ' ' + k] === 'same');
-/* how many hours of a store a bill from a sheet has */
-export const hoursOn = (i, k) =>
-  +i.parts
-    .filter(
-      (p) =>
-        storesIn([p[3]])[0] === k ||
-        (S.said?.[i.id + ' ' + k] === 'same' && storeNames(k).some((w) => p[3] === 'sheet ' + plain(w))),
-    )
-    .reduce((a, p) => a + (p[4] || 0), 0)
-    .toFixed(2);
+/* the hours of a store that a bill has, and what it charges for them */
+export const storeOn = (i, k) => {
+  const ps = i.parts.filter(
+    (p) =>
+      storesIn([p[3]])[0] === k ||
+      (S.said?.[i.id + ' ' + k] === 'same' && storeNames(k).some((w) => p[3] === 'sheet ' + plain(w))),
+  );
+  return { h: +ps.reduce((a, p) => a + (p[4] || 0), 0).toFixed(2), k: +ps.reduce((a, p) => a + p[1], 0).toFixed(3) };
+};
+/* the hours that were approved for a store, and what they come to at each person's own rate */
+export const storeDue = (k) => {
+  const rows = HOURS.filter((r) => P[r.id].store === k);
+  return {
+    n: rows.length,
+    h: +rows.reduce((a, r) => a + r.h, 0).toFixed(2),
+    k: +rows.reduce((a, r) => a + r.h * r.bill, 0).toFixed(3),
+  };
+};
+/* A store on another bill is left out of a new one only when that bill has all its approved hours at their price, or when
+   somebody said why it does not. What they said is about these hours, these prices and that bill. When one of them changes,
+   it is asked again. */
+export const basisOf = (i, k) => Object.values(storeOn(i, k)).join() + ' > ' + hoursSeen([k]);
+export const unlike = (i, k) => {
+  const [is, due] = [storeOn(i, k), storeDue(k)];
+  return (is.h !== due.h || is.k !== due.k) && S.said?.[`${i.id} ${k} whole`]?.basis !== basisOf(i, k);
+};
 export const mayBe = ({ co, m, lines, id }, sent) => {
   const pairs = (stores, work, i) =>
     storesIn(stores)
@@ -1040,6 +1056,26 @@ export const onBill = ({ lines, parts, seen }, other) => {
           n: other.no,
         });
 };
+/* A draft from approved hours is for every store that is not billed yet. This looks again at the ones it leaves out: each must
+   still be on another bill, and that bill must still answer for all its hours. */
+const leftOut = (i) => {
+  for (const k of stKeys.filter((x) => ST[x].co === i.co && !storesOn(i).includes(x) && storeDue(x).k > 0)) {
+    const b = billedOn({ ...i, lines: ['hours ' + k] });
+    if (!b)
+      return t('{s} is not on this bill, and not on another one either. Throw this draft away and make a new one.', {
+        s: nm(ST[k]),
+      });
+    if (unlike(b, k))
+      return t(
+        '{s} is on bill {n} with other hours or another amount than approved. Throw this draft away and make a new one, and you will be asked.',
+        {
+          s: nm(ST[k]),
+          n: b.no,
+        },
+      );
+  }
+  return '';
+};
 /* why a draft cannot be sent now, looked at again each time: things can change after it was made */
 const heldBack = (i, other) =>
   (i.seen && hoursWait()) ||
@@ -1047,14 +1083,16 @@ const heldBack = (i, other) =>
     ? onBill(i, other)
     : i.seen && hoursSeen(storesOn(i)) !== i.seen
       ? t('The hours changed after this draft was made. Throw it away and make a new one.')
-      : mayBe(i, true)
+      : (i.seen && leftOut(i)) ||
+        mayBe(i, true)
           .slice(0, 1)
           .map((x) =>
             t('{a} may already be on bill {n}. Throw this draft away and make a new one, and you will be asked.', {
               a: nm(ST[x.k]),
               n: x.i.no,
             }),
-          )[0] || '');
+          )[0] ||
+        '');
 SHEETS.bill = ({ a: id }) => {
   const i = INV.find((x) => x.id === id),
     s = invState(id),
@@ -1122,13 +1160,34 @@ SHEETS.bill = ({ a: id }) => {
               <Sec key={x} h={t('What you said about this bill')}>
                 <Li
                   a={
-                    /^whole/.test(y)
+                    y.basis
                       ? t('It is for the whole store {s}', { s })
                       : y === 'same'
                         ? t("It has {s}'s hours", { s })
                         : t("It is other work, not {s}'s hours", { s })
                   }
-                  b={t('Press to take this back. You will be asked again.')}
+                  b={
+                    <>
+                      {y.basis && (
+                        <>
+                          {t(y.why)}
+                          <br />
+                          {t(
+                            'Said by {n}. Then it was {a} hours for {b} KWD on this bill, and {c} hours for {d} KWD approved.',
+                            {
+                              n: nm(y.by),
+                              a: num(y.is.h),
+                              b: kwd(y.is.k),
+                              c: num(y.due.h),
+                              d: kwd(y.due.k),
+                            },
+                          )}
+                          <br />
+                        </>
+                      )}
+                      {t('Press to take this back. You will be asked again.')}
+                    </>
+                  }
                   f={() =>
                     doit(
                       () => (S.said = { ...was, [x]: undefined }),
