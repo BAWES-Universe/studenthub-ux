@@ -771,7 +771,6 @@ One store=فرع واحد
 One person=شخص واحد
 Signed file=الملف الموقع
 Companies still owe=المتبقي على الشركات
-Every company has paid=دفعت كل الشركات
 Make a bill=إنشاء فاتورة
 December drafts=مسودات ديسمبر
 {n} bank payments to match={n} دفعات بنكية للمطابقة

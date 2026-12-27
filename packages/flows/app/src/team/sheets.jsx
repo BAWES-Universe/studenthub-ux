@@ -99,8 +99,8 @@ import {
   storeDue,
   basisOf,
   unlike,
-  unbilled,
-  NoBill,
+  ToBill,
+  billedBy,
   hoursWait,
   invState,
   lastBill,
@@ -3203,20 +3203,13 @@ SHEETS.arrived = ({ a: id }) => {
 };
 export const MoneyIn = () => {
   const left = INV.reduce((a, i) => a + owes(i), 0),
-    lost = unbilled(),
     pays = toMatch();
   return (
     <>
       <PayNav />
       <div className="head">
         <div className="grow stackv">
-          <h1>
-            {left
-              ? t('Companies still owe')
-              : lost.length
-                ? t('Some hours are on no bill')
-                : t('Every company has paid')}
-          </h1>
+          <h1>{left ? t('Companies still owe') : t('No sent bill is left to pay')}</h1>
         </div>
         <button className="btn pale" onClick={() => open('newbill')}>
           <Ic n="plus" />
@@ -3239,6 +3232,7 @@ export const MoneyIn = () => {
         }}
       >
         <section>
+          <ToBill />
           <h2
             style={{
               marginBottom: '8px',
@@ -3247,9 +3241,6 @@ export const MoneyIn = () => {
             {t('Bills')}
           </h2>
           <div className="lines">
-            {lost.map(({ k, draft }) => (
-              <NoBill key={k} k={k} on={draft} />
-            ))}
             {allBills().map((i, at_) => (
               <Li
                 key={at_}
@@ -3563,7 +3554,7 @@ const HOW = ['As in the contract', 'From approved hours', 'Fixed price', 'By the
 export const draftOf = (v) => {
   const c = Object.keys(CO).find((k) => CO[k].en === v.Company),
     k = CORE[c],
-    agreed = val('ct' + c, 'How it is billed', k.contract[0]),
+    agreed = billedBy(c),
     how = v['How it is billed'] === HOW[0] ? agreed : v['How it is billed'],
     off = amount(String(v['Discount, KWD'] || '0').trim()),
     none = { no: t('{c} has no approved hours in {m}. Pick another way to bill.', { c: nm(CO[c]), m: t(v.Month) }) };

@@ -1109,17 +1109,88 @@ export const sendBill = (i) => {
 /* a bill that was sent for a store, also when it was cancelled since: cancelling a bill does not settle the hours on it */
 const sentFor = (i, k) =>
   i.m === 'December' && wasSent(i) && (storesOn(i, true).includes(k) || saidSame(i.id, ['hours ' + k]));
-/* Once a company was sent a December bill for a store, every store of it with approved hours belongs on a sent bill. These
-   are the ones that do not, and the draft they are on if there is one. While hours are being checked again, only a store
-   that was billed before is still shown. */
+/* how a company is billed, as the contract says now */
+export const billedBy = (c) => val('ct' + c, 'How it is billed', CORE[c].contract[0]);
+/* The stores with approved hours that are on no sent December bill, and the draft they are on if there is one. This follows
+   the approved hours, not the bills, so a new month is here before its first bill. A company with a fixed or monthly price
+   owes nothing for hours, unless it was sent a bill for them (had). While hours are being checked, only a store that was
+   billed before is still shown. */
 export const unbilled = () => {
   const on = (k, sent) => billedOn({ co: ST[k].co, m: 'December', lines: ['hours ' + k] }, sent),
-    had = (k) => INV.some((i) => sentFor(i, k)),
+    was = (k) => INV.some((i) => sentFor(i, k)),
     wait = hoursWait();
   return stKeys
     .filter((k) => storeDue(k).k > 0 && !on(k, true))
-    .filter((k) => (wait ? had(k) : stKeys.some((x) => ST[x].co === ST[k].co && had(x))))
-    .map((k) => ({ k, draft: on(k) }));
+    .map((k) => ({ k, draft: on(k), had: stKeys.some((x) => ST[x].co === ST[k].co && was(x)) }))
+    .filter(({ k, had }) => (wait ? was(k) : had || billedBy(ST[k].co) === 'By the hour'));
+};
+/* What December still has to bill, before anything was sent: for each company its approved hours, or its monthly price.
+   What is on a draft is apart from what is on nothing. */
+export const readyToBill = () => {
+  const fresh = unbilled().filter((x) => !x.had),
+    drafts = [...new Set(fresh.map((x) => x.draft))],
+    price = Object.keys(CORE).filter(
+      (c) =>
+        billedBy(c) === 'By the month' &&
+        CORE[c].each &&
+        !billedOn({ co: c, m: 'December', lines: ['month'] }, true) &&
+        !fresh.some((x) => ST[x.k].co === c),
+    );
+  return [
+    ...drafts.flatMap((draft) =>
+      Object.keys(CO).flatMap((co) => {
+        const ks = fresh.filter((x) => x.draft === draft && ST[x.k].co === co).map((x) => x.k),
+          add = (what) => ks.reduce((a, k) => a + storeDue(k)[what], 0);
+        return ks.length ? [{ co, ks, draft, h: +add('h').toFixed(2), sum: +add('k').toFixed(3) }] : [];
+      }),
+    ),
+    ...price.map((co) => ({
+      co,
+      draft: billedOn({ co, m: 'December', lines: ['month'] }),
+      sum: CORE[co].people * CORE[co].each,
+    })),
+  ];
+};
+const startBill = (co, how) => {
+  S.f = { ...S.f, nb: { Company: CO[co].en, Month: 'December', 'How it is billed': how } };
+  open('newbill');
+};
+/* the part of Money in that says what is not billed yet, so a month never looks settled before its first bill */
+export const ToBill = () => {
+  const lost = unbilled().filter((x) => x.had),
+    ready = readyToBill(),
+    wait = hoursWait();
+  return (
+    (wait || lost.length > 0 || ready.length > 0) && (
+      <section className="tobill" style={{ marginBottom: '40px' }}>
+        <h2 style={{ marginBottom: '8px' }}>{t('To bill for December')}</h2>
+        <div className="lines">
+          {wait && <Li a={wait} b={t('Companies billed by the hour wait for this')} f={() => go('hours')} />}
+          {lost.map(({ k, draft }) => (
+            <NoBill key={k} k={k} on={draft} />
+          ))}
+          {ready.map(({ co, ks, h, draft, sum }) => (
+            <Li
+              key={co + (draft?.id || '')}
+              pic={<Pic co={co} />}
+              a={nm(CO[co])}
+              b={
+                <>
+                  {ks
+                    ? t('{h} approved hours', { h: num(h) }) + C() + ks.map((k) => nm(ST[k])).join(C())
+                    : t('Monthly price for {n} people', { n: CORE[co].people })}
+                  <br />
+                  {draft ? t('Only on a draft, {n}. Send it to bill this.', { n: draft.no }) : t('Ready to bill')}
+                </>
+              }
+              end={kwd(sum)}
+              f={() => (draft ? open('bill', draft.id) : startBill(co, ks ? 'From approved hours' : 'By the month'))}
+            />
+          ))}
+        </div>
+      </section>
+    )
+  );
 };
 export const NoBill = ({ k, on }) => (
   <Li
@@ -1144,11 +1215,7 @@ export const NoBill = ({ k, on }) => (
     f={() => {
       if (on) return open('bill', on.id);
       if (hoursWait()) return go('hours');
-      S.f = {
-        ...S.f,
-        nb: { Company: CO[ST[k].co].en, Month: 'December', 'How it is billed': 'From approved hours' },
-      };
-      open('newbill');
+      startBill(ST[k].co, 'From approved hours');
     }}
   />
 );

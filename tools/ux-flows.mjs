@@ -1419,12 +1419,98 @@ for (const lang of ['en', 'ar'])
     },
   );
 
+for (const lang of ['en', 'ar'])
+  await journey(
+    `A new month shows what is ready to bill before its first bill (pay, ${lang})`,
+    { view: 'moneyin' },
+    async (u) => {
+      const word = (text, o) => u.page.evaluate(([x, y]) => sh.t(x, y), [text, o]),
+        name = (c) => u.page.evaluate((x) => sh.nm(sh.CO[x]), c),
+        close = () => u.page.evaluate(() => sh.up({ stack: [] })),
+        last = () => u.page.evaluate(() => ({ n: sh.INV.length, no: sh.INV[0].no, sum: sh.INV[0].sum })),
+        /* what is in the part about December, one text for each line */
+        lines = async () => {
+          const at = u.page.locator('main .tobill', { hasText: await word('To bill for December') });
+          return (await at.count())
+            ? (await at.locator('.lines > *').allInnerTexts()).map((x) => x.replace(/\s+/g, ' '))
+            : [];
+        },
+        line = async (c) => {
+          const n = await name(c);
+          return (await lines()).filter((x) => x.includes(n));
+        },
+        due = (c) =>
+          u.page.evaluate((x) => {
+            /* each store is a line of its own, rounded by itself */
+            const by = {};
+            for (const r of sh.HOURS) {
+              const k = sh.P[r.id].store;
+              if (sh.ST[k].co === x) by[k] = (by[k] || 0) + r.h * r.bill;
+            }
+            return +Object.values(by)
+              .reduce((a, k) => a + +k.toFixed(3), 0)
+              .toFixed(3);
+          }, c),
+        money = (x) => x.toLocaleString('en', { minimumFractionDigits: 3, maximumFractionDigits: 3 }),
+        start = async (c) => {
+          await u.page.locator('main .tobill button', { hasText: await name(c) }).click();
+          await u.settle();
+          await u.press(await word('Make the draft'), '.pane');
+          return last();
+        };
+      await u.page.evaluate((l) => sh.up({ lang: l }), lang);
+      /* November is settled. December is still being checked: that is said, and no hours are called ready. */
+      await u.page.evaluate(() => {
+        sh.INV.forEach((i) => (i.got = i.sum));
+        sh.up({});
+      });
+      await u.sees(await word('No sent bill is left to pay'));
+      await u.sees(await word("December's hours have not come in yet"));
+      if ((await line('dana')).length) throw new Error('hours that were not checked are called ready to bill');
+      await u.page.evaluate(() => sh.up({ sheet: 'ready', prepared: true }));
+      /* approved: each company billed by the hour, and the monthly price. A fixed price is for the whole job, not a month. */
+      const ready = await word('Ready to bill');
+      for (const [c, sum] of [
+        ['dana', await due('dana')],
+        ['burgan', await due('burgan')],
+        ['failaka', 6 * 152.125],
+      ]) {
+        const at = await line(c);
+        if (at.length !== 1 || !at[0].includes(ready) || !at[0].includes(money(sum)))
+          throw new Error(`${c} should be ready to bill for ${money(sum)}: ${await lines()}`);
+      }
+      for (const c of ['seef', 'marsa']) if ((await line(c)).length) throw new Error(`${c} has nothing to bill`);
+      /* one press makes the first bill. On a draft it is still not billed, sent it is. */
+      for (const [c, sum] of [
+        ['dana', await due('dana')],
+        ['failaka', 6 * 152.125],
+      ]) {
+        const { n } = await last(),
+          bill = await start(c);
+        if (bill.n !== n + 1 || Math.abs(bill.sum - sum) > 0.002)
+          throw new Error(`${c}: the first bill is ${bill.sum}`);
+        await close();
+        const at = await line(c);
+        if (at.length !== 1 || !at[0].includes(bill.no) || at[0].includes(ready))
+          throw new Error(`${c} is on a draft only, and the page says ${at}`);
+        await u.page.locator('main .tobill button', { hasText: await name(c) }).click();
+        await u.settle();
+        await u.press(await word('Send the bill'));
+        await close();
+        if ((await line(c)).length) throw new Error(`${c} was billed, and is still listed`);
+      }
+      /* a contract that changes to a fixed price owes nothing for hours */
+      await u.page.evaluate(() => sh.up({ f: { ...sh.S.f, ctburgan: { 'How it is billed': 'Fixed price' } } }));
+      if ((await lines()).length) throw new Error(`nothing is left to bill, and the page says ${await lines()}`);
+    },
+  );
+
 /* Nobody can think of every order in which bills are drafted, sent, thrown away, cancelled and argued about. This tries
    thousands of them, and says what must be true whatever happened. It counts for itself and does not ask the app. */
 await journey('No order of drafts, bills and answers bills a store twice or forgets one (pay)', {}, async (u) => {
   const said = await u.page.evaluate(() => {
     const { INV, S, ST, HOURS, P, CO } = sh,
-      { basisOf, draftOf, heldBack, makeDraft, sendBill, unbilled } = sh.bills,
+      { basisOf, draftOf, heldBack, makeDraft, readyToBill, sendBill, unbilled } = sh.bills,
       stores = ['salmiya', 'avenues', 'sharq'],
       start = INV.length,
       rows = HOURS.map((r) => ({ ...r })),
@@ -1567,13 +1653,18 @@ await journey('No order of drafts, bills and answers bills a store twice or forg
         did.push(act);
         bad = typeof (bad = acts[act]()) === 'string' ? bad : '';
         count.made += INV.length - made;
-        /* the team sees every store that is on no sent bill, once the company was sent one, also
-           when every bill was cancelled since */
+        /* the team sees every store that is on no sent bill: before the first bill, and when every bill was cancelled */
         const lost = stores.filter((k) => !on(k).length && due(k)[1] > 0),
           ever = mine().some((i) => (live(i) || S.ok[i.id] === 'cancel') && stores.some((k) => has(i, k).length)),
           told = unbilled().filter((x) => stores.includes(x.k));
-        if (told.map((x) => x.k).join() !== (ever ? lost : []).join())
+        if (told.map((x) => x.k).join() !== lost.join())
           bad = `${lost} is on no sent bill, and the team sees ${told.map((x) => x.k)}`;
+        const ready = readyToBill().filter((x) => x.co === 'dana'),
+          first = ready.flatMap((x) => x.ks);
+        if ([...first].sort().join() !== (ever ? [] : [...lost].sort()).join())
+          bad = `${lost} is not billed yet, and ready to bill are ${first}`;
+        if (Math.abs(ready.reduce((a, x) => a + x.sum, 0) - first.reduce((a, k) => a + due(k)[1], 0)) > 0.005)
+          bad = 'what is ready to bill has another amount than the approved hours';
         for (const k of stores) if (on(k).length > 1) bad = `${k} is on ${on(k).length} sent bills`;
         for (const i of mine().filter((x) => x.was)) if (i.was !== saved(i)) bad = 'a sent bill changed';
       }
@@ -2620,7 +2711,7 @@ await journey(
     await u.press('Not for a bill', 'main');
     await u.sees('3 bank payments to match');
     for (let i = 0; i < 3; i++) await u.press('Match', 'main .ask1');
-    await u.sees('Every company has paid');
+    await u.sees('No sent bill is left to pay');
     /* the bill */
     const bills = () => u.page.evaluate(() => sh.S.stack[0]?.n);
     await u.open('newbill');
