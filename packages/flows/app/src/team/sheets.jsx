@@ -1,3 +1,4 @@
+import { useState } from 'react';
 import {
   Back,
   CoLogo,
@@ -3370,26 +3371,51 @@ const storesFor = (x, c) => {
 };
 /* what was answered about the rows of this sheet for this company, and nothing older */
 const picks = (c) => (S.pick?.text === S.text?.nb && S.pick?.c === c ? S.pick.is : {});
-const Which = ({ row, c, stores, other }) => {
-  const pick = (e, k) => {
-    S.pick = { text: S.text.nb, c, is: { ...picks(c), [plain(row)]: k } };
-    e.currentTarget.form.requestSubmit();
-  };
+/* a name in the other language keeps its own direction in a sentence */
+const apart = (x) => '\u2068' + x + '\u2069';
+/* the store a row names, as somebody who knows the stores would tell it apart: where it is, and the old name the row uses */
+const about = (k, x) => {
+  const now = [ST[k].en, ST[k].ar],
+    old = storeNames(k).find((w) => !now.includes(w) && bare(x).includes(bare(w)));
+  return (
+    (now.includes(ST[k].area) ? '' : C() + area(ST[k].area)) + (old ? C() + t('was called {a}', { a: apart(old) }) : '')
+  );
+};
+/* Every row that can be for more than one store is its own question, and an answer can be changed until the draft is made. */
+const Which = ({ rows, c, no }) => {
+  const [changed, setChanged] = useState(0),
+    is = picks(c),
+    pick = (e, n, k) => {
+      e.preventDefault();
+      S.pick = { text: S.text.nb, c, is: { ...picks(c), [n]: k } };
+      setChanged((x) => x + 1);
+    };
   return (
     <>
-      {t('Which store is "{a}" in the sheet?', { a: row })}
-      <span className="chips" style={{ marginTop: '10px' }}>
-        {stores.map((k) => (
-          <button key={k} type="button" className="btn small pale" onClick={(e) => pick(e, k)}>
-            {nm(ST[k])}
-          </button>
-        ))}
-        {other && (
-          <button type="button" className="btn small pale" onClick={(e) => pick(e, 'other')}>
-            {t('No store, it is other work')}
-          </button>
-        )}
-      </span>
+      {(!changed && no) || t('Say which store each of these rows is for, then make the draft.')}
+      {rows.map(({ r, n, stores, other }) => (
+        <span
+          key={n}
+          role="group"
+          aria-labelledby={'row' + n}
+          style={{ display: 'block', marginTop: '16px', color: 'var(--ink)' }}
+        >
+          <b id={'row' + n}>{t('Row {n}: {a}, {h}', { n, a: apart(r[3]), h: r[2]() })}</b>
+          <span className="chips" style={{ marginTop: '8px' }}>
+            {stores.map((k) => (
+              <Chip key={k} on={is[n] === k} onClick={(e) => pick(e, n, k)}>
+                {nm(ST[k])}
+                {about(k, r[3])}
+              </Chip>
+            ))}
+            {other && (
+              <Chip on={is[n] === 'other'} onClick={(e) => pick(e, n, 'other')}>
+                {t('No store, it is other work')}
+              </Chip>
+            )}
+          </span>
+        </span>
+      ))}
     </>
   );
 };
@@ -3411,6 +3437,7 @@ const billed = () =>
       +(h * rate).toFixed(3),
       () => t('{h} hours at {k}', { h: num(h), k: kwd(rate) }),
       r.what,
+      r.n,
     ];
   });
 /* What a draft is worked out from. No basis, no draft: a bill is never copied from an older one. */
@@ -3423,7 +3450,12 @@ const draftOf = (v) => {
     off = amount(String(v['Discount, KWD'] || '0').trim()),
     none = { no: t('{c} has no approved hours in {m}. Pick another way to bill.', { c: nm(CO[c]), m: t(v.Month) }) };
   if (!(off >= 0)) return { no: t('The discount cannot be read') };
-  let parts, seen, lines;
+  let parts,
+    seen,
+    lines,
+    asked = [];
+  /* why there is no draft, with the answers that were given beside it so they can be changed */
+  const which = (no) => (asked.length ? <Which key={nextId()} rows={asked} c={c} no={no} /> : no);
   if (how === 'Fixed price') {
     if (!k.price) return { no: t('There is no fixed price in this contract.') };
     lines = ['fixed'];
@@ -3443,21 +3475,23 @@ const draftOf = (v) => {
     const sheet = billed();
     if (sheet.no) return sheet;
     const known = sheet.rows.map((r) => {
-        const line = inContract(r[3], c),
-          { stores, sure, other } = line ? { stores: [] } : storesFor(r[3], c),
-          pick = sure ? stores[0] : picks(c)[plain(r[3])];
-        return { r, line, stores, other, pick };
-      }),
-      ask = known.find((x) => x.stores.length && !x.pick);
-    if (ask) return { no: <Which row={ask.r[3]} c={c} stores={ask.stores} other={ask.other} /> };
+      const line = inContract(r[3], c),
+        { stores, sure, other } = line ? { stores: [] } : storesFor(r[3], c);
+      return { r, n: r[4], line, stores, sure, other, pick: sure ? stores[0] : picks(c)[r[4]] };
+    });
+    asked = known.filter((x) => x.stores.length && !x.sure);
+    if (asked.some((x) => !x.pick)) return { no: which() };
     parts = known.map(({ r, line, stores, pick: k }) =>
       line || !stores.length || k === 'other'
         ? [...r.slice(0, 3), line || 'sheet ' + workOf(r[3])]
         : [
-            r[0],
+            () => nm(ST[k]),
             r[1],
-            /* under another name than the store has now, the bill says which store it is */
-            () => ([ST[k].en, ST[k].ar].some((w) => plain(w) === plain(r[3])) ? '' : nm(ST[k]) + C()) + r[2](),
+            /* under another name than the store has now, the bill also says what the sheet called it */
+            () =>
+              ([ST[k].en, ST[k].ar].some((w) => plain(w) === plain(r[3]))
+                ? ''
+                : t('In the sheet: {a}', { a: apart(r[3]) }) + C()) + r[2](),
             `hours ${k} = ${workOf(r[3])}`,
           ],
     );
@@ -3465,9 +3499,11 @@ const draftOf = (v) => {
     const twice = parts.find((r, i) => lines.slice(0, i).some((x) => sameLine(x, r[3])));
     if (twice)
       return {
-        no: t('{a} is in the sheet more than once. Put it on one line, or give other work another name.', {
-          a: twice[0](),
-        }),
+        no: which(
+          t('{a} is in the sheet more than once. Put it on one line, or give other work another name.', {
+            a: twice[0](),
+          }),
+        ),
       };
   } else {
     const stores = stKeys.filter((s) => ST[s].co === c);
@@ -3494,20 +3530,17 @@ const draftOf = (v) => {
     seen = hoursSeen(stores.filter((s) => lines.includes('hours ' + s)));
   }
   const other = billedOn({ co: c, m: v.Month, lines });
-  if (other) {
-    /* a wrong answer about a row is asked again */
-    S.pick = undefined;
+  if (other)
     return {
-      no: (
+      no: which(
         <>
           {onBill({ lines, parts, seen }, other)}{' '}
           <button type="button" className="link" onClick={() => open('bill', other.id)}>
             {t('Open it')}
           </button>
-        </>
+        </>,
       ),
     };
-  }
   const sum = +parts.reduce((a, x) => a + x[1], 0).toFixed(3);
   if (off > sum) return { no: t('The discount is more than the bill') };
   if (off) parts.push([() => t('Discount'), -off]);

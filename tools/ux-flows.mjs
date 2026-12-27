@@ -1181,12 +1181,23 @@ for (const lang of ['en', 'ar'])
           await u.open('newbill');
           await bringSheet(u, `Work,Hours,Rate\n${row}`);
         },
+        /* one answer for each row that was asked about */
+        choose = async (names) => {
+          for (const [i, x] of [names].flat().entries())
+            await u.page
+              .locator('.pane .err [role=group]')
+              .nth(i)
+              .locator('button')
+              .filter({ hasText: new RegExp('^' + x) })
+              .click();
+        },
+        answer = async (names) => (await choose(names), await u.send()),
         make = async (row, pick) => {
           const was = await bills();
           await bring(row);
           if (pick) {
             if ((await bills()) !== was) throw new Error(`nobody was asked which store ${row} is`);
-            await u.press(pick, '.pane .err');
+            await answer(pick);
           }
           if ((await bills()) !== was + 1) throw new Error(`no draft was made for ${row}`);
           const id = await u.page.evaluate(() => sh.INV[0].id);
@@ -1196,7 +1207,7 @@ for (const lang of ['en', 'ar'])
         refused = async (no, row, pick) => {
           const was = await bills();
           await bring(row);
-          if (pick) await u.press(pick, '.pane .err');
+          if (pick) await answer(pick);
           if ((await bills()) !== was) throw new Error(`${row} was billed again after ${no}`);
           await u.sees(no);
         },
@@ -1237,6 +1248,39 @@ for (const lang of ['en', 'ar'])
       await refused(first.no, `${en},10,5`, 'Harbour Two');
       const second = await make(`${en},10,5`, en);
       await refused(second.no, `${en},10,5`, en);
+      /* one name on two rows, for two stores: each row is its own question, and a wrong answer can be changed */
+      await close();
+      for (const x of [first, second]) {
+        await u.open('bill', x.id);
+        await u.press(await word('Cancel this bill'));
+        await close();
+      }
+      const two = `${en},10,5\n${en},8,5\nParty at Harbour Two,3,6`,
+        was = await bills();
+      await bring(two);
+      await choose(['Harbour Two']);
+      await u.send();
+      if ((await bills()) !== was) throw new Error('one answer was used for two rows');
+      await answer(['Harbour Two', 'Harbour Two', other]);
+      if ((await bills()) !== was) throw new Error('two rows for one store were billed');
+      await u.sees(
+        await word('{a} is in the sheet more than once. Put it on one line, or give other work another name.', {
+          a: 'Harbour Two',
+        }),
+      );
+      await choose([en, 'Harbour Two', other]);
+      await u.send();
+      if ((await bills()) !== was + 1) throw new Error('two stores with one name in the sheet cannot be billed');
+      const both = await u.page.evaluate(() => {
+        const i = sh.INV[0];
+        return { no: i.no, sum: i.sum, parts: i.parts.map((p) => p[0]() + ' ' + p[1]).join() };
+      });
+      if (both.sum !== 108 || both.parts !== `${en} 50,Harbour Two 40,Party at Harbour Two 18`)
+        throw new Error(`the rows are for other stores: ${both.parts}`);
+      await u.press(await word('Send the bill'));
+      await refused(both.no, two, [en, 'Harbour Two', other]);
+      await refused(both.no, two, ['Harbour Two', en, other]);
+      await refused(both.no, `${en},8,5`, 'Harbour Two');
       /* work that was billed before a store got its name */
       const work = await make('Marina,6,5');
       await name('avenues', 'Marina');
