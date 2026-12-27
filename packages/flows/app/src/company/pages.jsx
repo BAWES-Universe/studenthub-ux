@@ -1297,16 +1297,27 @@ export const Bills = () => {
       >
         {['dana', 'burgan'].map((c, at_) => {
           const ks = stKeys.filter((k) => ST[k].co === c && tot[k]),
-            /* once the hours are on a bill that was sent, that bill is what the company owes, not the running hours */
-            sent = billedOn({ co: c, m: 'December', lines: ['hours'] }, true),
-            lines = sent
-              ? sent.parts.map((p) => p.map((x) => (typeof x === 'function' ? x() : x)))
-              : ks.map((k) => [
-                  nm(ST[k]),
-                  tot[k].b,
-                  t('{n} people, {h} hours', { n: tot[k].n, h: num(tot[k].h) }) +
-                    (tot[k].fix ? ', ' + t('{n} corrected', { n: tot[k].fix }) : ''),
-                ]);
+            /* once a store's hours are on a bill that was sent, that bill is what is owed for it. The other stores keep
+               their running hours. */
+            on = (k) => billedOn({ co: c, m: 'December', lines: ['hours ' + k] }, true),
+            sent = [...new Set(ks.map(on).filter(Boolean))],
+            open_ = ks.filter((k) => !on(k)),
+            whole = sent.length === 1 && !open_.length,
+            lines = [
+              ...sent.flatMap((i) =>
+                i.parts.map((p) => {
+                  const [a, sum, b] = p.map((x) => (typeof x === 'function' ? x() : x));
+                  return [a, sum, whole ? b : [b, i.no, t(invState(i.id))].filter(Boolean).join(C())];
+                }),
+              ),
+              ...open_.map((k) => [
+                nm(ST[k]),
+                +tot[k].b.toFixed(3),
+                t('{n} people, {h} hours', { n: tot[k].n, h: num(tot[k].h) }) +
+                  (tot[k].fix ? C() + t('{n} corrected', { n: tot[k].fix }) : '') +
+                  (sent.length ? C() + t('Not billed yet') : ''),
+              ]),
+            ];
           return (
             <section key={at_} className="bill">
               <CoLogo co={c} s={56} />
@@ -1316,7 +1327,13 @@ export const Bills = () => {
                   opacity: '.8',
                 }}
               >
-                {sent ? sent.no + ', ' + t(invState(sent.id)) : t('Draft bill')}
+                {whole
+                  ? sent[0].no + C() + t(invState(sent[0].id))
+                  : !sent.length
+                    ? t('Draft bill')
+                    : open_.length
+                      ? t('Some stores are billed, the others are not yet')
+                      : t('On {n} bills', { n: sent.length })}
               </p>
               <p className="tot num">
                 <Roll v={lines.reduce((a, x) => a + x[1], 0)} />

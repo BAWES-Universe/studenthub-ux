@@ -99,6 +99,7 @@ import {
   lastBill,
   newStores,
   onBill,
+  sameLine,
   owes,
   save_,
   storeOf,
@@ -3338,16 +3339,18 @@ const WORK = { what: ['Work', 'العمل'], h: ['Hours', 'الساعات'], rat
 const plain = (w) => w.normalize('NFKC').trim().replace(/\s+/g, ' ').toLowerCase();
 /* what the contract already charges for, under the names our own bills give it. In a sheet it is still that same charge. */
 const inContract = (x, c) => {
+  const store = stKeys.find((k) => ST[k].co === c && [ST[k].en, ST[k].ar].some((w) => plain(w) === plain(x)));
   const called = (...names) => names.flatMap(inBoth).some((w) => plain(w) === plain(x));
   return called('Fixed price')
     ? 'fixed'
     : called('By the month') ||
         inBoth('{n} people').some((w) => new RegExp('^' + w.replace('{n}', '\\d+') + '$').test(plain(x)))
       ? 'month'
-      : called('From approved hours') ||
-          stKeys.some((k) => ST[k].co === c && [ST[k].en, ST[k].ar].some((w) => plain(w) === plain(x)))
-        ? 'hours'
-        : '';
+      : store
+        ? 'hours ' + store
+        : called('From approved hours')
+          ? 'hours'
+          : '';
 };
 const workOf = (x) => {
   const known = [ROLES, SKILLS, ...Object.values(L10)]
@@ -3400,7 +3403,7 @@ const draftOf = (v) => {
     if (sheet.no) return sheet;
     parts = sheet.rows.map((r) => [...r.slice(0, 3), inContract(r[3], c) || 'sheet ' + workOf(r[3])]);
     lines = parts.map((r) => r[3]);
-    const twice = parts.find((r, i) => lines.indexOf(r[3]) < i);
+    const twice = parts.find((r, i) => lines.slice(0, i).some((x) => sameLine(x, r[3])));
     if (twice)
       return {
         no: t('{a} is in the sheet more than once. Put it on one line, or give other work another name.', {
@@ -3408,27 +3411,35 @@ const draftOf = (v) => {
         }),
       };
   } else {
-    if (v.Month !== 'December' || !hoursSeen(c)) return none;
+    const stores = stKeys.filter((s) => ST[s].co === c);
+    if (v.Month !== 'December' || !hoursSeen(stores)) return none;
     if (hoursWait())
       return { no: hoursWait() + '. ' + t('This bill is made from hours that are checked and sent to finance.') };
-    lines = ['hours'];
-    seen = hoursSeen(c);
-    parts = stKeys
-      .filter((s) => ST[s].co === c)
+    const all = stores
       .map((s) => {
         const rows = HOURS.filter((r) => P[r.id].store === s),
           say = { n: rows.length, h: num(rows.reduce((a, r) => a + r.h, 0)) };
-        return [() => nm(ST[s]), rows.reduce((a, r) => a + r.h * r.bill, 0), () => t('{n} people, {h} hours', say)];
+        return [
+          () => nm(ST[s]),
+          +rows.reduce((a, r) => a + r.h * r.bill, 0).toFixed(3),
+          () => t('{n} people, {h} hours', say),
+          'hours ' + s,
+        ];
       })
       .filter((x) => x[1] > 0);
-    if (!parts.length) return none;
+    if (!all.length) return none;
+    /* a store that is on another bill stays there, and this bill is for the others */
+    const left = all.filter((x) => !billedOn({ co: c, m: v.Month, lines: [x[3]] }));
+    parts = left.length ? left : all;
+    lines = parts.map((x) => x[3]);
+    seen = hoursSeen(stores.filter((s) => lines.includes('hours ' + s)));
   }
   const other = billedOn({ co: c, m: v.Month, lines });
   if (other)
     return {
       no: (
         <>
-          {onBill({ lines, parts }, other)}{' '}
+          {onBill({ lines, parts, seen }, other)}{' '}
           <button type="button" className="link" onClick={() => open('bill', other.id)}>
             {t('Open it')}
           </button>

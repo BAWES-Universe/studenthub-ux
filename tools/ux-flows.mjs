@@ -835,13 +835,13 @@ for (const lang of ['en', 'ar'])
           ],
           second,
         );
-      if (Math.abs(sum - due) > 0.001) throw new Error('the bill is not for the approved hours');
+      if (Math.abs(sum - due) > 0.002) throw new Error('the bill is not for the approved hours');
       await u.press(await word('Send the bill'));
       if ((await state(second)) !== 'sent') throw new Error('approved hours could not be billed');
       /* the company sees that bill, not a draft that still follows the hours */
       await close();
       await u.go('bills');
-      await u.sees('DEMO-1119, ' + (await word('Waiting for payment')));
+      await u.sees('DEMO-1119' + (lang === 'ar' ? '، ' : ', ') + (await word('Waiting for payment')));
       await u.go('moneyin');
       /* the old draft cannot come back and bill the same hours again */
       await close();
@@ -1004,6 +1004,165 @@ for (const lang of ['en', 'ar'])
     if (/"(50|70|82)",/.test(text)) throw new Error(`a line of a sheet was billed again: ${text}`);
     if (text.split('"912.75"').length !== 4) throw new Error(`the company has not one bill a month: ${text}`);
   });
+
+for (const lang of ['en', 'ar'])
+  await journey(
+    `Each store's hours are billed once, on their own or together (pay, ${lang})`,
+    { view: 'hours' },
+    async (u) => {
+      const word = (text, o) => u.page.evaluate(([x, y]) => sh.t(x, y), [text, o]),
+        close = () => u.page.evaluate(() => sh.up({ stack: [] })),
+        bills = () => u.page.evaluate(() => sh.INV.length),
+        ask = async (how, sheet) => {
+          await close();
+          await u.go('moneyin');
+          await u.page.evaluate(
+            (h) => sh.up({ f: { ...sh.S.f, nb: { Company: sh.CO.dana.en, 'How it is billed': h } } }),
+            how,
+          );
+          await u.open('newbill');
+          if (sheet) await bringSheet(u, 'Work,Hours,Rate\n' + sheet);
+          else await u.press(await word('Make the draft'), '.pane');
+        },
+        hours = 'From approved hours',
+        excel = 'From an Excel sheet',
+        make = async (...a) => {
+          const was = await bills();
+          await ask(...a);
+          if ((await bills()) !== was + 1) throw new Error(`no draft was made for ${a}`);
+          return u.page.evaluate(() => ({ id: sh.INV[0].id, no: sh.INV[0].no, sum: sh.INV[0].sum }));
+        },
+        refused = async (says, ...a) => {
+          const was = await bills();
+          await ask(...a);
+          if ((await bills()) !== was) throw new Error(`the same store was billed again: ${a}`);
+          await u.sees(says);
+        },
+        press = async (id, button) => {
+          await close();
+          await u.open('bill', id);
+          await u.press(await word(button));
+        },
+        /* what the company sees for December: each line and the total */
+        december = async () => {
+          await close();
+          await u.go('bills');
+          await u.settle(1200);
+          const card = u.page.locator('main .bill').first(),
+            total = await card.locator('.roll').getAttribute('aria-label'),
+            text = (await card.innerText()).replace(/\s+/g, ' ') + ' = ' + total;
+          await u.go('moneyin');
+          return text;
+        },
+        shows = (text, ...parts) => {
+          for (const x of parts) if (!text.includes(x)) throw new Error(`December does not show ${x}: ${text}`);
+        };
+      await u.page.evaluate((l) => sh.up({ lang: l }), lang);
+      const [salmiya, avenues, sharq] = await u.page.evaluate(
+          (l) => ['salmiya', 'avenues', 'sharq'].map((k) => sh.ST[k][l]),
+          lang,
+        ),
+        other = await u.page.evaluate((l) => sh.ST.salmiya[l === 'ar' ? 'en' : 'ar'], lang);
+      await u.press(await word('Load the December sample'), 'main');
+      await u.settle(2200);
+      for (let i = 0; i < 6; i++) {
+        await u.page.keyboard.press('1');
+        await u.settle(700);
+      }
+      await u.press(await word('Send to finance'), 'main');
+      const due = await u.page.evaluate(() =>
+          Object.fromEntries(
+            ['salmiya', 'avenues', 'sharq'].map((k) => [
+              k,
+              +sh.HOURS.reduce((a, r) => a + (sh.P[r.id].store === k ? r.h * r.bill : 0), 0).toFixed(3),
+            ]),
+          ),
+        ),
+        money = (n) => n.toLocaleString('en', { minimumFractionDigits: 3, maximumFractionDigits: 3 }),
+        near = (a, b, what) => {
+          if (Math.abs(a - b) > 0.0011) throw new Error(`${what}: ${a}, not ${b}`);
+        };
+      /* two stores are two charges. One store twice is not, in either language, and all the hours include every store. */
+      const both = await make(excel, `${salmiya},10,5\n${avenues},4,5`);
+      near(both.sum, 70, 'two stores in one sheet');
+      await press(both.id, 'Throw the draft away');
+      const twice = (
+        await word('{a} is in the sheet more than once. Put it on one line, or give other work another name.', {
+          a: '',
+        })
+      ).trim();
+      await refused(twice, excel, `${salmiya},10,5\n${other},4,6`);
+      await refused(twice, excel, `${salmiya},10,5\n${await word('From approved hours')},4,5`);
+      /* one store is sent: the others stay on the company's page, and can still be billed */
+      const one = await make(excel, `${salmiya},10,5`);
+      await press(one.id, 'Send the bill');
+      await refused(one.no, excel, `${other},4,6`);
+      await refused(one.no, excel, `${await word('From approved hours')},4,5`);
+      shows(
+        await december(),
+        await word('Some stores are billed, the others are not yet'),
+        one.no,
+        salmiya,
+        '50.000',
+        avenues,
+        money(due.avenues),
+        sharq,
+        money(due.sharq),
+        '= ' + money(50 + due.avenues + due.sharq),
+      );
+      const second = await make(excel, `${avenues},4,5`);
+      await press(second.id, 'Throw the draft away');
+      /* the approved hours bill the stores that are left, and say which one is on another bill */
+      const rest = await make(hours);
+      near(rest.sum, due.avenues + due.sharq, 'the stores that are left');
+      await u.sees(await word('Not on this bill'));
+      await u.sees(await word('Already on bill {n}', { n: one.no }));
+      await refused(rest.no, excel, `${sharq},4,5`);
+      /* hours that change in a store on another bill do not hold it. Hours of its own do. */
+      const change = (store, by) =>
+          u.page.evaluate(
+            ([k, n]) => {
+              const r = sh.HOURS.find((x) => sh.P[x.id].store === k);
+              sh.setHours(r.id, r.h + n);
+              sh.up({ prepared: true });
+            },
+            [store, by],
+          ),
+        held = await word('This bill cannot be sent yet');
+      await change('salmiya', 1);
+      await close();
+      await u.open('bill', rest.id);
+      await u.gone(held);
+      await close();
+      await change('avenues', 1);
+      await u.open('bill', rest.id);
+      await u.sees(held);
+      await close();
+      await change('avenues', -1);
+      await press(rest.id, 'Send the bill');
+      await refused(rest.no, excel, `${avenues},4,5`);
+      const all = await bills();
+      await ask(hours);
+      if ((await bills()) !== all) throw new Error('stores that are all billed were billed again');
+      shows(
+        await december(),
+        await word('On {n} bills', { n: 2 }),
+        one.no,
+        rest.no,
+        salmiya,
+        avenues,
+        sharq,
+        '= ' + money(50 + due.avenues + due.sharq),
+      );
+      /* a store whose bill is cancelled is open again */
+      await press(one.id, 'Cancel this bill');
+      near(
+        (await make(hours)).sum,
+        due.salmiya + (await u.page.evaluate(() => sh.HOURS.find((x) => sh.P[x.id].store === 'salmiya').bill)),
+        'the store whose bill was cancelled',
+      );
+    },
+  );
 
 for (const lang of ['en', 'ar'])
   await journey(`A payment that came in settles one bill (pay, ${lang})`, { view: 'moneyin' }, async (u) => {

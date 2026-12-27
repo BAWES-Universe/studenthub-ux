@@ -958,42 +958,47 @@ export const hoursWait = () => {
           : t("{n} rows of December's hours still have to be checked", { n })
         : t("December's hours are checked, but not sent to finance yet");
 };
-/* the exact hours and prices a company is billed for */
-const hoursRows = (c) => HOURS.filter((r) => ST[P[r.id].store].co === c);
-export const hoursSeen = (c) =>
-  hoursRows(c)
+/* the exact hours and prices these stores are billed for */
+export const hoursSeen = (stores) =>
+  HOURS.filter((r) => stores.includes(P[r.id].store))
     .map((r) => [r.id, r.h, r.bill].join(':'))
     .join();
-/* What a bill is for: a company, a month and its lines. The approved hours, the monthly price and the fixed price are one line
-   each, and so is every kind of work named in a sheet. A line is billed once, whatever else is on the bill and also when its
+/* What a bill is for: a company, a month and its lines. The monthly price and the fixed price are one line each, and so are the
+   approved hours of each store and every kind of work named in a sheet. 'hours' without a store is all of them. A line is billed once, whatever else is on the bill and also when its
    hours or rate are different: that is a correction, and the first bill is cancelled for it. This finds the bill or draft a
    line is already on. Other work needs another name. */
+export const sameLine = (a, b) =>
+  a === b || (a === 'hours' && b.startsWith('hours ')) || (b === 'hours' && a.startsWith('hours '));
+const onBoth = (a, b) => !!a && !!b && a.some((x) => b.some((y) => sameLine(x, y)));
+const storesOn = (i) => stKeys.filter((k) => i.lines.includes('hours ' + k));
 export const billedOn = ({ co, m, lines, id }, sent) =>
   INV.find(
     (i) =>
-      i.lines?.some((x) => lines?.includes(x)) &&
+      onBoth(i.lines, lines) &&
       i.co === co &&
       i.m === m &&
       i.id !== id &&
       invState(i.id) !== 'Cancelled' &&
       (sent ? wasSent(i) : invState(i.id) !== 'Thrown away'),
   );
-export const onBill = ({ lines, parts }, other) => {
-  /* a row of a sheet keeps the name it is known by, so it can be pointed at */
-  const at = parts.findIndex((p) => p[3] && other.lines.includes(p[3]));
-  return at < 0
+export const onBill = ({ lines, parts, seen }, other) => {
+  /* a store, or a row of a sheet, keeps the line it is, so it can be pointed at */
+  const at = parts.findIndex((p) => p[3] && onBoth([p[3]], other.lines));
+  return at < 0 || (seen && lines.every((x) => onBoth([x], other.lines)))
     ? t('This is already on bill {n}', { n: other.no })
-    : t('{a} is already on bill {n}. If this is other work, give it another name in the sheet.', {
-        a: parts[at][0](),
-        n: other.no,
-      });
+    : seen
+      ? t('{a} is already on bill {n}', { a: parts[at][0](), n: other.no })
+      : t('{a} is already on bill {n}. If this is other work, give it another name in the sheet.', {
+          a: parts[at][0](),
+          n: other.no,
+        });
 };
 /* why a draft cannot be sent now, looked at again each time: things can change after it was made */
 const heldBack = (i, other) =>
   (i.seen && hoursWait()) ||
   (other
     ? onBill(i, other)
-    : i.seen && hoursSeen(i.co) !== i.seen
+    : i.seen && hoursSeen(storesOn(i)) !== i.seen
       ? t('The hours changed after this draft was made. Throw it away and make a new one.')
       : '');
 SHEETS.bill = ({ a: id }) => {
@@ -1004,6 +1009,14 @@ SHEETS.bill = ({ a: id }) => {
     other = s === 'Draft' && billedOn(i, true),
     held = canEdit() && s === 'Draft' && heldBack(i, other),
     ks = stKeys.filter((k) => ST[k].co === i.co),
+    /* the stores a bill from approved hours leaves out, because another bill has them */
+    apart =
+      canEdit() && i.seen
+        ? ks
+            .filter((k) => !storesOn(i).includes(k))
+            .map((k) => [k, billedOn({ ...i, lines: ['hours ' + k] })])
+            .filter((x) => x[1])
+        : [],
     /* a part keeps how to say itself, so it follows the language */
     parts = i.parts
       ? i.parts.map((p) => p.map((x) => (typeof x === 'function' ? x() : x)))
@@ -1045,6 +1058,13 @@ SHEETS.bill = ({ a: id }) => {
           <Li key={at_} a={p[0]} b={p[2]} end={kwd(p[1])} />
         ))}
       </Sec>
+      {apart.length > 0 && (
+        <Sec h={t('Not on this bill')}>
+          {apart.map(([k, b]) => (
+            <Li key={k} a={nm(ST[k])} b={t('Already on bill {n}', { n: b.no })} f={() => open('bill', b.id)} />
+          ))}
+        </Sec>
+      )}
       <Sec h={t('Payments')}>
         <Li a={t('Received')} end={kwd(got)} />
         {by.map((x) => (
