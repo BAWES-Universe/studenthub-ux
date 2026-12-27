@@ -10,6 +10,7 @@ import {
   Roll,
   S,
   ar,
+  inBoth,
   area,
   clock,
   ctx,
@@ -65,7 +66,22 @@ import {
   stKeys,
 } from '../data/data';
 import { MEET, dec, hourOf } from '../worker/sheets';
-import { CORE, FILTERS, INV, L10, MGR, TEAM, around, blend, fval, opts, setHours, word } from '../data/more';
+import {
+  CAME,
+  CORE,
+  FILTERS,
+  INV,
+  L10,
+  MGR,
+  TEAM,
+  around,
+  blend,
+  cameIn,
+  fval,
+  opts,
+  setHours,
+  word,
+} from '../data/more';
 import { PASTD, dayName } from '../worker/pages';
 import { PersonMore, search } from './pages';
 import { HEAD, readReply, toAccount } from './reply';
@@ -2335,8 +2351,10 @@ const payment = (id) => (S.ok['pd' + id] === true && S.f.byHand?.[id]) || (theFi
 const settled = (r) => S.ok['cf' + r.id] === r.sum + '>' + owed(r.id);
 const changed = (r) => isPaid(r.id) && r.sum !== owed(r.id) && !settled(r);
 /* what a reply says is added to what the bank said before: only the payments it names change */
+/* who the bank gave an answer for */
+const toldOf = (now) => [...now.paid, ...now.held, ...Object.keys(now.back).map(Number)];
 const answered = (old, now) => {
-  const told = new Set([...now.paid, ...now.held, ...Object.keys(now.back).map(Number)]),
+  const told = new Set(toldOf(now)),
     { paid, held, back } = old || { paid: [], held: [], back: {} };
   return {
     paid: [...paid.filter((x) => !told.has(x)), ...now.paid],
@@ -2539,6 +2557,7 @@ export const Payout = () => {
               ],
               st === 'part' &&
                 unpaid.length > 0 && [t('Bring another reply'), () => open('reply'), more.length ? '' : 'hot'],
+              fresh && [t('Download the file again'), () => toBank(fresh.out)],
               fresh && [st === 'made' ? t('Undo the file') : t('Undo the new file'), cancelFile],
               st === 'paid' && [t('Next month'), () => toast(t('January opens on 1 January'))],
             ]}
@@ -2712,6 +2731,30 @@ SHEETS.leftout = () => (
     />
   </>
 );
+const toBank = (rows) => save_('bank-file', rows);
+/* The file as it goes to the bank. It is made before anything else changes, and when that fails the very same file is tried
+   again: the same payments under the same numbers, unless what they are owed or the answers changed. */
+const bankFile = (v) => {
+  const again = S.ok.file === 'read',
+    pays = (again ? rest() : inFile()).map((r) => ({ ...r, by: basis(r.id), to: payTo(r.id) })),
+    all = [v['Pay from'], v['Pay on'], v['Add the payment advice'] ? 'StudentHub December 2026' : ''],
+    key = JSON.stringify([again, pays, all]);
+  if (S.trying?.key !== key) {
+    /* never used before, also after the page is opened again: a reply to an older file cannot match this one */
+    const batch = Date.now().toString(36).toUpperCase(),
+      made = pays.map((r) => ({ ...r, pay: `DEMO-2612-${batch}-${P[r.id].code}` }));
+    S.trying = {
+      key,
+      again,
+      made,
+      out: [
+        ['Payment ID', 'Name', 'Account', 'KWD', 'Pay from', 'Pay on', 'Advice'],
+        ...made.map((r) => [r.pay, r.to.name, toAccount(r), kwd(r.sum), ...all]),
+      ],
+    };
+  }
+  return S.trying;
+};
 /* no way round the check: a file is made from hours that were sent to finance, wherever this was opened from */
 SHEETS.mkfile = () => {
   if (!S.prepared)
@@ -2734,20 +2777,17 @@ SHEETS.mkfile = () => {
           ['Pay on', '2027-01-03', 'date', 'must'],
           ['Add the payment advice', true, 'yes'],
         ]}
-        then={(v) => {
-          const again = S.ok.file === 'read',
-            /* never used before, also after the page is opened again: a reply to an older file cannot match this one */
-            batch = Date.now().toString(36).toUpperCase(),
-            made = (again ? rest() : inFile()).map((r) => ({
-              ...r,
-              by: basis(r.id),
-              to: payTo(r.id),
-              pay: `DEMO-2612-${batch}-${P[r.id].code}`,
-            })),
+        check={(v) =>
+          !toBank(bankFile(v).out) &&
+          t('The file could not be made, so nobody is waiting for the bank. Try again: it will be the same file.')
+        }
+        then={() => {
+          const { again, made, out } = S.trying,
             ids = new Set(made.map((r) => r.id));
           S.batches = [
             ...((again && S.batches) || []),
             {
+              out,
               pays: made.map((r) => r.pay),
               old: again ? S.file.filter((r) => ids.has(r.id)) : [],
               back: again ? Object.fromEntries(Object.entries(S.reply.back).filter(([x]) => ids.has(+x))) : {},
@@ -2766,11 +2806,7 @@ SHEETS.mkfile = () => {
             S.reply = null;
             S.ok = { ...S.ok, file: 'made' };
           }
-          const all = [v['Pay from'], v['Pay on'], v['Add the payment advice'] ? 'StudentHub December 2026' : ''],
-            rows = made.map((r) => [r.pay, r.to.name, toAccount(r), kwd(r.sum), ...all]);
-          setTimeout(() =>
-            save_('bank-file', [['Payment ID', 'Name', 'Account', 'KWD', 'Pay from', 'Pay on', 'Advice'], ...rows]),
-          );
+          S.trying = undefined;
         }}
       />
     </>
@@ -2822,10 +2858,23 @@ SHEETS.reply = () => {
         id="rp"
         save={t('Match it')}
         done=""
-        check={() =>
-          !readReply(S.text?.rp, theFile(), S.reply) &&
-          t('This is not a reply to the file you made. Nobody was marked as paid.')
-        }
+        check={() => {
+          const now = readReply(S.text?.rp, theFile(), S.reply);
+          if (!now) return t('This is not a reply to the file you made. Nobody was marked as paid.');
+          /* lines, but not one that can be used: that is no answer from the bank, so the file goes on waiting */
+          if (now.odd.length && !toldOf(now).length)
+            return (
+              <>
+                {t('No line in this reply could be used. Nothing was changed.')}
+                {now.odd.slice(0, 5).map(([pay, why], i) => (
+                  <span key={i} style={{ display: 'block' }}>
+                    <bdi dir="ltr">{pay}</bdi>: {t(why)}
+                  </span>
+                ))}
+                {now.odd.length > 5 && t('And {n} more', { n: now.odd.length - 5 })}
+              </>
+            );
+        }}
         fields={[
           ["The bank's file", '', 'csv', 'must'],
           ['Paid on', '2027-01-03', 'date', 'must'],
@@ -2833,12 +2882,13 @@ SHEETS.reply = () => {
         then={() => {
           const was = { ok: S.ok, reply: S.reply },
             now = readReply(S.text.rp, theFile(), S.reply),
-            told = [...now.paid, ...now.held, ...Object.keys(now.back).map(Number)];
+            told = toldOf(now);
+          S.f = { ...S.f, rp: undefined };
+          S.text = {};
+          if (!told.length) return void setTimeout(() => toast(t('Nothing new in this file')));
           S.reply = answered(S.reply, now);
           /* the bank's first word on a payment comes after a mark made by hand, whichever way it goes */
           S.ok = { ...S.ok, file: 'read', ...Object.fromEntries(told.map((x) => ['pd' + x, undefined])) };
-          S.f = { ...S.f, rp: undefined };
-          S.text = {};
           const left = theFile().filter((r) => !isPaid(r.id)).length;
           setTimeout(() =>
             said(left ? t('Matched. {n} are not paid yet.', { n: left }) : t('Everyone in the file is paid'), () =>
@@ -3067,11 +3117,6 @@ SHEETS.file1 = ({ a: [m, n, b] }) => (
 );
 /* What the bank says came in. It is matched to a bill that was sent to the company it came from, for exactly what is still
    owed. When more than one fits, a person picks which. Anything else is shown for a person to look at. */
-const CAME = [
-  { id: 'b1', ref: 'DEMO-IN-1', co: 'seef', sum: 2480 },
-  { id: 'b2', ref: 'DEMO-IN-2', co: 'marsa', sum: 3365.4 },
-];
-const cameIn = () => [...CAME.map((x) => ({ ...x, from: CO[x.co].en })), ...(S.came || [])];
 /* which company a bank means by a name, however it writes it */
 const payerOf = (from) =>
   Object.keys(CO).find((c) => ['en', 'ar', 'legal', 'legalAr'].some((k) => same(CO[c][k], from)));
@@ -3079,6 +3124,73 @@ const toMatch = () =>
   cameIn()
     .filter((x) => !S.ok[x.id])
     .map((x) => ({ ...x, fits: INV.filter((i) => owes(i) === x.sum && i.co === payerOf(x.from)) }));
+/* a payment goes to one bill, and both remember it. Without a bill it is only taken off the list. */
+const allocate = (pay, inv, msg) => {
+  const o = S.ok;
+  doit(
+    () => (S.ok = { ...o, [pay]: inv ? inv.id : 'none', ...(inv && { [inv.id]: 'paid' }) }),
+    () => (S.ok = o),
+    msg,
+  );
+};
+SHEETS.arrived = ({ a: id }) => {
+  const i = INV.find((x) => x.id === id),
+    left = owes(i),
+    fits = toMatch().filter((x) => x.fits.includes(i)),
+    known = (ref) => cameIn().find((x) => same(x.ref, ref));
+  if (!left) return <Empty a={t('Nothing left to pay')} b={i.no} x={[[t('Back'), back, 'hot']]} />;
+  return (
+    <>
+      <H a={t('Money arrived')} b={nm(CO[i.co]) + C() + i.no + C() + kwd(left)} pic={<Pic co={i.co} />} />
+      {fits.length > 0 && (
+        <Sec h={t('From the bank')}>
+          {fits.map((x) => (
+            <Li
+              key={x.id}
+              a={<bdi dir="ltr">{x.ref}</bdi>}
+              b={t('Use this payment')}
+              end={kwd(x.sum)}
+              f={() => {
+                back();
+                allocate(x.id, i, t('Matched'));
+              }}
+            />
+          ))}
+        </Sec>
+      )}
+      <h3 style={{ margin: '28px 0 8px' }}>{t('Another payment, not in the bank list yet')}</h3>
+      <Form
+        id={'ar' + id}
+        save={t('Mark as paid')}
+        done=""
+        fields={[
+          ['Bank reference', '', 'text', 'must'],
+          ['Amount, KWD', '', 'num', 'must'],
+        ]}
+        check={(v) => {
+          const was = known(v['Bank reference']),
+            bill = was && INV.find((x) => x.id === S.ok[was.id]);
+          if (bill) return t('This payment is already on bill {n}', { n: bill.no });
+          if (was)
+            return fits.some((x) => x.id === was.id)
+              ? t('This payment is in the bank list. Pick it above.')
+              : t('This reference belongs to another payment');
+          if (amount(v['Amount, KWD'].trim()) !== left)
+            return t('This bill has {k} KWD left to pay, not another amount', { k: kwd(left) });
+        }}
+        then={(v) => {
+          const ref = v['Bank reference'].trim(),
+            pay = { id: 'in' + ref.toLowerCase(), ref, from: CO[i.co].en, sum: left, by: MAHA },
+            was = { came: S.came, ok: S.ok };
+          S.came = [...(S.came || []), pay];
+          S.ok = { ...S.ok, [pay.id]: id, [id]: 'paid' };
+          S.f = { ...S.f, ['ar' + id]: undefined };
+          setTimeout(() => said(t('Marked as paid'), () => Object.assign(S, was)));
+        }}
+      />
+    </>
+  );
+};
 export const MoneyIn = () => {
   const left = INV.reduce((a, i) => a + owes(i), 0),
     pays = toMatch();
@@ -3159,22 +3271,7 @@ export const MoneyIn = () => {
                 <button
                   key={inv ? inv.id : 'none'}
                   className={'btn small ' + (inv ? 'hot' : 'pale')}
-                  onClick={() => {
-                    const o = S.ok;
-                    doit(
-                      () => {
-                        S.ok = {
-                          ...o,
-                          [id]: 1,
-                          ...(inv && { [inv.id]: 'paid' }),
-                        };
-                      },
-                      () => {
-                        S.ok = o;
-                      },
-                      inv ? t('Matched') : t('Taken off the list. No bill was changed.'),
-                    );
-                  }}
+                  onClick={() => allocate(id, inv, inv ? t('Matched') : t('Taken off the list. No bill was changed.'))}
                 >
                   {!inv ? t('Not for a bill') : fits.length > 1 ? t(inv.m) + C() + inv.no : t('Match')}
                 </button>
@@ -3238,11 +3335,24 @@ SHEETS.stmt = () => (
 );
 const WORK = { what: ['Work', 'العمل'], h: ['Hours', 'الساعات'], rate: ['Rate', 'سعر الساعة'] };
 /* one kind of work, however a sheet writes its name: spaces, capitals, English or Arabic */
+const plain = (w) => w.normalize('NFKC').trim().replace(/\s+/g, ' ').toLowerCase();
+/* what the contract already charges for, under the names our own bills give it. In a sheet it is still that same charge. */
+const inContract = (x, c) => {
+  const called = (...names) => names.flatMap(inBoth).some((w) => plain(w) === plain(x));
+  return called('Fixed price')
+    ? 'fixed'
+    : called('By the month') ||
+        inBoth('{n} people').some((w) => new RegExp('^' + w.replace('{n}', '\\d+') + '$').test(plain(x)))
+      ? 'month'
+      : called('From approved hours') ||
+          stKeys.some((k) => ST[k].co === c && [ST[k].en, ST[k].ar].some((w) => plain(w) === plain(x)))
+        ? 'hours'
+        : '';
+};
 const workOf = (x) => {
-  const plain = (w) => w.normalize('NFKC').trim().replace(/\s+/g, ' ').toLowerCase(),
-    known = [ROLES, SKILLS, ...Object.values(L10)]
-      .flatMap(Object.entries)
-      .find(([, there]) => typeof there === 'string' && plain(there) === plain(x));
+  const known = [ROLES, SKILLS, ...Object.values(L10)]
+    .flatMap(Object.entries)
+    .find(([, there]) => typeof there === 'string' && plain(there) === plain(x));
   return plain(known ? known[0] : x);
 };
 const billed = () =>
@@ -3256,8 +3366,7 @@ const billed = () =>
       () => word(r.what),
       +(h * rate).toFixed(3),
       () => t('{h} hours at {k}', { h: num(h), k: kwd(rate) }),
-      workOf(r.what),
-      h + ' ' + rate,
+      r.what,
     ];
   });
 /* What a draft is worked out from. No basis, no draft: a bill is never copied from an older one. */
@@ -3289,12 +3398,12 @@ const draftOf = (v) => {
     if (!v['Excel sheet']) return { no: t('Choose the Excel sheet first') };
     const sheet = billed();
     if (sheet.no) return sheet;
-    parts = sheet.rows;
-    lines = parts.map((r) => 'sheet ' + r[3]);
-    const twice = parts.find((r, i) => parts.some((x, j) => j < i && x[3] === r[3] && x[4] === r[4]));
+    parts = sheet.rows.map((r) => [...r.slice(0, 3), inContract(r[3], c) || 'sheet ' + workOf(r[3])]);
+    lines = parts.map((r) => r[3]);
+    const twice = parts.find((r, i) => lines.indexOf(r[3]) < i);
     if (twice)
       return {
-        no: t('{a} is in the sheet twice with the same hours and rate. If this is other work, give it another name.', {
+        no: t('{a} is in the sheet more than once. Put it on one line, or give other work another name.', {
           a: twice[0](),
         }),
       };
@@ -3423,8 +3532,8 @@ export const Costs = () => (
               [
                 t('Make the salary file'),
                 () => {
-                  save_('salary-file', [['Name', 'KWD'], ...TEAM.map((m, i) => [m.en, kwd(salary(i))])]);
-                  mark('sal', 1, t('Salary file made'));
+                  if (save_('salary-file', [['Name', 'KWD'], ...TEAM.map((m, i) => [m.en, kwd(salary(i))])]))
+                    mark('sal', 1, t('Salary file made'));
                 },
                 'hot',
               ],

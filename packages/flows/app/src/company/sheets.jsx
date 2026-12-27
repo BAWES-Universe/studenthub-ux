@@ -45,7 +45,7 @@ import {
   shut,
   val,
 } from '../kit';
-import { CANS, CORE, INV, MGR, byDay, opts, toCheck, word } from '../data/more';
+import { CANS, CORE, INV, MGR, byDay, cameIn, opts, toCheck, word } from '../data/more';
 import { dayName } from '../worker/pages';
 import { MEET, dec } from '../worker/sheets';
 import { amount, readSheet, same } from '../sheet';
@@ -979,7 +979,8 @@ export const billedOn = ({ co, m, lines, id }, sent) =>
       (sent ? wasSent(i) : invState(i.id) !== 'Thrown away'),
   );
 export const onBill = ({ lines, parts }, other) => {
-  const at = lines[0].startsWith('sheet ') ? lines.findIndex((x) => other.lines.includes(x)) : -1;
+  /* a row of a sheet keeps the name it is known by, so it can be pointed at */
+  const at = parts.findIndex((p) => p[3] && other.lines.includes(p[3]));
   return at < 0
     ? t('This is already on bill {n}', { n: other.no })
     : t('{a} is already on bill {n}. If this is other work, give it another name in the sheet.', {
@@ -999,6 +1000,7 @@ SHEETS.bill = ({ a: id }) => {
   const i = INV.find((x) => x.id === id),
     s = invState(id),
     got = s === 'Paid' ? i.sum : i.got,
+    by = cameIn().filter((x) => S.ok[x.id] === id),
     other = s === 'Draft' && billedOn(i, true),
     held = canEdit() && s === 'Draft' && heldBack(i, other),
     ks = stKeys.filter((k) => ST[k].co === i.co),
@@ -1045,6 +1047,14 @@ SHEETS.bill = ({ a: id }) => {
       </Sec>
       <Sec h={t('Payments')}>
         <Li a={t('Received')} end={kwd(got)} />
+        {by.map((x) => (
+          <Li
+            key={x.id}
+            a={t('Bank reference')}
+            b={x.by && canEdit() ? t('Written down by {n}', { n: nm(x.by) }) : ''}
+            end={<bdi dir="ltr">{x.ref}</bdi>}
+          />
+        ))}
         <Li a={t('Left to pay')} end={kwd(owes(i))} hot={owes(i) > 0} />
       </Sec>
       {held && (
@@ -1061,7 +1071,7 @@ SHEETS.bill = ({ a: id }) => {
           canEdit() && s === 'Draft' && [t('Throw the draft away'), () => mark(id, 'tossed', t('Draft thrown away'))],
           canEdit() &&
             s === 'Thrown away' && [t('Keep it as a draft'), () => mark(id, undefined, t('Back to a draft'))],
-          canEdit() && owes(i) > 0 && [t('Money arrived'), () => mark(id, 'paid', t('Marked as paid')), 'hot'],
+          canEdit() && owes(i) > 0 && [t('Money arrived'), () => open('arrived', id), 'hot'],
           canEdit() &&
             /^(Waiting for payment|No payment due)$/.test(s) && [
               t('Cancel this bill'),
@@ -1442,6 +1452,7 @@ SHEETS.score = ({ a: id }) => (
 export const QS = ['On time and ready', 'Talks to customers well', 'Knows the work'];
 
 /* real downloads, as a plain table every spreadsheet opens */
+/* says whether there is a file, so nothing is marked as done without one */
 export const save_ = (name, rows) => {
   try {
     const a = document.createElement('a');
@@ -1456,10 +1467,14 @@ export const save_ = (name, rows) => {
     a.download = 'demo-' + name + '.csv';
     a.click();
     setTimeout(() => URL.revokeObjectURL(a.href), 4000);
-  } catch (e) {}
+  } catch (e) {
+    toast(t('The file could not be made. Try again.'));
+    return false;
+  }
   toast(
     t('File made: {n}', {
       n: 'demo-' + name + '.csv',
     }),
   );
+  return true;
 };

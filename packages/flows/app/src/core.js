@@ -145,6 +145,8 @@ export const t = (s, v) => {
   if (v) for (const k in v) o = o.split('{' + k + '}').join(v[k]);
   return o;
 };
+/* the same words in English and in Arabic, for reading what someone else wrote */
+export const inBoth = (s) => [s, AR[s]].filter(Boolean);
 export const C = () => (ar() ? '، ' : ', ');
 export const nm = (o) => (ar() ? o.ar : o.en);
 export const first = (p) => (ar() ? p.fa || p.ar : p.fe || p.en);

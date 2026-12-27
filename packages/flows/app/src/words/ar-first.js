@@ -396,6 +396,21 @@ Object.assign(AR, {
   'Open it': 'افتحها',
   '{a} is already on bill {n}. If this is other work, give it another name in the sheet.':
     '{a} موجود في الفاتورة {n}. إن كان عملاً آخر فسمّه باسم آخر في الملف.',
-  '{a} is in the sheet twice with the same hours and rate. If this is other work, give it another name.':
-    '{a} مكرر في الملف بالساعات والسعر نفسيهما. إن كان عملاً آخر فسمّه باسم آخر.',
+  '{a} is in the sheet more than once. Put it on one line, or give other work another name.':
+    '{a} مكرر في الملف. اجعله في سطر واحد، أو سمِّ العمل الآخر باسم آخر.',
+  'From the bank': 'من البنك',
+  'Use this payment': 'استخدام هذه الدفعة',
+  'Another payment, not in the bank list yet': 'دفعة أخرى ليست في قائمة البنك بعد',
+  'Amount, KWD': 'المبلغ، د.ك',
+  'Written down by {n}': 'سجلها {n}',
+  'This payment is already on bill {n}': 'هذه الدفعة مسجلة على الفاتورة {n}',
+  'This payment is in the bank list. Pick it above.': 'هذه الدفعة في قائمة البنك. اخترها من الأعلى.',
+  'This reference belongs to another payment': 'هذا المرجع لدفعة أخرى',
+  'This bill has {k} KWD left to pay, not another amount': 'المتبقي على هذه الفاتورة {k} د.ك، وليس مبلغاً آخر',
+  'The file could not be made. Try again.': 'تعذر إعداد الملف. حاول مرة أخرى.',
+  'The file could not be made, so nobody is waiting for the bank. Try again: it will be the same file.':
+    'تعذر إعداد الملف، فلا أحد بانتظار البنك. حاول مرة أخرى، وسيكون الملف نفسه.',
+  'Download the file again': 'تنزيل الملف مرة أخرى',
+  'No line in this reply could be used. Nothing was changed.': 'لا يوجد في هذا الرد سطر يمكن استخدامه. لم يتغير شيء.',
+  'And {n} more': 'و{n} غيرها',
 });

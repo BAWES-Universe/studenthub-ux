@@ -416,6 +416,13 @@ export const blend = (id, old, now, day) => {
   const [a, b] = around(id, day);
   return a + b ? (a * old + b * now) / (a + b) : now;
 };
+/* Every payment the team knows of: from the bank, or written down by a person. Each is used once: S.ok[payment] is the bill
+   it went to, or 'none' when it was not for a bill. */
+export const CAME = [
+  { id: 'b1', ref: 'DEMO-IN-1', co: 'seef', sum: 2480 },
+  { id: 'b2', ref: 'DEMO-IN-2', co: 'marsa', sum: 3365.4 },
+];
+export const cameIn = () => [...CAME.map((x) => ({ ...x, from: CO[x.co].en })), ...(S.came || [])];
 export const openIssues = () => ISSUES.filter((x) => !x.fixed);
 /* everything someone has to answer before the month can go to finance: questions about a row, and rows nobody could read */
 export const toCheck = () => openIssues().length + (S.unread?.length || 0);

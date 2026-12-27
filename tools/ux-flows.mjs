@@ -960,10 +960,9 @@ for (const lang of ['en', 'ar'])
     await u.sees(
       'leanup ' +
         (
-          await word(
-            '{a} is in the sheet twice with the same hours and rate. If this is other work, give it another name.',
-            { a: '' },
-          )
+          await word('{a} is in the sheet more than once. Put it on one line, or give other work another name.', {
+            a: '',
+          })
         ).trim(),
     );
     await send((await make('failaka', excel, 'Work,Hours,Rate\nCleanup,4,5')).id);
@@ -979,6 +978,22 @@ for (const lang of ['en', 'ar'])
     await u.press(await word('Keep it as a draft'));
     await u.sees(await word('This bill cannot be sent yet'));
     await u.gone(await word('Send the bill'));
+    /* the same work twice in one sheet, with other hours or another rate, is not two charges */
+    for (const row of ['cleanup,5,5', ' CLEANUP ,4,6']) {
+      const was = await bills();
+      await ask('dana', excel, `Work,Hours,Rate\nCleanup,4,5\n${row}`);
+      if ((await bills()) !== was) throw new Error('one sheet billed the same work twice');
+    }
+    /* what the contract charges for is that same charge in a sheet, in both languages. Other work for the same money is not. */
+    const seefBill = (
+      await u.page.evaluate(() =>
+        sh.INV.find((x) => x.co === 'seef' && x.lines?.[0] === 'fixed' && sh.S.ok[x.id] === 'sent'),
+      )
+    ).no;
+    for (const name of ['Fixed price', 'سعر ثابت'])
+      await refused(seefBill, 'seef', excel, `Work,Hours,Rate\n${name},1,2480`);
+    await refused(december.no, 'failaka', excel, 'Work,Hours,Rate\n6 people,1,912.75');
+    await make('seef', excel, 'Work,Hours,Rate\nStage for the opening,1,2480');
     /* the company */
     await close();
     await u.go('bills');
@@ -989,6 +1004,131 @@ for (const lang of ['en', 'ar'])
     if (/"(50|70|82)",/.test(text)) throw new Error(`a line of a sheet was billed again: ${text}`);
     if (text.split('"912.75"').length !== 4) throw new Error(`the company has not one bill a month: ${text}`);
   });
+
+for (const lang of ['en', 'ar'])
+  await journey(`A payment that came in settles one bill (pay, ${lang})`, { view: 'moneyin' }, async (u) => {
+    const word = (text, o) => u.page.evaluate(([x, y]) => sh.t(x, y), [text, o]),
+      close = () => u.page.evaluate(() => sh.up({ stack: [] })),
+      paid = () => u.page.evaluate(() => sh.INV.filter((i) => sh.S.ok[i.id] === 'paid').map((i) => i.no)),
+      home = async () => (await close(), await u.go('moneyin')),
+      bill = async (name, rate) => {
+        await home();
+        await u.page.evaluate(() =>
+          sh.up({ f: { ...sh.S.f, nb: { Company: sh.CO.seef.en, 'How it is billed': 'From an Excel sheet' } } }),
+        );
+        await u.open('newbill');
+        await bringSheet(u, `Work,Hours,Rate\n${name},1,${rate}`);
+        await u.press(await word('Send the bill'));
+        return u.page.evaluate(() => sh.INV[0]);
+      },
+      arrived = async (id) => {
+        await home();
+        await u.open('bill', id);
+        await u.press(await word('Money arrived'));
+      },
+      byHand = async (ref, sum) => {
+        await u.page.locator('.pane:last-of-type .form input').nth(0).fill(ref);
+        await u.page.locator('.pane:last-of-type .form input').nth(1).fill(sum);
+        await u.page.locator('.pane:last-of-type .form button[type=submit]').click();
+        await u.settle(900);
+      };
+    await u.page.evaluate((l) => sh.up({ lang: l }), lang);
+    const second = await bill('Stage', 2480);
+    /* the payment is on the list, so it is picked there. Then it is gone for every other bill. */
+    await arrived('i3');
+    if ((await paid()).length) throw new Error('a bill was paid without saying by what');
+    await byHand('DEMO-IN-1', '2480');
+    await u.sees(await word('This payment is in the bank list. Pick it above.'));
+    await byHand('NEW-1', '2479');
+    if ((await paid()).length) throw new Error('a bill was paid with another amount');
+    await u.press(await word('Use this payment'));
+    if (String(await paid()) !== 'DEMO-1109') throw new Error(`paid: ${await paid()}`);
+    await u.sees('DEMO-IN-1');
+    await home();
+    if (await u.page.locator('main .ask1', { hasText: '2,480.000' }).count())
+      throw new Error('a payment that was used is offered again');
+    await arrived(second.id);
+    await u.gone(await word('Use this payment'));
+    await byHand(' demo-in-1 ', '2480');
+    await u.sees(await word('This payment is already on bill {n}', { n: 'DEMO-1109' }));
+    /* another payment, with its own reference, is written down by a person and also used once */
+    await byHand('HAND-1', '2,480');
+    if ((await paid()).length !== 1) throw new Error('a number with a comma was taken');
+    await byHand('HAND-1', '2480');
+    if ((await paid()).length !== 2) throw new Error('a payment with its own reference was refused');
+    await u.sees('HAND-1');
+    await u.sees(await word('Written down by {n}', { n: await u.page.evaluate(() => sh.nm(sh.MAHA)) }));
+    await arrived((await bill('Lights', 2480)).id);
+    await byHand('hand-1', '2480');
+    await u.sees(await word('This payment is already on bill {n}', { n: second.no }));
+    /* the bank's list names it later: it is the same payment */
+    await home();
+    const list = await u.page.evaluate(() => sh.S.came.length);
+    await u.open('stmt');
+    await bringSheet(u, `Reference,From,KWD\nHAND-1,${await u.page.evaluate(() => sh.CO.seef.ar)},2480`);
+    if ((await u.page.evaluate(() => sh.S.came.length)) !== list || (await paid()).length !== 2)
+      throw new Error('a payment written down by hand came in again');
+  });
+
+for (const lang of ['en', 'ar'])
+  await journey(
+    `No file, no waiting for the bank, and a reply nobody can use changes nothing (pay, ${lang})`,
+    { view: 'payout' },
+    async (u) => {
+      const word = (text, o) => u.page.evaluate(([x, y]) => sh.t(x, y), [text, o]),
+        now = () => u.page.evaluate(() => JSON.stringify([sh.S.ok, sh.S.file, sh.S.reply, sh.S.batches])),
+        failing = (on) =>
+          u.page.evaluate((x) => {
+            window.real = window.real || URL.createObjectURL;
+            URL.createObjectURL = x
+              ? () => {
+                  throw new Error('no');
+                }
+              : window.real;
+          }, on);
+      await u.page.evaluate((l) => sh.up({ lang: l, prepared: true }), lang);
+      const before = await now();
+      await failing(true);
+      await u.press(await word('Make the bank file'), 'main');
+      await u.send();
+      if ((await now()) !== before) throw new Error('the month waits for the bank without a file');
+      await u.sees(
+        await word(
+          'The file could not be made, so nobody is waiting for the bank. Try again: it will be the same file.',
+        ),
+      );
+      const tried = await u.page.evaluate(() => JSON.stringify(sh.S.trying.made.map((r) => r.pay)));
+      await failing(false);
+      const wait = u.page.waitForEvent('download');
+      await u.send();
+      const text = readFileSync(await (await wait).path(), 'utf8');
+      if ((await u.page.evaluate(() => JSON.stringify(sh.S.file.map((r) => r.pay)))) !== tried)
+        throw new Error('trying again made another file');
+      await u.sees(await word('Waiting for the bank'));
+      const second = u.page.waitForEvent('download');
+      await u.press(await word('Download the file again'), 'main');
+      if (readFileSync(await (await second).path(), 'utf8') !== text) throw new Error('the same file is not the same');
+      /* a reply with only a wrong amount */
+      const pay = await u.page.evaluate(() => sh.S.file[0].pay),
+        waiting = await now();
+      await u.press(await word("Bring the bank's reply"), 'main');
+      await u.page.locator('.pane input[type=file]').setInputFiles(asFile(`${HEAD}\n${pay},,1.000,Paid,`));
+      await u.settle(300);
+      await u.send();
+      await u.sees(await word('No line in this reply could be used. Nothing was changed.'));
+      await u.sees(await word('A different amount'));
+      if ((await now()) !== waiting) throw new Error('a reply that was refused changed the month');
+      /* one good line beside it is an answer */
+      const good = await u.page.evaluate(() => [sh.S.file[1].pay, sh.S.file[1].sum.toFixed(3)]);
+      await u.page
+        .locator('.pane input[type=file]')
+        .setInputFiles(asFile(`${HEAD}\n${pay},,1.000,Paid,\n${good[0]},,${good[1]},Paid,`));
+      await u.settle(300);
+      await u.send();
+      if ((await u.page.evaluate(() => sh.S.reply.paid.length)) !== 1) throw new Error('the good line was not used');
+      await u.sees(await word('1 line did not match'));
+    },
+  );
 
 await journey(
   "Someone else's account is checked first, and whoever was not paid goes in a new file (pay)",
@@ -1092,6 +1232,8 @@ await journey(
       answers([made[5]], () => 'Rejected'),
     );
     await u.sees('The bank already gave another answer');
+    /* nothing in it could be used, so the reason is beside the file and the month is as it was */
+    await u.page.evaluate(() => sh.up({ stack: [] }));
     await u.sees(`${everyone - 2} of ${everyone} are paid`);
     /* a word about another payment does not take away the way back from a file nobody has answered */
     await madeFile(u, 'Make a file for 1 more payment');
